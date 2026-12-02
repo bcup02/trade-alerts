@@ -28,12 +28,12 @@
         "mexc-4h-momentum-trailing-stop",
         "MOM."
       ],
-      "definition": "抓短線急漲幣種、用移動停損出場的策略。",
+      "definition": "抓短線急漲幣種、用移動停損出場的策略。2026-11-06 起兩台主機停用，2026-11-22 優化研究結案；2026-12-03 起進入封存（機隊回測報告網站隱藏動能策略，見 fleet-backtest 的 PR #225）。",
       "retired": [
         "MEXC 4H 動能追蹤停損",
         "MEXC 動能"
       ],
-      "note": "專案代號目前有 mexc-4h-momentum 與 mexc-4h-momentum-trailing-stop 兩個。"
+      "note": "專案代號目前有 mexc-4h-momentum 與 mexc-4h-momentum-trailing-stop 兩個。 2026-12-03 使用者定：動能策略封存、新的加密策略上線（進度頁主線『加密策略改版上線、動能策略封存』）；封存完成前中文名稱不變。"
     },
     {
       "id": "strategy.mycrypto",
@@ -44,9 +44,9 @@
         "my-crypto-bot",
         "MYC."
       ],
-      "definition": "在 Binance 做 BTC 永續合約的策略（2026-10-17 起正式機用 Binance 主網真倉；開發機用 Binance 測試網的模擬倉）。",
+      "definition": "在 Binance 做 BTC 永續合約的策略（2026-10-17 起正式機用 Binance 主網真倉；開發機用 Binance 測試網的模擬倉）。2026-11-21 起兩台主機暫停（只停主服務）。2026-12-02 使用者選定新的加密策略（ETH 雙均線組合，尚未實作、尚未上正式機）。",
       "retired": [],
-      "note": "中文句子裡提到它時用「加密策略」，不要直接寫 my-crypto。"
+      "note": "中文句子裡提到它時用「加密策略」，不要直接寫 my-crypto。2026-12-03 使用者定：新加密策略上線時，這支程式（my-crypto-bot、MYC.）改稱「舊加密策略（已停用、待封存）」，新策略接手「加密策略」這個名稱；在那之前，舊文字裡的「加密策略」仍指這支舊版，上線時再逐步改。"
     },
     {
       "id": "strategy.btc-competition",
