@@ -279,6 +279,7 @@ class Context:
     remote: Remote
     now: datetime
     previous: Mapping[str, Any] = field(default_factory=dict)   # this check's stored state from the last run
+    acked: str = ""                                             # ``state:key`` of the result last acked, if any
 
 
 @dataclass
@@ -290,6 +291,7 @@ class Result:
     closable: bool = False         # every criterion is mechanical and met: the item can be closed with this evidence
     key: str = ""                  # identifies WHAT was observed; the same key is announced once
     extra: dict[str, Any] = field(default_factory=dict)   # carried to the next run (see ``Context.previous``)
+    tail: str = ""                 # replaces the notice's standard closing line, for a result that is not closed that way
 
 
 @dataclass(frozen=True)
@@ -1400,180 +1402,277 @@ def check_registry_drift(ctx: Context) -> Result:
 
 
 # --- f-103: the yearly 50/50 rebalance between the competition strategy and 競賽策略・流星版 ---------------------------
+# This check tells the operator when real money may be moved by hand, so it fails closed: anything it cannot read, type
+# or order in time is not "flat", and a "you may transfer" it already sent is withdrawn on the first run that cannot judge.
 
 #: The window opens on 1/1 UTC after both strategies' daily runs (00:10 UTC): 00:30 UTC = 08:30 Taipei.
 YEARLY_OPEN = timedelta(minutes=30)
 YEARLY_FIRST_YEAR = 2027
 YEARLY_INPUT_FRESH_MINUTES = 90             # both reconcile fetches run every 15 minutes
+YEARLY_CLOCK_SKEW = timedelta(minutes=5)    # how far "in the future" a host time may be; the run itself takes a while
 YEARLY_DUST_USDT = 10.0                     # a coin worth less than this in the competition's spot wallet is not a position
-YEARLY_DONE_GAP = 0.05                      # with this year's transfer recorded and both flat, this close counts as "looks done"
-_METEOR_BOOK_EMPTY = ("entries", "pending", "retiring", "stops", "unledgered")
+YEARLY_DONE_GAP = 0.05                      # with this year's transfer recorded and both flat, this close is asked about as "done?"
+_METEOR_BOOK = ("entries", "stops", "pending", "retiring", "triggered", "unledgered", "entry_missing")
+_COMPETITION_ASSETS = ("USDT", "BTC", "ETH", "BNB", "SOL", "PAXG")
+_LEDGER_KINDS = ("transfer_in", "transfer_out", "earn_income", "dust_convert_out", "dust_convert_in")
+#: acking a result whose key starts like this is the operator-confirmed "this year is done" (see ``check_yearly_rebalance``)
+_YEARLY_CONFIRM_KEYS = ("verify", "even", "recorded")
+
+
+@dataclass(frozen=True)
+class _Side:
+    equity: float            # USDT in the wallet that takes part
+    why: list                # why it is not flat; empty = bear market and nothing held
+    read_at: datetime        # when the exchange was read
 
 
 def _amount(value: Any, what: str) -> float:
-    """A finite, non-negative number; anything else (missing, text, bool, NaN) means the file cannot be judged."""
+    """A finite, non-negative number; anything else (missing, text, bool, NaN) means the file cannot be judged.  The
+    message names the field only: damaged content is never copied into a notice."""
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
-        raise RemoteError(f"{what} 不是非負有限數：{value!r}")
+        raise RemoteError(f"{what} 不是非負有限數")
     return float(value)
 
 
-def _need(data: Mapping[str, Any], key: str, kind: type, what: str) -> Any:
-    if key not in data or not isinstance(data[key], kind):
+def _need(data: Mapping[str, Any], key: str, kinds: Any, what: str) -> Any:
+    if key not in data or not isinstance(data[key], kinds):
         raise RemoteError(f"{what} 缺 {key} 或型別不對")
     return data[key]
 
 
-def _live_snapshot(ctx: Context, path: str, who: str) -> dict[str, Any]:
-    """A complete, fresh, real-money exchange reading of one strategy."""
-    data = load_json(ctx.remote, "a1", path)
-    if _need(data, "fetch_status", dict, who).get("complete") is not True:
-        raise RemoteError(f"{who}：交易所讀取不完整")
-    if data.get("execution_mode") != "LIVE":
-        raise RemoteError(f"{who}：交易所讀取不是 LIVE（{data.get('execution_mode')!r}）")
-    if not _fresh(parse_time(data.get("fetched_at")), ctx.now, YEARLY_INPUT_FRESH_MINUTES):
-        raise RemoteError(f"{who}：交易所讀取過期或沒有時間（{data.get('fetched_at')!r}）")
-    return data
-
-
-def _require_day(value: Any, ctx: Context, who: str) -> None:
-    """The strategy has processed the last closed UTC day (its daily run is done by ``YEARLY_OPEN``)."""
-    expected = (ctx.now - YEARLY_OPEN).date() - timedelta(days=1)
+def _completed_day(value: Any, ctx: Context, who: str) -> date:
+    """The last UTC day the daily run processed: at least the one that must be done by ``YEARLY_OPEN``, never a day that
+    has not closed yet."""
     try:
         day = date.fromisoformat(value) if isinstance(value, str) else None
     except ValueError:
         day = None
-    if day is None or day < expected:
-        raise RemoteError(f"{who}：每日執行沒有跟上（最後處理日 {value!r}，應該至少是 {expected.isoformat()}）")
+    if day is None or not (ctx.now - YEARLY_OPEN).date() - timedelta(days=1) <= day <= ctx.now.date() - timedelta(days=1):
+        raise RemoteError(f"{who}：每日執行的最後處理日不對（沒跟上、缺少或在未來）")
+    return day
 
 
-def _meteor_side(ctx: Context) -> tuple[float, list[str]]:
-    """(USDT in the futures wallet, why it is not flat).  Empty list = bear market and nothing held."""
+def _run_finished(value: Any, day: date, ctx: Context, who: str) -> datetime:
+    """When the daily run that processed ``day`` wrote its result."""
+    moment = parse_time(value)
+    closed = datetime(day.year, day.month, day.day, tzinfo=timezone.utc) + timedelta(days=1)
+    if moment is None or not closed <= moment <= ctx.now + YEARLY_CLOCK_SKEW:
+        raise RemoteError(f"{who}：每日執行完成時間缺少或不合理")
+    return moment
+
+
+def _live_snapshot(ctx: Context, path: str, who: str, after: datetime) -> tuple[dict[str, Any], datetime]:
+    """A complete, fresh, real-money exchange reading taken after the daily run finished."""
+    data = load_json(ctx.remote, "a1", path)
+    if _need(data, "fetch_status", dict, who).get("complete") is not True:
+        raise RemoteError(f"{who}：交易所讀取不完整")
+    if data.get("execution_mode") != "LIVE":
+        raise RemoteError(f"{who}：交易所讀取不是 LIVE")
+    fetched = parse_time(data.get("fetched_at"))
+    if fetched is None or not ctx.now - timedelta(minutes=YEARLY_INPUT_FRESH_MINUTES) <= fetched <= ctx.now + YEARLY_CLOCK_SKEW:
+        raise RemoteError(f"{who}：交易所讀取過期、在未來或沒有時間")
+    if fetched <= after:
+        raise RemoteError(f"{who}：交易所讀取早於最近一次每日執行完成，還沒有執行後的讀數")
+    return data, fetched
+
+
+def _meteor_side(ctx: Context) -> _Side:
     who = "競賽策略・流星版"
-    exchange = _live_snapshot(ctx, METEOR_EXCHANGE, who)
+    state = load_json(ctx.remote, "a1", V11_STATE)
+    beat = load_json(ctx.remote, "a1", V11_HEARTBEAT)
+    day = _completed_day(state.get("last_close_day"), ctx, who)
+    finished = _run_finished(beat.get("at"), day, ctx, who)          # the daily unit's own heartbeat; the guard saves the state too
+    outcome = _need(beat, "outcome", str, f"{who} heartbeat")
+    exchange, fetched = _live_snapshot(ctx, METEOR_EXCHANGE, who, finished)
     balance = _need(exchange, "balance", dict, who)
     if balance.get("asset") != "USDT":
         raise RemoteError(f"{who}：合約錢包資產不是 USDT")
     equity = _amount(balance.get("wallet_balance"), f"{who} wallet_balance")
     positions = _need(exchange, "positions", list, who)
     orders = _need(exchange, "open_orders", list, who)
-    state = load_json(ctx.remote, "a1", V11_STATE)
-    _require_day(state.get("last_close_day"), ctx, who)
     core = _need(state, "core", dict, who)
-    book = _need(state, "book", dict, who)
     if core.get("row_mode") not in ("A", "B", "A'", "BEAR") or type(core.get("prior_bull")) is not bool:
-        raise RemoteError(f"{who}：決策狀態讀不懂（row_mode={core.get('row_mode')!r}）")
-    if "pending_target" not in state or "safe_halt" not in state:
-        raise RemoteError(f"{who}：狀態檔缺 pending_target 或 safe_halt")
-    held = [k for k in _METEOR_BOOK_EMPTY if _need(book, k, (dict, list), who)]
+        raise RemoteError(f"{who}：決策狀態讀不懂")
+    book = _need(state, "book", dict, who)
+    held = [k for k in _METEOR_BOOK if _need(book, k, dict, f"{who} 腿簿")]
+    carried = _need(state, "stops_carry", dict, who)
+    target = _need(state, "pending_target", (dict, type(None)), who)
+    halt = _need(state, "safe_halt", (dict, type(None)), who)
     why = []
+    if outcome != "ok":
+        why.append("最近一次每日執行不是正常完成")
     if core["row_mode"] != "BEAR" or core["prior_bull"]:
         why.append("不是熊市")
-    if positions or held:
+    if positions or held or carried:
         why.append("還有持倉或腿簿未清")
-    if orders or state["pending_target"]:
+    if orders or target is not None:
         why.append("還有掛單或未完成的調整")
-    if state["safe_halt"]:
+    if halt is not None:
         why.append("安全暫停中")
-    return equity, why
+    return _Side(equity, why, fetched)
 
 
-def _competition_side(ctx: Context) -> tuple[float, list[str]]:
-    """(USDT in the spot wallet, why it is not flat).  PAXG counts as a position; coins worth less than dust do not."""
+def _competition_side(ctx: Context) -> _Side:
+    """PAXG counts as a position; coins worth less than dust do not."""
     who = "競賽策略"
-    exchange = _live_snapshot(ctx, COMPETITION_EXCHANGE, who)
+    state = load_json(ctx.remote, "a1", COMPETITION_STATE)
+    day = _completed_day(state.get("last_processed_utc_day"), ctx, who)
+    finished = _run_finished(state.get("updated_at"), day, ctx, who)  # only the daily run (and the resume tool) saves this state
+    exchange, fetched = _live_snapshot(ctx, COMPETITION_EXCHANGE, who, finished)
     balances = _need(exchange, "balances", dict, who)
     orders = _need(exchange, "open_orders", list, who)
-    state = load_json(ctx.remote, "a1", COMPETITION_STATE)
-    _require_day(state.get("last_processed_utc_day"), ctx, who)
     if state.get("regime") not in ("bull", "bear"):
-        raise RemoteError(f"{who}：牛熊判定讀不懂（{state.get('regime')!r}）")
-    if "pending_target_weights" not in state or "safe_halt" not in state:
-        raise RemoteError(f"{who}：狀態檔缺 pending_target_weights 或 safe_halt")
+        raise RemoteError(f"{who}：牛熊判定讀不懂")
+    target = _need(state, "pending_target_weights", dict, who)
+    for weight in target.values():
+        _amount(weight, f"{who} pending_target_weights")
+    halt = _need(state, "safe_halt", (dict, type(None)), who)
     prices = _need(state, "prices_usdt", dict, who)
     quantities = {}
-    for asset, row in balances.items():
-        if not isinstance(row, dict):
-            raise RemoteError(f"{who}：{asset} 餘額讀不懂")
-        quantities[asset] = _amount(row.get("free"), f"{asset} free") + _amount(row.get("locked"), f"{asset} locked")
-    if "USDT" not in quantities:
-        raise RemoteError(f"{who}：餘額裡沒有 USDT")
-    held = sorted(a for a, q in quantities.items()
-                  if a != "USDT" and q > 0 and q * _amount(prices.get(a), f"{a} 價格") >= YEARLY_DUST_USDT)
+    for asset in sorted(set(balances) | set(_COMPETITION_ASSETS)):
+        row = _need(balances, asset, dict, f"{who} 餘額")
+        quantities[asset] = _amount(row.get("free"), f"{who} 可用餘額") + _amount(row.get("locked"), f"{who} 凍結餘額")
+    held = []
+    for asset, quantity in quantities.items():
+        if asset == "USDT" or quantity == 0:
+            continue
+        price = _amount(prices.get(asset), f"{who} {asset} 價格")
+        if price == 0:
+            raise RemoteError(f"{who}：有 {asset} 餘額但價格是 0，無法判斷是不是零頭")
+        if quantity * price >= YEARLY_DUST_USDT:
+            held.append(asset)
     why = []
     if state["regime"] != "bear":
         why.append("不是熊市")
     if held:
         why.append("還持有 " + "、".join(held))
-    if orders or state["pending_target_weights"]:
+    if orders or target:
         why.append("還有掛單或未完成的調整")
-    if state["safe_halt"]:
+    if halt is not None:
         why.append("安全暫停中")
-    return quantities["USDT"], why
+    return _Side(quantities["USDT"], why, fetched)
 
 
-def _year_transfers(ctx: Context, year: int) -> list[dict[str, Any]]:
-    """Real USDT transfers recorded in the competition ledger that took effect in UTC ``year``."""
-    start = datetime(year, 1, 1, tzinfo=timezone.utc)
-    rows = []
-    for e in jsonl(ctx.remote.read("a1", audit("btc-competition", "trading_ledger.jsonl"))):
-        if (e.get("event_type") == "capital_flow" and e.get("kind") in ("transfer_in", "transfer_out") and e.get("asset") == "USDT"
-                and e.get("execution_mode") == "LIVE" and not is_test_event(e)):
-            at = parse_time(e.get("effective_at"))
-            if at is not None and start <= at < start.replace(year=year + 1):
-                rows.append(e)
-    return rows
+def _ledger_transfers(ctx: Context) -> list[tuple[datetime, str]]:
+    """``(effective_at, flow_id)`` of every real USDT transfer in the competition ledger.  Read strictly: a line that cannot
+    be parsed, or a money-movement row that cannot be understood, is an error -- never "there was no transfer"."""
+    found = []
+    for number, line in enumerate(ctx.remote.read("a1", audit("btc-competition", "trading_ledger.jsonl")).splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            row = None
+        if not isinstance(row, dict):
+            raise RemoteError(f"競賽帳本第 {number} 行讀不懂")
+        if row.get("event_type") != "capital_flow":
+            continue
+        what = f"競賽帳本第 {number} 行的資金紀錄"
+        if row.get("kind") not in _LEDGER_KINDS:
+            raise RemoteError(f"{what}種類不認得")
+        if row["kind"] not in ("transfer_in", "transfer_out"):
+            continue
+        at = parse_time(row.get("effective_at"))
+        asset, mode = row.get("asset"), row.get("execution_mode")
+        if at is None or not isinstance(asset, str) or not asset or not isinstance(mode, str) or _amount(row.get("amount"), what) == 0:
+            raise RemoteError(f"{what}欄位不齊")
+        if asset == "USDT" and mode == "LIVE" and not is_test_event(row):
+            found.append((at, str(row.get("flow_id") or "")))
+    return found
 
 
-def check_yearly_rebalance(ctx: Context) -> Result:
-    """f-103: once a year (from 1/1 08:30 Taipei, first 2027) the competition strategy and 競賽策略・流星版 go back to half each.
-    The operator moves the money by hand, and only while both are flat in a bear market; this check tells them when.
+def _episode(extra: dict[str, Any], name: str, ctx: Context) -> tuple[str, int]:
+    """``(identity, weeks since)`` of the current stretch of one kind of answer.  Each new stretch gets a new identity, so
+    an ack or a delivered notice of an earlier stretch can never swallow it."""
+    for other in ("ready_since", "postponed_since"):
+        if other != name:
+            extra.pop(other, None)
+    since = parse_time(extra.get(name)) or ctx.now
+    extra[name] = since.isoformat(timespec="seconds")
+    return since.strftime("%m%d%H%M%S"), max(0, (ctx.now - since).days // 7)
 
-    * not flat -> one "do not transfer yet" message; * both flat and not done -> amount and direction, repeated weekly;
-    * done = both flat, the competition ledger has a LIVE USDT transfer in this year and the two sides are within
-      ``YEARLY_DONE_GAP`` of the total -- then it is reported once for the AI to verify, and the year is remembered.
-      While a side is not flat the amounts cannot be compared, so a recorded transfer alone never counts as done.
 
-    The inputs are read and validated all year, so a file that stops being readable is found before January.  Never
-    ``closable``: it comes back every year.  The ledger cannot say WHY a transfer was made, so "done" is still verified by hand."""
-    meteor, meteor_why = _meteor_side(ctx)
-    competition, competition_why = _competition_side(ctx)
+def _yearly_judgement(ctx: Context) -> Result:
+    meteor, competition = _meteor_side(ctx), _competition_side(ctx)
+    every_transfer = _ledger_transfers(ctx)                          # read before the window too: a bad ledger is found early
     year = ctx.now.year
-    transfers = _year_transfers(ctx, year)          # read before the window too: an unreadable ledger is found early
-    facts = [f"競賽策略（現貨 USDT）{competition:,.2f}；競賽策略・流星版（合約錢包 USDT）{meteor:,.2f}"]
+    facts = [f"競賽策略（現貨 USDT）{competition.equity:,.2f}；競賽策略・流星版（合約錢包 USDT）{meteor.equity:,.2f}"]
     opens = datetime(max(year, YEARLY_FIRST_YEAR), 1, 1, tzinfo=timezone.utc) + YEARLY_OPEN
     if ctx.now < opens:
         return Result(WAITING, f"年度各半調回：下一次從 {opens.astimezone(TAIPEI):%Y/%m/%d %H:%M}（台北）起提醒。", facts)
     extra = dict(ctx.previous or {})
     if extra.get("year") != year:
         extra = {"year": year}
-    why = [f"競賽策略：{'、'.join(competition_why)}"] if competition_why else []
-    why += [f"競賽策略・流星版：{'、'.join(meteor_why)}"] if meteor_why else []
-    total = competition + meteor
+    extra.pop("revoked", None)
+    if extra.get("done") or ctx.acked.startswith(tuple(f"{OBSERVED}:{year}-{kind}-" for kind in _YEARLY_CONFIRM_KEYS)):
+        return Result(WAITING, f"{year} 年度各半調回已確認完成，下一次是 {year + 1}/01/01。", facts, extra={"year": year, "done": True})
+    total = competition.equity + meteor.equity
     if total <= 0:
         raise RemoteError("兩邊 USDT 合計是 0，無法判斷")
-    gap = abs(competition - meteor) / total
-    if extra.get("done") or (transfers and not why and gap <= YEARLY_DONE_GAP):
-        extra["done"] = True
-        return Result(OBSERVED, f"{year} 年度各半調回：競賽帳本已有今年的 USDT 劃轉紀錄，視為已做；金額與 Google 表紀錄由我查證。",
-                      facts, needs_human=True, key=f"{year}-done", extra=extra)
+    # a transfer counts only if it took effect inside this year's window and before both exchange readings
+    until = min(competition.read_at, meteor.read_at)
+    recorded = [t for t in every_transfer if opens <= t[0] <= until and t[0].year == year]
+    seen = f"帳本有今年的 USDT 劃轉 {len(recorded)} 筆（最近 {taipei(max(recorded)[0])} 台北）" if recorded else ""
+    why = [f"競賽策略：{'、'.join(competition.why)}"] if competition.why else []
+    why += [f"競賽策略・流星版：{'、'.join(meteor.why)}"] if meteor.why else []
     if why:
-        extra.pop("ready_since", None)
-        seen = ["競賽帳本已有今年的劃轉紀錄，但現在不是兩邊空手，金額無法比對，由我查證"] if transfers else []
+        identity, _ = _episode(extra, "postponed_since", ctx)
+        if recorded:
+            return Result(OBSERVED, f"{year} 年度各半調回：現在先不要轉帳（不是兩邊熊市而且空手）。帳本已有今年的劃轉紀錄，金額現在無法比對。",
+                          [*why, seen + "：你確認那就是年度調回，我才停止今年的提醒", *facts], needs_human=True,
+                          key=f"{year}-recorded-{identity}", extra=extra, tail="在對話裡告訴我那筆是不是年度調回。")
         return Result(OBSERVED, f"{year} 年度各半調回到期，但現在先不要轉帳：要兩支都在熊市而且空手。符合時會再通知你。",
-                      [*why, *seen, *facts], needs_human=True, key=f"{year}-postponed", extra=extra)
-    since = parse_time(extra.get("ready_since")) or ctx.now
-    extra["ready_since"] = since.isoformat(timespec="seconds")
-    week = max(0, (ctx.now - since).days // 7)
-    source, target = ("競賽策略的現貨", "U 本位合約") if competition > meteor else ("U 本位合約", "競賽策略的現貨")
-    move = abs(competition - meteor) / 2
-    evidence = [facts[0],
-                f"在幣安把約 {move:,.2f} USDT 從{source}劃轉到{target}（不是資金帳戶）",
-                "轉完記到 Google 表的「資金劃轉紀錄表」分頁",
-                "再把金額與時間告訴我，競賽策略帳本由我登記（流星版不用登記）"]
-    if transfers:
-        evidence[2] = f"帳本已有今年的劃轉紀錄，但兩邊仍差合計的 {gap:.1%}；轉完記到 Google 表的「資金劃轉紀錄表」分頁"
-    return Result(OBSERVED, f"{year} 年度各半調回：兩支現在都在熊市而且空手，可以轉帳（兩邊差合計的 {gap:.1%}）。",
-                  evidence, needs_human=True, key=f"{year}-ready-w{week}", extra=extra)
+                      [*why, *facts], needs_human=True, key=f"{year}-postponed-{identity}", extra=extra, tail="現在不用做任何事。")
+    identity, week = _episode(extra, "ready_since", ctx)
+    gap = abs(competition.equity - meteor.equity) / total
+    move = abs(competition.equity - meteor.equity) / 2
+    source, target = ("競賽策略的現貨", "U 本位合約") if competition.equity > meteor.equity else ("U 本位合約", "競賽策略的現貨")
+    order = f"在幣安把約 {move:,.2f} USDT 從{source}劃轉到{target}（不是資金帳戶）"
+    read = f"讀數時間（台北）競賽 {taipei(competition.read_at)}、流星版 {taipei(meteor.read_at)}"
+    check = "轉之前先在幣安 App 確認兩邊仍空手、沒有掛單、可劃轉餘額足夠；台北 08:00～08:30 每日執行時段不要轉。"
+    if round(move, 2) == 0:
+        return Result(OBSERVED, f"{year} 年度各半調回：兩邊金額已經相等，不用劃轉（{read}）。",
+                      [facts[0], "不用在幣安做任何轉帳，也不用記帳", "在對話裡告訴我確認，今年就不再提醒"],
+                      needs_human=True, key=f"{year}-even-{identity}-w{week}", extra=extra, tail="這個檢查每年都會提醒，不會結案。")
+    if recorded and gap <= YEARLY_DONE_GAP:
+        return Result(OBSERVED, f"{year} 年度各半調回：看起來已經做了，等你確認。先不要再轉（兩邊差合計的 {gap:.1%}；{read}）。",
+                      [facts[0], seen + "：如果那就是年度調回，告訴我確認，今年才停止提醒",
+                       f"只有那筆是別的用途時才需要再轉：{order}。{check}", "轉帳要記到 Google 表的「資金劃轉紀錄表」分頁"],
+                      needs_human=True, key=f"{year}-verify-{identity}-w{week}", extra=extra, tail="這個檢查每年都會提醒，不會結案。")
+    third = "轉完記到 Google 表的「資金劃轉紀錄表」分頁"
+    if recorded:
+        third = f"帳本已有今年的劃轉紀錄，但兩邊仍差合計的 {gap:.1%}；{third}"
+    return Result(OBSERVED, f"{year} 年度各半調回：兩支現在都在熊市而且空手，可以轉帳（兩邊差合計的 {gap:.1%}；{read}）。{check}",
+                  [facts[0], order, third, "再把金額與時間告訴我，競賽策略帳本由我登記（流星版不用登記）"],
+                  needs_human=True, key=f"{year}-ready-{identity}-w{week}", extra=extra, tail="這個檢查每年都會提醒，不會結案。")
+
+
+def check_yearly_rebalance(ctx: Context) -> Result:
+    """f-103: once a year (from 1/1 08:30 Taipei, first 2027) the competition strategy and 競賽策略・流星版 go back to half each.
+    The operator moves the money by hand, and only while both are flat in a bear market; this check tells them when.
+
+    * not flat -> "do not transfer yet"; both flat -> amount and direction, repeated weekly ("equal" -> nothing to move);
+    * both flat, a transfer of this year recorded and the sides within ``YEARLY_DONE_GAP`` -> "looks done, confirm?";
+    * the year stops only on a confirmation: the operator says so and the result is acked (a ``verify``, ``even`` or
+      ``recorded`` key).  The ledger cannot say why a transfer was made, so it never closes the year by itself;
+    * inputs are read and validated all year.  Once a "you may transfer" is out, the first run that cannot judge
+      withdraws it at once (``failed``) instead of waiting for the usual three errors.
+
+    Never ``closable``: it comes back every year."""
+    try:
+        return _yearly_judgement(ctx)
+    except Exception as exc:  # noqa: BLE001 -- anything that stops the judgement must withdraw an outstanding go-ahead
+        previous = dict(ctx.previous or {})
+        outstanding = previous.get("ready_since") or previous.get("revoked")
+        if not outstanding:
+            raise
+        previous.pop("ready_since", None)
+        previous["revoked"] = outstanding
+        reason = str(exc)[:120] if isinstance(exc, RemoteError) else type(exc).__name__
+        return Result(FAILED, "年度各半調回：先不要劃轉。上一則轉帳通知作廢，現在無法確認兩邊是否空手。",
+                      [reason, "如果已經轉了，把金額與時間告訴我", "能確認之後會再通知你"],
+                      key=f"revoked-{outstanding}", extra=previous, tail="在確認之前不要依照舊通知操作。")
 
 
 CHECKS: tuple[Check, ...] = (
@@ -1613,7 +1712,7 @@ def run_checks(remote: Remote, now: datetime, previous: Mapping[str, Any], check
             continue
         old = dict(items.get(check.id) or {})
         try:
-            result = check.run(Context(remote, now, old.get("extra") or {}))
+            result = check.run(Context(remote, now, old.get("extra") or {}, str(old.get("acked_key") or "")))
             errors = 0
         except Exception as exc:  # noqa: BLE001 -- a broken check must show up as an error, never stop the others
             errors = int(old.get("consecutive_errors", 0)) + 1
@@ -1622,7 +1721,7 @@ def run_checks(remote: Remote, now: datetime, previous: Mapping[str, Any], check
         entry = {"id": check.id, "title": check.title, "covers": list(check.covers), "state": result.state,
                  "summary": result.summary, "evidence": result.evidence, "needs_human": result.needs_human,
                  "closable": result.closable, "key": result.key, "checked_at": now.isoformat(timespec="seconds"),
-                 "consecutive_errors": errors, "extra": result.extra,
+                 "consecutive_errors": errors, "extra": result.extra, "tail": result.tail,
                  "since": old.get("since") if old.get("state") == result.state and old.get("since") else now.isoformat(timespec="seconds"),
                  "notified_key": old.get("notified_key"), "acked_key": old.get("acked_key"),
                  "send_failures": old.get("send_failures")}
@@ -1654,7 +1753,7 @@ def notice_for(entry: Mapping[str, Any]) -> str | None:
         head, tail = f"【觀察區失敗】{covers}：不符合預期", "我在對話中讀到就當場重開這一項、加進等待決定並查原因。"
     else:
         head, tail = f"【觀察區】{covers}：自動檢查壞了", "我在對話中讀到就當場修。"
-    lines = [head, entry["summary"], *(f"・{e}" for e in entry.get("evidence", [])[:4]), tail]
+    lines = [head, entry["summary"], *(f"・{e}" for e in entry.get("evidence", [])[:4]), entry.get("tail") or tail]
     return "\n".join(lines)
 
 
