@@ -59,6 +59,15 @@ python3 /opt/observation-watch/observation_watch.py ack <check-id>  # 這一項�
 - 兩個地方還是常數、要跟著改，測試會擋：`scripts/observation_watch.py` 的 `_RETIRED_A1_STRATEGIES`（`a1-stable` 看維運通知讀數、手上沒有登記冊；`test_the_retired_strategies_the_stability_check_skips_follow_the_registry` 鎖兩者一致）。
 - 共用同一個 repo 與 A1 部署複本的專案（流星版與舊趨勢）靠 `REGISTRY_REPOS` 對應；新專案共用或新增 repo 時要補。
 
+## 年度各半調回的提醒（`yearly-rebalance`，f-103）
+競賽策略（現貨）與競賽策略・流星版（合約）每年各半調回一次，第一次 2027/01/01 台北 08:30 起。**這個檢查只提醒到期**：不讀任何檔案、不判斷能不能轉、不算金額（2026-12-03 使用者定；程式自動判定要先證明兩邊快照可信，一年一次的手動轉帳不值得）。
+
+- 通知內容固定：只在流星版熊市、兩支都沒有任何持倉時轉（持有 PAXG 也算持倉）；在對話裡告訴 AI，當場查正式機現況並算金額與方向；使用者轉之前在幣安 App 再看一次；轉完記到 Google 表的「資金劃轉紀錄表」分頁，競賽策略帳本由 AI 登記。
+- 確認完成之前每 7 天提醒一次。有持倉而延後時，不會在「變成空手」那一刻另外通知，要靠每週提醒與開工時查。
+- **當年只在確認後停止提醒**：使用者確認做完（或不用做）之後，AI 用 `observation-report report --json` 取出那一則的 `state:key`，執行 `observation-report confirm yearly-rebalance --key <state:key>`。已經換成新的一週就拒絕，重新取目前那一則。一般的 `ack` 只是不重複同一則，永遠不代表年度完成。
+- 跨年沒確認的舊年度不累積：新年度重新提醒。偵測狀態檔遺失時，已確認的年度會再提醒一次。
+- 加密策略的年度再平衡不在這裡，隨那支新策略一起做（進度頁 `phase-cry2-p3`）。
+
 ## 新增一個檢查
 在 `scripts/observation_watch.py` 寫一個 `check_xxx(ctx) -> Result`，加進 `CHECKS`（`covers` 填進度頁項目編號），
 在 `tests/test_observation_watch.py` 用 `FakeRemote` 寫：等待、通過、失敗各一個測試。判斷不到的事（手機上看到的樣子）設 `needs_human=True`，不要假裝能自動驗證。
