@@ -2535,3 +2535,175 @@ def test_v11_cycle_without_an_ack_is_not_repeated_while_the_trade_count_grows(tm
         return ow.check_dev_v11_cycle(ctx(_v11(FakeRemote(), state=GOOD_STATE, heartbeat=GOOD_BEAT, ledger=[TRADE] * n,
                                                status={"value": "RECONCILED", "checked_at": _iso(10), "note": "ok"})))
     assert len(_round_trip(tmp_path, [cycle(6), cycle(10), cycle(23)], ack_after=99)) == 1       # 沒 ack 也只通知一次：筆數增加不是新事件
+
+
+# --- f-103: the yearly 50/50 rebalance reminder ---------------------------------------------------------------------
+
+JAN = datetime(2027, 1, 1, 1, 0, tzinfo=timezone.utc)          # 09:00 Taipei on the first window
+
+
+def _yearly(now=JAN, *, comp_usdt=1200.0, meteor_usdt=1000.0, flows=(), edit=None):
+    fetched = iso(now - timedelta(minutes=5))
+    day = (now - ow.YEARLY_OPEN).date() - timedelta(days=1)
+    files = {
+        ow.METEOR_EXCHANGE: {"fetched_at": fetched, "execution_mode": "LIVE", "fetch_status": {"complete": True},
+                             "balance": {"asset": "USDT", "wallet_balance": meteor_usdt}, "positions": [], "open_orders": []},
+        ow.V11_STATE: {"last_close_day": day.isoformat(), "core": {"row_mode": "BEAR", "prior_bull": False},
+                       "book": {k: {} for k in ("entries", "pending", "retiring", "stops", "unledgered")},
+                       "pending_target": None, "safe_halt": None},
+        ow.COMPETITION_EXCHANGE: {"fetched_at": fetched, "execution_mode": "LIVE", "fetch_status": {"complete": True},
+                                  "balances": {"USDT": {"free": comp_usdt, "locked": 0.0}, "BTC": {"free": 0.00001, "locked": 0.0},
+                                               "PAXG": {"free": 0.0, "locked": 0.0}}, "open_orders": []},
+        ow.COMPETITION_STATE: {"last_processed_utc_day": day.isoformat(), "regime": "bear", "pending_target_weights": {},
+                               "safe_halt": None, "prices_usdt": {"BTC": 90000.0, "PAXG": 4000.0}},
+    }
+    if edit:
+        edit(files)
+    remote = FakeRemote()
+    for path, content in files.items():
+        if content is not None:
+            remote.files[("a1", path)] = json.dumps(content)
+    put(remote, "a1", "btc-competition", "trading_ledger.jsonl", list(flows), jsonl=True)
+    return remote
+
+
+def _run_yearly(remote, now=JAN, previous=None):
+    return ow.check_yearly_rebalance(ow.Context(remote, now, previous or {}))
+
+
+def _flow(at, **over):
+    return {"event_type": "capital_flow", "kind": "transfer_out", "asset": "USDT", "amount": 100.0, "effective_at": at,
+            "execution_mode": "LIVE", **over}
+
+
+def test_yearly_rebalance_waits_until_the_first_window_opens():
+    for now in (datetime(2026, 12, 3, 6, 0, tzinfo=timezone.utc), datetime(2027, 1, 1, 0, 29, tzinfo=timezone.utc)):
+        result = _run_yearly(_yearly(now), now)
+        assert result.state == ow.WAITING and "2027/01/01 08:30" in result.summary
+
+
+def test_yearly_rebalance_tells_the_amount_and_direction_when_both_are_flat():
+    result = _run_yearly(_yearly())
+    assert (result.state, result.key, result.closable, result.needs_human) == (ow.OBSERVED, "2027-ready-w0", False, True)
+    assert "100.00 USDT 從競賽策略的現貨劃轉到U 本位合約" in result.evidence[1]
+    assert "從U 本位合約劃轉到競賽策略的現貨" in _run_yearly(_yearly(comp_usdt=900.0)).evidence[1]
+    notice = ow.notice_for({"state": result.state, "key": result.key, "covers": ["f-103"], "summary": result.summary,
+                            "evidence": result.evidence, "needs_human": True, "closable": False})
+    assert "資金劃轉紀錄表" in notice and "由我登記" in notice          # the four evidence lines all reach LINE
+
+
+def test_yearly_rebalance_reminds_weekly_while_not_done():
+    first = _run_yearly(_yearly())
+    later = JAN + timedelta(days=8)
+    again = _run_yearly(_yearly(later), later, first.extra)
+    assert first.key == "2027-ready-w0" and again.key == "2027-ready-w1"
+
+
+@pytest.mark.parametrize("path, change", [
+    ("METEOR_EXCHANGE", lambda f: f.update(positions=[{"symbol": "UUSDT"}])),
+    ("METEOR_EXCHANGE", lambda f: f.update(open_orders=[{"id": 1}])),
+    ("V11_STATE", lambda f: f["core"].update(row_mode="A")),
+    ("V11_STATE", lambda f: f["core"].update(prior_bull=True)),
+    ("V11_STATE", lambda f: f["book"].update(entries={"BTC": {}})),
+    ("V11_STATE", lambda f: f.update(pending_target={"BTC": 1.0})),
+    ("V11_STATE", lambda f: f.update(safe_halt={"reason": "x"})),
+    ("COMPETITION_STATE", lambda f: f.update(regime="bull")),
+    ("COMPETITION_STATE", lambda f: f.update(pending_target_weights={"BTC": 1.0})),
+    ("COMPETITION_EXCHANGE", lambda f: f["balances"].update(PAXG={"free": 0.2, "locked": 0.0})),
+    ("COMPETITION_EXCHANGE", lambda f: f.update(open_orders=[{"id": 1}])),
+])
+def test_yearly_rebalance_says_not_yet_when_either_side_is_not_flat(path, change):
+    result = _run_yearly(_yearly(edit=lambda files: change(files[getattr(ow, path)])))
+    assert (result.state, result.key) == (ow.OBSERVED, "2027-postponed") and "先不要轉帳" in result.summary
+
+
+def test_yearly_rebalance_is_done_with_this_years_transfer_and_stays_done():
+    done = _run_yearly(_yearly(comp_usdt=1100.0, meteor_usdt=1100.0, flows=[_flow("2027-01-01T01:00:00Z")]))
+    assert done.key == "2027-done" and done.needs_human and not done.closable
+    drifted = _run_yearly(_yearly(comp_usdt=2000.0), previous=done.extra)
+    assert drifted.key == "2027-done"
+    nxt = datetime(2028, 1, 1, 1, 0, tzinfo=timezone.utc)
+    assert _run_yearly(_yearly(nxt, flows=[_flow("2027-01-01T01:00:00Z")]), nxt, done.extra).key == "2028-ready-w0"
+
+
+@pytest.mark.parametrize("over", [
+    {"effective_at": "2026-12-31T23:00:00Z"}, {"execution_mode": "DEMO"}, {"asset": "BTC"}, {"kind": "earn_income"},
+    {"details": {"test": True}}, {"effective_at": None},
+])
+def test_yearly_rebalance_ignores_rows_that_are_not_this_years_real_transfer(over):
+    flow = _flow("2027-01-01T01:00:00Z", **{k: v for k, v in over.items()})
+    assert _run_yearly(_yearly(comp_usdt=1100.0, meteor_usdt=1100.0, flows=[flow])).key == "2027-ready-w0"
+
+
+def test_yearly_rebalance_with_a_transfer_but_still_apart_keeps_reminding():
+    result = _run_yearly(_yearly(comp_usdt=2000.0, flows=[_flow("2027-01-01T01:00:00Z")]))
+    assert result.key == "2027-ready-w0" and "仍差" in result.evidence[2]
+
+
+@pytest.mark.parametrize("path, change", [
+    *[(name, None) for name in ("METEOR_EXCHANGE", "V11_STATE", "COMPETITION_EXCHANGE", "COMPETITION_STATE")],
+    ("METEOR_EXCHANGE", lambda f: f.pop("fetched_at")),
+    ("METEOR_EXCHANGE", lambda f: f.update(fetched_at=iso(JAN - timedelta(hours=3)))),
+    ("METEOR_EXCHANGE", lambda f: f.update(fetch_status={"complete": False})),
+    ("METEOR_EXCHANGE", lambda f: f.update(execution_mode="DEMO")),
+    ("METEOR_EXCHANGE", lambda f: f.pop("positions")),
+    ("METEOR_EXCHANGE", lambda f: f.pop("open_orders")),
+    ("METEOR_EXCHANGE", lambda f: f["balance"].pop("wallet_balance")),
+    ("V11_STATE", lambda f: f.pop("last_close_day")),
+    ("V11_STATE", lambda f: f.update(last_close_day="2026-12-29")),
+    ("V11_STATE", lambda f: f.pop("core")),
+    ("V11_STATE", lambda f: f["book"].pop("stops")),
+    ("V11_STATE", lambda f: f.pop("pending_target")),
+    ("V11_STATE", lambda f: f.pop("safe_halt")),
+    ("COMPETITION_EXCHANGE", lambda f: f.pop("fetched_at")),
+    ("COMPETITION_EXCHANGE", lambda f: f.pop("balances")),
+    ("COMPETITION_EXCHANGE", lambda f: f["balances"].pop("USDT")),
+    ("COMPETITION_EXCHANGE", lambda f: f["balances"]["USDT"].update(free="1200")),
+    ("COMPETITION_EXCHANGE", lambda f: f.pop("open_orders")),
+    ("COMPETITION_STATE", lambda f: f.pop("last_processed_utc_day")),
+    ("COMPETITION_STATE", lambda f: f.pop("regime")),
+    ("COMPETITION_STATE", lambda f: f.pop("pending_target_weights")),
+    ("COMPETITION_STATE", lambda f: f.pop("safe_halt")),
+    ("COMPETITION_STATE", lambda f: f["prices_usdt"].pop("BTC")),
+])
+def test_yearly_rebalance_never_judges_from_missing_or_stale_inputs(path, change):
+    def edit(files):
+        if change is None:
+            files[getattr(ow, path)] = None
+        else:
+            change(files[getattr(ow, path)])
+    with pytest.raises(ow.RemoteError):
+        _run_yearly(_yearly(edit=edit))
+    with pytest.raises(ow.RemoteError):                      # a year already done never skips the validation
+        _run_yearly(_yearly(edit=edit), previous={"year": 2027, "done": True})
+
+
+def test_yearly_rebalance_reports_broken_inputs_before_january_too():
+    now = datetime(2026, 12, 3, 6, 0, tzinfo=timezone.utc)
+    with pytest.raises(ow.RemoteError):
+        _run_yearly(_yearly(now, edit=lambda files: files.update({ow.METEOR_EXCHANGE: None})), now)
+
+
+def test_yearly_rebalance_reads_the_ledger_before_january_too():
+    now = datetime(2026, 12, 3, 6, 0, tzinfo=timezone.utc)
+    remote = _yearly(now)
+    del remote.files[("a1", ow.audit("btc-competition", "trading_ledger.jsonl"))]
+    with pytest.raises(ow.RemoteError):
+        _run_yearly(remote, now)
+
+
+def test_yearly_rebalance_a_transfer_while_not_flat_is_not_done():
+    busy = _yearly(flows=[_flow("2027-01-01T01:00:00Z")], edit=lambda f: f[ow.COMPETITION_STATE].update(regime="bull"))
+    result = _run_yearly(busy)
+    assert result.key == "2027-postponed" and not result.extra.get("done") and any("無法比對" in e for e in result.evidence)
+
+
+def test_yearly_rebalance_needs_the_ledger_too():
+    remote = _yearly()
+    del remote.files[("a1", ow.audit("btc-competition", "trading_ledger.jsonl"))]
+    with pytest.raises(ow.RemoteError):
+        _run_yearly(remote)
+
+
+def test_yearly_rebalance_is_registered_for_f103():
+    assert {c.id: c.covers for c in ow.CHECKS}["yearly-rebalance"] == ("f-103",)

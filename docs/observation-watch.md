@@ -59,6 +59,15 @@ python3 /opt/observation-watch/observation_watch.py ack <check-id>  # 這一項�
 - 兩個地方還是常數、要跟著改，測試會擋：`scripts/observation_watch.py` 的 `_RETIRED_A1_STRATEGIES`（`a1-stable` 看維運通知讀數、手上沒有登記冊；`test_the_retired_strategies_the_stability_check_skips_follow_the_registry` 鎖兩者一致）。
 - 共用同一個 repo 與 A1 部署複本的專案（流星版與舊趨勢）靠 `REGISTRY_REPOS` 對應；新專案共用或新增 repo 時要補。
 
+## 年度各半調回的提醒（`yearly-rebalance`，f-103）
+競賽策略（現貨）與競賽策略・流星版（合約）每年各半調回一次，第一次 2027/01/01 台北 08:30 起（兩支當天的每日執行之後）。資金由使用者手動劃轉，這個檢查只負責用 LINE 告訴他什麼時候可以轉、轉多少、往哪邊。
+
+- 讀 A1 的五個檔案：兩支的 `exchange_state.json`、流星版 `meteor-state/state.json`、競賽 `state/bot_state.json`、競賽帳本。全年都讀並驗證：缺檔、缺欄位、不是真倉、讀數超過 90 分鐘、每日執行沒跟上，一律 `error`（連續 3 次通知），一月之前就會發現。
+- 空手的定義：流星版熊市、合約沒有持倉與掛單、腿簿清空、沒有未完成的調整與安全暫停；競賽熊市、現貨除 USDT 外沒有價值 10 USDT 以上的幣（PAXG 算持倉）、沒有掛單、沒有未完成的調整與安全暫停。
+- 不是兩邊空手：通知一次「先不要轉」。兩邊空手且未做：通知金額與方向，之後每 7 天再提醒。
+- 視為已做：兩邊空手、競賽帳本有當年生效的真倉 USDT 劃轉列、兩邊差不超過合計的 5%。發一則由 AI 查證（帳本分不出劃轉的原因），當年不再提醒。永遠不可結案（每年一次）。
+- 限制：Google 表的「資金劃轉紀錄表」分頁沒有讀；流星版的劃轉沒有帳本列，只看合約錢包餘額。加密策略的年度再平衡不在這裡，隨那支新策略一起做（進度頁 `phase-cry2-p3`）。
+
 ## 新增一個檢查
 在 `scripts/observation_watch.py` 寫一個 `check_xxx(ctx) -> Result`，加進 `CHECKS`（`covers` 填進度頁項目編號），
 在 `tests/test_observation_watch.py` 用 `FakeRemote` 寫：等待、通過、失敗各一個測試。判斷不到的事（手機上看到的樣子）設 `needs_human=True`，不要假裝能自動驗證。

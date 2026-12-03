@@ -39,7 +39,7 @@ import sys
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Mapping
 
@@ -86,12 +86,16 @@ HEALTH_PUBLISH_STATE = "/var/lib/ops-notify/health-publish-state.json"
 DUST_ATTEMPT_PATH = f"/opt/{REPOS['btc-competition']}/state/dust_convert_attempt.json"
 
 
-#: 5d-5：競賽策略・流星版（V11，專案代號 trend-meteor）在開發機的檔案（`deploy/install_trend_meteor.sh` 裝在 /opt/trend-meteor）。開發機專用：A1 還沒有 V11。
+#: 5d-5：競賽策略・流星版（V11，專案代號 trend-meteor）在開發機的檔案（`deploy/install_trend_meteor.sh` 裝在 /opt/trend-meteor）。`dev-v11-cycle` 讀開發機這一份；`yearly-rebalance` 讀 A1 的同路徑。
 V11_DIR = "/opt/trend-meteor"
 V11_STATE = f"{V11_DIR}/meteor-state/state.json"
 V11_HEARTBEAT = f"{V11_DIR}/meteor-state/heartbeat.json"
 V11_LEDGER_STATUS = f"{V11_DIR}/meteor-audit/ledger_status.json"
 V11_LEDGER = f"{V11_DIR}/meteor-audit/trading_ledger.jsonl"
+#: f-103: what the yearly 50/50 rebalance between the competition strategy (spot) and 競賽策略・流星版 (futures) is judged from, on A1.
+METEOR_EXCHANGE = f"{V11_DIR}/meteor-audit/exchange_state.json"
+COMPETITION_STATE = f"/opt/{REPOS['btc-competition']}/state/bot_state.json"
+COMPETITION_EXCHANGE = audit("btc-competition", "exchange_state.json")
 
 
 def _allowed_paths() -> frozenset[str]:
@@ -102,6 +106,7 @@ def _allowed_paths() -> frozenset[str]:
         paths |= {audit(key, name) for name in ("ledger_status.json", "google_reconcile_status.json", "trading_ledger.jsonl")}
     paths |= {audit(key, "fleet_event_log.jsonl") for key in ("seykota", "momentum", "btc-competition")}
     paths |= {V11_STATE, V11_HEARTBEAT, V11_LEDGER_STATUS, V11_LEDGER}
+    paths |= {METEOR_EXCHANGE, COMPETITION_STATE, COMPETITION_EXCHANGE}
     paths.add(f"/opt/{REPOS['mycrypto']}/state/state.json")      # x5b: a moved stop shows up only as a new stop_plan_order_id
     return frozenset(paths)
 
@@ -1394,6 +1399,183 @@ def check_registry_drift(ctx: Context) -> Result:
                   evidence, needs_human=True, key=",".join(f"{p}:{path}:{a1}" for p, path, a1, _, _ in drifted))
 
 
+# --- f-103: the yearly 50/50 rebalance between the competition strategy and 競賽策略・流星版 ---------------------------
+
+#: The window opens on 1/1 UTC after both strategies' daily runs (00:10 UTC): 00:30 UTC = 08:30 Taipei.
+YEARLY_OPEN = timedelta(minutes=30)
+YEARLY_FIRST_YEAR = 2027
+YEARLY_INPUT_FRESH_MINUTES = 90             # both reconcile fetches run every 15 minutes
+YEARLY_DUST_USDT = 10.0                     # a coin worth less than this in the competition's spot wallet is not a position
+YEARLY_DONE_GAP = 0.05                      # with this year's transfer recorded and both flat, this close counts as "looks done"
+_METEOR_BOOK_EMPTY = ("entries", "pending", "retiring", "stops", "unledgered")
+
+
+def _amount(value: Any, what: str) -> float:
+    """A finite, non-negative number; anything else (missing, text, bool, NaN) means the file cannot be judged."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+        raise RemoteError(f"{what} 不是非負有限數：{value!r}")
+    return float(value)
+
+
+def _need(data: Mapping[str, Any], key: str, kind: type, what: str) -> Any:
+    if key not in data or not isinstance(data[key], kind):
+        raise RemoteError(f"{what} 缺 {key} 或型別不對")
+    return data[key]
+
+
+def _live_snapshot(ctx: Context, path: str, who: str) -> dict[str, Any]:
+    """A complete, fresh, real-money exchange reading of one strategy."""
+    data = load_json(ctx.remote, "a1", path)
+    if _need(data, "fetch_status", dict, who).get("complete") is not True:
+        raise RemoteError(f"{who}：交易所讀取不完整")
+    if data.get("execution_mode") != "LIVE":
+        raise RemoteError(f"{who}：交易所讀取不是 LIVE（{data.get('execution_mode')!r}）")
+    if not _fresh(parse_time(data.get("fetched_at")), ctx.now, YEARLY_INPUT_FRESH_MINUTES):
+        raise RemoteError(f"{who}：交易所讀取過期或沒有時間（{data.get('fetched_at')!r}）")
+    return data
+
+
+def _require_day(value: Any, ctx: Context, who: str) -> None:
+    """The strategy has processed the last closed UTC day (its daily run is done by ``YEARLY_OPEN``)."""
+    expected = (ctx.now - YEARLY_OPEN).date() - timedelta(days=1)
+    try:
+        day = date.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        day = None
+    if day is None or day < expected:
+        raise RemoteError(f"{who}：每日執行沒有跟上（最後處理日 {value!r}，應該至少是 {expected.isoformat()}）")
+
+
+def _meteor_side(ctx: Context) -> tuple[float, list[str]]:
+    """(USDT in the futures wallet, why it is not flat).  Empty list = bear market and nothing held."""
+    who = "競賽策略・流星版"
+    exchange = _live_snapshot(ctx, METEOR_EXCHANGE, who)
+    balance = _need(exchange, "balance", dict, who)
+    if balance.get("asset") != "USDT":
+        raise RemoteError(f"{who}：合約錢包資產不是 USDT")
+    equity = _amount(balance.get("wallet_balance"), f"{who} wallet_balance")
+    positions = _need(exchange, "positions", list, who)
+    orders = _need(exchange, "open_orders", list, who)
+    state = load_json(ctx.remote, "a1", V11_STATE)
+    _require_day(state.get("last_close_day"), ctx, who)
+    core = _need(state, "core", dict, who)
+    book = _need(state, "book", dict, who)
+    if core.get("row_mode") not in ("A", "B", "A'", "BEAR") or type(core.get("prior_bull")) is not bool:
+        raise RemoteError(f"{who}：決策狀態讀不懂（row_mode={core.get('row_mode')!r}）")
+    if "pending_target" not in state or "safe_halt" not in state:
+        raise RemoteError(f"{who}：狀態檔缺 pending_target 或 safe_halt")
+    held = [k for k in _METEOR_BOOK_EMPTY if _need(book, k, (dict, list), who)]
+    why = []
+    if core["row_mode"] != "BEAR" or core["prior_bull"]:
+        why.append("不是熊市")
+    if positions or held:
+        why.append("還有持倉或腿簿未清")
+    if orders or state["pending_target"]:
+        why.append("還有掛單或未完成的調整")
+    if state["safe_halt"]:
+        why.append("安全暫停中")
+    return equity, why
+
+
+def _competition_side(ctx: Context) -> tuple[float, list[str]]:
+    """(USDT in the spot wallet, why it is not flat).  PAXG counts as a position; coins worth less than dust do not."""
+    who = "競賽策略"
+    exchange = _live_snapshot(ctx, COMPETITION_EXCHANGE, who)
+    balances = _need(exchange, "balances", dict, who)
+    orders = _need(exchange, "open_orders", list, who)
+    state = load_json(ctx.remote, "a1", COMPETITION_STATE)
+    _require_day(state.get("last_processed_utc_day"), ctx, who)
+    if state.get("regime") not in ("bull", "bear"):
+        raise RemoteError(f"{who}：牛熊判定讀不懂（{state.get('regime')!r}）")
+    if "pending_target_weights" not in state or "safe_halt" not in state:
+        raise RemoteError(f"{who}：狀態檔缺 pending_target_weights 或 safe_halt")
+    prices = _need(state, "prices_usdt", dict, who)
+    quantities = {}
+    for asset, row in balances.items():
+        if not isinstance(row, dict):
+            raise RemoteError(f"{who}：{asset} 餘額讀不懂")
+        quantities[asset] = _amount(row.get("free"), f"{asset} free") + _amount(row.get("locked"), f"{asset} locked")
+    if "USDT" not in quantities:
+        raise RemoteError(f"{who}：餘額裡沒有 USDT")
+    held = sorted(a for a, q in quantities.items()
+                  if a != "USDT" and q > 0 and q * _amount(prices.get(a), f"{a} 價格") >= YEARLY_DUST_USDT)
+    why = []
+    if state["regime"] != "bear":
+        why.append("不是熊市")
+    if held:
+        why.append("還持有 " + "、".join(held))
+    if orders or state["pending_target_weights"]:
+        why.append("還有掛單或未完成的調整")
+    if state["safe_halt"]:
+        why.append("安全暫停中")
+    return quantities["USDT"], why
+
+
+def _year_transfers(ctx: Context, year: int) -> list[dict[str, Any]]:
+    """Real USDT transfers recorded in the competition ledger that took effect in UTC ``year``."""
+    start = datetime(year, 1, 1, tzinfo=timezone.utc)
+    rows = []
+    for e in jsonl(ctx.remote.read("a1", audit("btc-competition", "trading_ledger.jsonl"))):
+        if (e.get("event_type") == "capital_flow" and e.get("kind") in ("transfer_in", "transfer_out") and e.get("asset") == "USDT"
+                and e.get("execution_mode") == "LIVE" and not is_test_event(e)):
+            at = parse_time(e.get("effective_at"))
+            if at is not None and start <= at < start.replace(year=year + 1):
+                rows.append(e)
+    return rows
+
+
+def check_yearly_rebalance(ctx: Context) -> Result:
+    """f-103: once a year (from 1/1 08:30 Taipei, first 2027) the competition strategy and 競賽策略・流星版 go back to half each.
+    The operator moves the money by hand, and only while both are flat in a bear market; this check tells them when.
+
+    * not flat -> one "do not transfer yet" message; * both flat and not done -> amount and direction, repeated weekly;
+    * done = both flat, the competition ledger has a LIVE USDT transfer in this year and the two sides are within
+      ``YEARLY_DONE_GAP`` of the total -- then it is reported once for the AI to verify, and the year is remembered.
+      While a side is not flat the amounts cannot be compared, so a recorded transfer alone never counts as done.
+
+    The inputs are read and validated all year, so a file that stops being readable is found before January.  Never
+    ``closable``: it comes back every year.  The ledger cannot say WHY a transfer was made, so "done" is still verified by hand."""
+    meteor, meteor_why = _meteor_side(ctx)
+    competition, competition_why = _competition_side(ctx)
+    year = ctx.now.year
+    transfers = _year_transfers(ctx, year)          # read before the window too: an unreadable ledger is found early
+    facts = [f"競賽策略（現貨 USDT）{competition:,.2f}；競賽策略・流星版（合約錢包 USDT）{meteor:,.2f}"]
+    opens = datetime(max(year, YEARLY_FIRST_YEAR), 1, 1, tzinfo=timezone.utc) + YEARLY_OPEN
+    if ctx.now < opens:
+        return Result(WAITING, f"年度各半調回：下一次從 {opens.astimezone(TAIPEI):%Y/%m/%d %H:%M}（台北）起提醒。", facts)
+    extra = dict(ctx.previous or {})
+    if extra.get("year") != year:
+        extra = {"year": year}
+    why = [f"競賽策略：{'、'.join(competition_why)}"] if competition_why else []
+    why += [f"競賽策略・流星版：{'、'.join(meteor_why)}"] if meteor_why else []
+    total = competition + meteor
+    if total <= 0:
+        raise RemoteError("兩邊 USDT 合計是 0，無法判斷")
+    gap = abs(competition - meteor) / total
+    if extra.get("done") or (transfers and not why and gap <= YEARLY_DONE_GAP):
+        extra["done"] = True
+        return Result(OBSERVED, f"{year} 年度各半調回：競賽帳本已有今年的 USDT 劃轉紀錄，視為已做；金額與 Google 表紀錄由我查證。",
+                      facts, needs_human=True, key=f"{year}-done", extra=extra)
+    if why:
+        extra.pop("ready_since", None)
+        seen = ["競賽帳本已有今年的劃轉紀錄，但現在不是兩邊空手，金額無法比對，由我查證"] if transfers else []
+        return Result(OBSERVED, f"{year} 年度各半調回到期，但現在先不要轉帳：要兩支都在熊市而且空手。符合時會再通知你。",
+                      [*why, *seen, *facts], needs_human=True, key=f"{year}-postponed", extra=extra)
+    since = parse_time(extra.get("ready_since")) or ctx.now
+    extra["ready_since"] = since.isoformat(timespec="seconds")
+    week = max(0, (ctx.now - since).days // 7)
+    source, target = ("競賽策略的現貨", "U 本位合約") if competition > meteor else ("U 本位合約", "競賽策略的現貨")
+    move = abs(competition - meteor) / 2
+    evidence = [facts[0],
+                f"在幣安把約 {move:,.2f} USDT 從{source}劃轉到{target}（不是資金帳戶）",
+                "轉完記到 Google 表的「資金劃轉紀錄表」分頁",
+                "再把金額與時間告訴我，競賽策略帳本由我登記（流星版不用登記）"]
+    if transfers:
+        evidence[2] = f"帳本已有今年的劃轉紀錄，但兩邊仍差合計的 {gap:.1%}；轉完記到 Google 表的「資金劃轉紀錄表」分頁"
+    return Result(OBSERVED, f"{year} 年度各半調回：兩支現在都在熊市而且空手，可以轉帳（兩邊差合計的 {gap:.1%}）。",
+                  evidence, needs_human=True, key=f"{year}-ready-w{week}", extra=extra)
+
+
 CHECKS: tuple[Check, ...] = (
     Check("sheet-tab-names", "三支策略的新交易走新分頁名", ("f-26",), check_sheet_tab_names),
     Check("competition-fill", "競賽策略現貨成交送上表", ("e-2",), check_competition_fill),
@@ -1401,6 +1583,7 @@ CHECKS: tuple[Check, ...] = (
     Check("dev-v11-cycle", "開發機 V11（競賽策略・流星版）在測試網完整跑一個日循環", ("phase-v10-p3",), check_dev_v11_cycle),
     Check("health-publish", "維運讀數發布單元兩台連續正常", ("f-45",), check_health_publish),
     Check("dust-convert", "競賽策略第一次真實粉塵轉換", ("f-66",), check_dust_convert),
+    Check("yearly-rebalance", "競賽策略與競賽策略・流星版每年各半調回的提醒", ("f-103",), check_yearly_rebalance),
     Check("competition-paxg", "A1 競賽策略第一批 PAXG 成交：帳本、Google 表對帳，請人工看表與幣安 App", ("phase-r033-p4",), check_competition_paxg),
     Check("a1-stable", "A1 三支策略與主機讀數連續正常（x8、f-63、x5 的穩定天數）", ("phase-x8", "f-63", "phase-x5"), check_a1_stable),
     Check("crypto-one-entry-a-day", "A1 加密策略同一個 UTC 日只進場一次", ("f-63",), check_crypto_one_entry_a_day),
