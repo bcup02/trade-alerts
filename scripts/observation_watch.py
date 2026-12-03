@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -38,7 +39,7 @@ import subprocess
 import sys
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Mapping
@@ -96,6 +97,8 @@ V11_LEDGER = f"{V11_DIR}/meteor-audit/trading_ledger.jsonl"
 METEOR_EXCHANGE = f"{V11_DIR}/meteor-audit/exchange_state.json"
 COMPETITION_STATE = f"/opt/{REPOS['btc-competition']}/state/bot_state.json"
 COMPETITION_EXCHANGE = audit("btc-competition", "exchange_state.json")
+#: the daily run's own heartbeat: a failed run writes "error" here even when it cannot touch the state file
+COMPETITION_HEARTBEAT = f"/opt/{REPOS['btc-competition']}/state/heartbeat.json"
 
 
 def _allowed_paths() -> frozenset[str]:
@@ -106,7 +109,7 @@ def _allowed_paths() -> frozenset[str]:
         paths |= {audit(key, name) for name in ("ledger_status.json", "google_reconcile_status.json", "trading_ledger.jsonl")}
     paths |= {audit(key, "fleet_event_log.jsonl") for key in ("seykota", "momentum", "btc-competition")}
     paths |= {V11_STATE, V11_HEARTBEAT, V11_LEDGER_STATUS, V11_LEDGER}
-    paths |= {METEOR_EXCHANGE, COMPETITION_STATE, COMPETITION_EXCHANGE}
+    paths |= {METEOR_EXCHANGE, COMPETITION_STATE, COMPETITION_EXCHANGE, COMPETITION_HEARTBEAT}
     paths.add(f"/opt/{REPOS['mycrypto']}/state/state.json")      # x5b: a moved stop shows up only as a new stop_plan_order_id
     return frozenset(paths)
 
@@ -279,7 +282,8 @@ class Context:
     remote: Remote
     now: datetime
     previous: Mapping[str, Any] = field(default_factory=dict)   # this check's stored state from the last run
-    acked: str = ""                                             # ``state:key`` of the result last acked, if any
+    notified: str = ""                                          # ``state:key`` of the last message that was DELIVERED
+    confirmed: str = ""                                         # ``state:key`` the operator confirmed (``confirm``)
 
 
 @dataclass
@@ -1415,8 +1419,10 @@ YEARLY_DONE_GAP = 0.05                      # with this year's transfer recorded
 _METEOR_BOOK = ("entries", "stops", "pending", "retiring", "triggered", "unledgered", "entry_missing")
 _COMPETITION_ASSETS = ("USDT", "BTC", "ETH", "BNB", "SOL", "PAXG")
 _LEDGER_KINDS = ("transfer_in", "transfer_out", "earn_income", "dust_convert_out", "dust_convert_in")
-#: acking a result whose key starts like this is the operator-confirmed "this year is done" (see ``check_yearly_rebalance``)
-_YEARLY_CONFIRM_KEYS = ("verify", "even", "recorded")
+#: only ``confirm`` of exactly such a result means "this year is done" (see ``check_yearly_rebalance``); ``ack`` never does
+_YEARLY_CONFIRMABLE = re.compile(r"observed:(\d{4})-(verify|even|recorded)-")
+#: once one of these has been DELIVERED, an earlier "you may transfer" is no longer outstanding
+_YEARLY_WITHDRAWAL = re.compile(r"observed:\d{4}-(postponed|recorded)-|failed:revoked-")
 
 
 @dataclass(frozen=True)
@@ -1476,13 +1482,32 @@ def _live_snapshot(ctx: Context, path: str, who: str, after: datetime) -> tuple[
     return data, fetched
 
 
+def _failures(state: Mapping[str, Any], name: str, who: str) -> int:
+    """The producer's ``<name>_day`` / ``<name>(_day)s`` failure counter: 0 only when both are present and empty."""
+    count_key, day_key = ("run_failures", "run_failure_day") if name == "run" else ("data_failure_days", "data_failure_day")
+    count = _need(state, count_key, int, who)
+    day = _need(state, day_key, (str, type(None)), who)
+    if type(count) is not int or count < 0:
+        raise RemoteError(f"{who}：{count_key} 不是非負整數")
+    return count + (1 if day is not None else 0)
+
+
 def _meteor_side(ctx: Context) -> _Side:
     who = "競賽策略・流星版"
     state = load_json(ctx.remote, "a1", V11_STATE)
     beat = load_json(ctx.remote, "a1", V11_HEARTBEAT)
+    if state.get("execution_mode") != "LIVE":
+        raise RemoteError(f"{who}：策略狀態檔不是 LIVE")
     day = _completed_day(state.get("last_close_day"), ctx, who)
     finished = _run_finished(beat.get("at"), day, ctx, who)          # the daily unit's own heartbeat; the guard saves the state too
     outcome = _need(beat, "outcome", str, f"{who} heartbeat")
+    detail = _need(beat, "detail", dict, f"{who} heartbeat")
+    # "ok" alone is not success: a run that could not get its data also writes "ok" (detail says so), and a run that
+    # raised only counts itself in the state file
+    opened = _need(state, "last_open_day", str, who)
+    failures = _failures(state, "run", who) + _failures(state, "data_failure", who)
+    completed = (outcome == "ok" and "data_unavailable" not in detail and "fills" in detail and not failures
+                 and opened == (day + timedelta(days=1)).isoformat())
     exchange, fetched = _live_snapshot(ctx, METEOR_EXCHANGE, who, finished)
     balance = _need(exchange, "balance", dict, who)
     if balance.get("asset") != "USDT":
@@ -1499,7 +1524,7 @@ def _meteor_side(ctx: Context) -> _Side:
     target = _need(state, "pending_target", (dict, type(None)), who)
     halt = _need(state, "safe_halt", (dict, type(None)), who)
     why = []
-    if outcome != "ok":
+    if not completed:
         why.append("最近一次每日執行不是正常完成")
     if core["row_mode"] != "BEAR" or core["prior_bull"]:
         why.append("不是熊市")
@@ -1516,8 +1541,15 @@ def _competition_side(ctx: Context) -> _Side:
     """PAXG counts as a position; coins worth less than dust do not."""
     who = "競賽策略"
     state = load_json(ctx.remote, "a1", COMPETITION_STATE)
+    beat = load_json(ctx.remote, "a1", COMPETITION_HEARTBEAT)
+    if state.get("execution_mode") != "LIVE":
+        raise RemoteError(f"{who}：策略狀態檔不是 LIVE")
     day = _completed_day(state.get("last_processed_utc_day"), ctx, who)
-    finished = _run_finished(state.get("updated_at"), day, ctx, who)  # only the daily run (and the resume tool) saves this state
+    # the state is saved by the daily run, a counted failure and the resume tool; the snapshot must be newer than both files
+    finished = max(_run_finished(state.get("updated_at"), day, ctx, who), _run_finished(beat.get("at"), day, ctx, who))
+    outcome = _need(beat, "outcome", str, f"{who} heartbeat")
+    detail = _need(beat, "detail", dict, f"{who} heartbeat")
+    completed = outcome == "ok" and detail.get("decision_for") == (day + timedelta(days=1)).isoformat() and not _failures(state, "run", who)
     exchange, fetched = _live_snapshot(ctx, COMPETITION_EXCHANGE, who, finished)
     balances = _need(exchange, "balances", dict, who)
     orders = _need(exchange, "open_orders", list, who)
@@ -1542,6 +1574,8 @@ def _competition_side(ctx: Context) -> _Side:
         if quantity * price >= YEARLY_DUST_USDT:
             held.append(asset)
     why = []
+    if not completed:
+        why.append("最近一次每日執行不是正常完成")
     if state["regime"] != "bear":
         why.append("不是熊市")
     if held:
@@ -1554,8 +1588,10 @@ def _competition_side(ctx: Context) -> _Side:
 
 
 def _ledger_transfers(ctx: Context) -> list[tuple[datetime, str]]:
-    """``(effective_at, flow_id)`` of every real USDT transfer in the competition ledger.  Read strictly: a line that cannot
-    be parsed, or a money-movement row that cannot be understood, is an error -- never "there was no transfer"."""
+    """``(effective_at, flow_id)`` of every real USDT transfer in the competition ledger, one per ``flow_id``.  Read
+    strictly: a line that cannot be parsed, a money-movement row that cannot be understood, or one ``flow_id`` saying two
+    different things is an error -- never "there was no transfer"."""
+    seen: dict[str, tuple] = {}
     found = []
     for number, line in enumerate(ctx.remote.read("a1", audit("btc-competition", "trading_ledger.jsonl")).splitlines(), 1):
         if not line.strip():
@@ -1574,11 +1610,18 @@ def _ledger_transfers(ctx: Context) -> list[tuple[datetime, str]]:
         if row["kind"] not in ("transfer_in", "transfer_out"):
             continue
         at = parse_time(row.get("effective_at"))
-        asset, mode = row.get("asset"), row.get("execution_mode")
-        if at is None or not isinstance(asset, str) or not asset or not isinstance(mode, str) or _amount(row.get("amount"), what) == 0:
+        asset, mode, flow_id = row.get("asset"), row.get("execution_mode"), row.get("flow_id")
+        if (at is None or not isinstance(asset, str) or not asset or not isinstance(mode, str)
+                or not isinstance(flow_id, str) or not flow_id.strip() or _amount(row.get("amount"), what) == 0):
             raise RemoteError(f"{what}欄位不齊")
+        movement = (row["kind"], asset, float(row["amount"]), at, mode, is_test_event(row))
+        if flow_id in seen:                                          # one movement, one row (the producer's rule)
+            if seen[flow_id] != movement:
+                raise RemoteError(f"{what}和同一個 flow_id 的另一筆內容不一致")
+            continue
+        seen[flow_id] = movement
         if asset == "USDT" and mode == "LIVE" and not is_test_event(row):
-            found.append((at, str(row.get("flow_id") or "")))
+            found.append((at, flow_id))
     return found
 
 
@@ -1599,13 +1642,15 @@ def _yearly_judgement(ctx: Context) -> Result:
     year = ctx.now.year
     facts = [f"競賽策略（現貨 USDT）{competition.equity:,.2f}；競賽策略・流星版（合約錢包 USDT）{meteor.equity:,.2f}"]
     opens = datetime(max(year, YEARLY_FIRST_YEAR), 1, 1, tzinfo=timezone.utc) + YEARLY_OPEN
-    if ctx.now < opens:
-        return Result(WAITING, f"年度各半調回：下一次從 {opens.astimezone(TAIPEI):%Y/%m/%d %H:%M}（台北）起提醒。", facts)
     extra = dict(ctx.previous or {})
+    carried = {"go_ahead": extra["go_ahead"]} if extra.get("go_ahead") else {}
+    if ctx.now < opens:
+        return Result(WAITING, f"年度各半調回：下一次從 {opens.astimezone(TAIPEI):%Y/%m/%d %H:%M}（台北）起提醒。", facts, extra=carried)
     if extra.get("year") != year:
-        extra = {"year": year}
+        extra = {"year": year, **carried}
     extra.pop("revoked", None)
-    if extra.get("done") or ctx.acked.startswith(tuple(f"{OBSERVED}:{year}-{kind}-" for kind in _YEARLY_CONFIRM_KEYS)):
+    confirmed = _YEARLY_CONFIRMABLE.match(ctx.confirmed)
+    if extra.get("done") or (confirmed and int(confirmed.group(1)) == year):
         return Result(WAITING, f"{year} 年度各半調回已確認完成，下一次是 {year + 1}/01/01。", facts, extra={"year": year, "done": True})
     total = competition.equity + meteor.equity
     if total <= 0:
@@ -1614,6 +1659,8 @@ def _yearly_judgement(ctx: Context) -> Result:
     until = min(competition.read_at, meteor.read_at)
     recorded = [t for t in every_transfer if opens <= t[0] <= until and t[0].year == year]
     seen = f"帳本有今年的 USDT 劃轉 {len(recorded)} 筆（最近 {taipei(max(recorded)[0])} 台北）" if recorded else ""
+    # part of the key of a question about those rows: a confirmation never covers a row that appeared afterwards
+    rows = hashlib.sha256(json.dumps(sorted(flow_id for _, flow_id in recorded)).encode()).hexdigest()[:8]
     why = [f"競賽策略：{'、'.join(competition.why)}"] if competition.why else []
     why += [f"競賽策略・流星版：{'、'.join(meteor.why)}"] if meteor.why else []
     if why:
@@ -1621,10 +1668,11 @@ def _yearly_judgement(ctx: Context) -> Result:
         if recorded:
             return Result(OBSERVED, f"{year} 年度各半調回：現在先不要轉帳（不是兩邊熊市而且空手）。帳本已有今年的劃轉紀錄，金額現在無法比對。",
                           [*why, seen + "：你確認那就是年度調回，我才停止今年的提醒", *facts], needs_human=True,
-                          key=f"{year}-recorded-{identity}", extra=extra, tail="在對話裡告訴我那筆是不是年度調回。")
+                          key=f"{year}-recorded-{identity}-{rows}", extra=extra, tail="在對話裡告訴我那筆是不是年度調回。")
         return Result(OBSERVED, f"{year} 年度各半調回到期，但現在先不要轉帳：要兩支都在熊市而且空手。符合時會再通知你。",
                       [*why, *facts], needs_human=True, key=f"{year}-postponed-{identity}", extra=extra, tail="現在不用做任何事。")
     identity, week = _episode(extra, "ready_since", ctx)
+    extra["go_ahead"] = extra["ready_since"]                          # outstanding until a withdrawal is DELIVERED
     gap = abs(competition.equity - meteor.equity) / total
     move = abs(competition.equity - meteor.equity) / 2
     source, target = ("競賽策略的現貨", "U 本位合約") if competition.equity > meteor.equity else ("U 本位合約", "競賽策略的現貨")
@@ -1639,7 +1687,7 @@ def _yearly_judgement(ctx: Context) -> Result:
         return Result(OBSERVED, f"{year} 年度各半調回：看起來已經做了，等你確認。先不要再轉（兩邊差合計的 {gap:.1%}；{read}）。",
                       [facts[0], seen + "：如果那就是年度調回，告訴我確認，今年才停止提醒",
                        f"只有那筆是別的用途時才需要再轉：{order}。{check}", "轉帳要記到 Google 表的「資金劃轉紀錄表」分頁"],
-                      needs_human=True, key=f"{year}-verify-{identity}-w{week}", extra=extra, tail="這個檢查每年都會提醒，不會結案。")
+                      needs_human=True, key=f"{year}-verify-{identity}-{rows}-w{week}", extra=extra, tail="這個檢查每年都會提醒，不會結案。")
     third = "轉完記到 Google 表的「資金劃轉紀錄表」分頁"
     if recorded:
         third = f"帳本已有今年的劃轉紀錄，但兩邊仍差合計的 {gap:.1%}；{third}"
@@ -1654,25 +1702,27 @@ def check_yearly_rebalance(ctx: Context) -> Result:
 
     * not flat -> "do not transfer yet"; both flat -> amount and direction, repeated weekly ("equal" -> nothing to move);
     * both flat, a transfer of this year recorded and the sides within ``YEARLY_DONE_GAP`` -> "looks done, confirm?";
-    * the year stops only on a confirmation: the operator says so and the result is acked (a ``verify``, ``even`` or
-      ``recorded`` key).  The ledger cannot say why a transfer was made, so it never closes the year by itself;
-    * inputs are read and validated all year.  Once a "you may transfer" is out, the first run that cannot judge
-      withdraws it at once (``failed``) instead of waiting for the usual three errors.
+    * the year stops only on ``confirm yearly-rebalance --key <that result>`` after the operator says so.  The ledger cannot
+      say why a transfer was made, so it never closes the year by itself, and a plain ``ack`` only silences a repeat;
+    * inputs are read and validated all year.  While a "you may transfer" is outstanding -- from the moment it is produced
+      until a message taking it back has actually been delivered -- a run that cannot judge withdraws it at once
+      (``failed``) instead of waiting for the usual three errors.
 
     Never ``closable``: it comes back every year."""
+    previous = dict(ctx.previous or {})
+    if _YEARLY_WITHDRAWAL.match(ctx.notified):
+        previous.pop("go_ahead", None)
     try:
-        return _yearly_judgement(ctx)
+        return _yearly_judgement(replace(ctx, previous=previous))
     except Exception as exc:  # noqa: BLE001 -- anything that stops the judgement must withdraw an outstanding go-ahead
-        previous = dict(ctx.previous or {})
-        outstanding = previous.get("ready_since") or previous.get("revoked")
-        if not outstanding:
+        withdrawn = previous.get("go_ahead") or previous.get("revoked")
+        if not withdrawn:
             raise
-        previous.pop("ready_since", None)
-        previous["revoked"] = outstanding
+        previous["revoked"] = withdrawn
         reason = str(exc)[:120] if isinstance(exc, RemoteError) else type(exc).__name__
         return Result(FAILED, "年度各半調回：先不要劃轉。上一則轉帳通知作廢，現在無法確認兩邊是否空手。",
                       [reason, "如果已經轉了，把金額與時間告訴我", "能確認之後會再通知你"],
-                      key=f"revoked-{outstanding}", extra=previous, tail="在確認之前不要依照舊通知操作。")
+                      key=f"revoked-{withdrawn}", extra=previous, tail="在確認之前不要依照舊通知操作。")
 
 
 CHECKS: tuple[Check, ...] = (
@@ -1712,7 +1762,8 @@ def run_checks(remote: Remote, now: datetime, previous: Mapping[str, Any], check
             continue
         old = dict(items.get(check.id) or {})
         try:
-            result = check.run(Context(remote, now, old.get("extra") or {}, str(old.get("acked_key") or "")))
+            result = check.run(Context(remote, now, old.get("extra") or {}, str(old.get("notified_key") or ""),
+                                       str(old.get("confirmed_key") or "")))
             errors = 0
         except Exception as exc:  # noqa: BLE001 -- a broken check must show up as an error, never stop the others
             errors = int(old.get("consecutive_errors", 0)) + 1
@@ -1724,6 +1775,7 @@ def run_checks(remote: Remote, now: datetime, previous: Mapping[str, Any], check
                  "consecutive_errors": errors, "extra": result.extra, "tail": result.tail,
                  "since": old.get("since") if old.get("state") == result.state and old.get("since") else now.isoformat(timespec="seconds"),
                  "notified_key": old.get("notified_key"), "acked_key": old.get("acked_key"),
+                 "confirmed_key": old.get("confirmed_key"),
                  "send_failures": old.get("send_failures")}
         if result.state == WAITING:
             entry["notified_key"] = None        # the next time it is observed, tell again
@@ -1861,8 +1913,9 @@ def report(state: Mapping[str, Any]) -> str:
 
 def main(argv: list[str] | None = None, remote: Remote | None = None, send: Callable[[str], bool] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("command", choices=("run", "report", "ack"), nargs="?", default="run")
-    parser.add_argument("check_id", nargs="?", help="ack: the check whose current result has been dealt with")
+    parser.add_argument("command", choices=("run", "report", "ack", "confirm"), nargs="?", default="run")
+    parser.add_argument("check_id", nargs="?", help="ack / confirm: the check whose current result has been dealt with")
+    parser.add_argument("--key", help="confirm: the exact state:key (report --json) the operator confirmed")
     parser.add_argument("--state", type=Path, default=Path(os.environ.get("OBSERVATION_WATCH_STATE", DEFAULT_STATE)))
     parser.add_argument("--dry-run", action="store_true", help="check, print, but do not send or save")
     parser.add_argument("--only", help="run only this check id")
@@ -1877,11 +1930,23 @@ def main(argv: list[str] | None = None, remote: Remote | None = None, send: Call
     # that run saved, not from what it read earlier (otherwise a message already sent could be sent again).
     with open(args.state.with_suffix(".lock"), "w") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | (0 if args.command == "ack" else fcntl.LOCK_NB))
+            fcntl.flock(lock, fcntl.LOCK_EX | (0 if args.command in ("ack", "confirm") else fcntl.LOCK_NB))
         except OSError:
             print("另一個偵測正在跑，這一輪略過。")
             return 0
         previous = load_state(args.state)
+        if args.command == "confirm":
+            # bound to one result: if a newer one has replaced what the operator saw, nothing is confirmed
+            entry = (previous.get("items") or {}).get(args.check_id or "")
+            current = f"{entry['state']}:{entry.get('key', '')}" if entry else ""
+            if args.check_id != "yearly-rebalance" or not _YEARLY_CONFIRMABLE.match(current) or args.key != current:
+                print(f"沒有確認任何事：要確認的是 {args.key}，目前的結果是 {current or '（沒有這個檢查）'}；"
+                      "只有 yearly-rebalance 的 verify／even／recorded 結果可以確認。", file=sys.stderr)
+                return 3
+            entry["confirmed_key"] = entry["acked_key"] = current
+            save_state(args.state, previous)
+            print(f"已確認：{args.check_id}（{current}）")
+            return 0
         if args.command == "ack":
             entry = (previous.get("items") or {}).get(args.check_id or "")
             if not entry:
