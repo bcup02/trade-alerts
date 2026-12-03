@@ -2539,560 +2539,76 @@ def test_v11_cycle_without_an_ack_is_not_repeated_while_the_trade_count_grows(tm
 
 # --- f-103: the yearly 50/50 rebalance reminder ---------------------------------------------------------------------
 
-JAN = datetime(2027, 1, 1, 1, 0, tzinfo=timezone.utc)          # 09:00 Taipei on the first window
-_BOOK = ("entries", "stops", "pending", "retiring", "triggered", "unledgered", "entry_missing")
+JAN = datetime(2027, 1, 1, 1, 0, tzinfo=timezone.utc)          # 09:00 Taipei
 
 
-def _yearly(now=JAN, *, comp_usdt=1200.0, meteor_usdt=1000.0, flows=(), edit=None, ledger_text=None):
-    fetched = iso(now - timedelta(minutes=5))
-    day = (now - ow.YEARLY_OPEN).date() - timedelta(days=1)
-    finished = iso(datetime(day.year, day.month, day.day, 0, 11, tzinfo=timezone.utc) + timedelta(days=1))
-    assets = {a: {"free": 0.0, "locked": 0.0} for a in ("BTC", "ETH", "BNB", "SOL", "PAXG")}
-    files = {
-        ow.METEOR_EXCHANGE: {"fetched_at": fetched, "execution_mode": "LIVE", "fetch_status": {"complete": True},
-                             "balance": {"asset": "USDT", "wallet_balance": meteor_usdt}, "positions": [], "open_orders": []},
-        ow.V11_STATE: {"execution_mode": "LIVE", "last_close_day": day.isoformat(),
-                       "last_open_day": (day + timedelta(days=1)).isoformat(), "run_failure_day": None, "run_failures": 0,
-                       "data_failure_day": None, "data_failure_days": 0, "core": {"row_mode": "BEAR", "prior_bull": False},
-                       "book": {k: {} for k in _BOOK}, "stops_carry": {}, "pending_target": None, "safe_halt": None},
-        ow.V11_HEARTBEAT: {"at": finished, "outcome": "ok", "detail": {"days": [], "fills": 0}},
-        ow.COMPETITION_HEARTBEAT: {"at": finished, "outcome": "ok", "detail": {"decision_for": (day + timedelta(days=1)).isoformat(), "orders": 0}},
-        ow.COMPETITION_EXCHANGE: {"reads_started_at": fetched, "fetched_at": fetched, "execution_mode": "LIVE", "fetch_status": {"complete": True},
-                                  "balances": {**assets, "USDT": {"free": comp_usdt, "locked": 0.0},
-                                               "BTC": {"free": 0.00001, "locked": 0.0}}, "open_orders": []},
-        ow.COMPETITION_STATE: {"execution_mode": "LIVE", "run_failure_day": None, "run_failures": 0,
-                               "last_processed_utc_day": day.isoformat(), "updated_at": finished, "regime": "bear",
-                               "pending_target_weights": {}, "safe_halt": None, "prices_usdt": {"BTC": 90000.0, "PAXG": 4000.0}},
-    }
-    if edit:
-        edit(files)
-    remote = FakeRemote()
-    for path, content in files.items():
-        if content is not None:
-            remote.files[("a1", path)] = json.dumps(content)
-    ledger = ow.audit("btc-competition", "trading_ledger.jsonl")
-    remote.files[("a1", ledger)] = ledger_text if ledger_text is not None else "".join(json.dumps(f) + "\n" for f in flows)
-    return remote
+class _Yearly:
+    """The real run -> notice -> command path, with a host that answers nothing: the reminder reads no file."""
 
-
-def _run_yearly(remote, now=JAN, previous=None, confirmed="", notified=""):
-    return ow.check_yearly_rebalance(ow.Context(remote, now, previous or {}, notified, confirmed))
-
-
-def _flow(at="2027-01-01T00:40:00Z", **over):
-    return {"event_type": "capital_flow", "flow_id": "f1", "kind": "transfer_out", "asset": "USDT", "amount": 100.0,
-            "effective_at": at, "execution_mode": "LIVE", **over}
-
-
-def _kind(result):
-    return result.key.split("-")[1] if result.key else ""
-
-
-def _on(name, change):
-    return lambda files: change(files[getattr(ow, name)])
-
-
-def test_yearly_rebalance_waits_until_the_first_window_opens():
-    for now in (datetime(2026, 12, 3, 6, 0, tzinfo=timezone.utc), datetime(2027, 1, 1, 0, 29, tzinfo=timezone.utc)):
-        result = _run_yearly(_yearly(now), now)
-        assert result.state == ow.WAITING and "2027/01/01 08:30" in result.summary
-
-
-def test_yearly_rebalance_tells_the_amount_direction_and_what_to_recheck():
-    result = _run_yearly(_yearly())
-    assert (result.state, _kind(result), result.closable, result.needs_human) == (ow.OBSERVED, "ready", False, True)
-    assert "100.00 USDT 從競賽策略的現貨劃轉到U 本位合約" in result.evidence[1]
-    assert "從U 本位合約劃轉到競賽策略的現貨" in _run_yearly(_yearly(comp_usdt=900.0)).evidence[1]
-    notice = ow.notice_for({"state": result.state, "key": result.key, "covers": ["f-103"], "summary": result.summary,
-                            "evidence": result.evidence, "needs_human": True, "closable": False, "tail": result.tail})
-    for needed in ("資金劃轉紀錄表", "由我登記", "幣安 App 確認", "讀數時間", "不會結案"):
-        assert needed in notice
-    assert "我再結案" not in notice
-
-
-def test_yearly_rebalance_reminds_weekly_while_not_done():
-    first = _run_yearly(_yearly())
-    later = JAN + timedelta(days=8)
-    again = _run_yearly(_yearly(later), later, first.extra)
-    assert first.key.endswith("-w0") and again.key == first.key[:-1] + "1"
-
-
-@pytest.mark.parametrize("path, change", [
-    ("METEOR_EXCHANGE", lambda f: f.update(positions=[{"symbol": "UUSDT"}])),
-    ("METEOR_EXCHANGE", lambda f: f.update(open_orders=[{"id": 1}])),
-    ("V11_STATE", lambda f: f["core"].update(row_mode="A")),
-    ("V11_STATE", lambda f: f["core"].update(prior_bull=True)),
-    *[("V11_STATE", lambda f, k=k: f["book"].update({k: {"BTC": {}}})) for k in _BOOK],
-    ("V11_STATE", lambda f: f.update(stops_carry={"BTC": 1})),
-    ("V11_STATE", lambda f: f.update(pending_target={"BTC": 1.0})),
-    ("V11_STATE", lambda f: f.update(pending_target={})),
-    ("V11_STATE", lambda f: f.update(safe_halt={"code": "x"})),
-    ("V11_HEARTBEAT", lambda f: f.update(outcome="safe_halt")),
-    ("COMPETITION_STATE", lambda f: f.update(regime="bull")),
-    ("COMPETITION_STATE", lambda f: f.update(pending_target_weights={"BTC": 1.0})),
-    ("COMPETITION_STATE", lambda f: f.update(safe_halt={"code": "x"})),
-    ("COMPETITION_EXCHANGE", lambda f: f["balances"].update(PAXG={"free": 0.2, "locked": 0.0})),
-    ("COMPETITION_EXCHANGE", lambda f: f.update(open_orders=[{"id": 1}])),
-])
-def test_yearly_rebalance_says_not_yet_when_either_side_is_not_flat(path, change):
-    result = _run_yearly(_yearly(edit=_on(path, change)))
-    assert (result.state, _kind(result)) == (ow.OBSERVED, "postponed") and "先不要轉帳" in result.summary
-
-
-_BROKEN = [
-    *[(name, None) for name in ("METEOR_EXCHANGE", "V11_STATE", "V11_HEARTBEAT", "COMPETITION_EXCHANGE", "COMPETITION_STATE", "COMPETITION_HEARTBEAT")],
-    ("METEOR_EXCHANGE", lambda f: f.pop("fetched_at")),
-    ("METEOR_EXCHANGE", lambda f: f.update(fetched_at=iso(JAN - timedelta(hours=3)))),
-    ("METEOR_EXCHANGE", lambda f: f.update(fetched_at=iso(JAN + timedelta(hours=1)))),
-    ("METEOR_EXCHANGE", lambda f: f.update(fetched_at="2027-01-01T00:00:00+00:00")),          # before the daily run finished
-    ("COMPETITION_EXCHANGE", lambda f: f.update(fetched_at="2027-01-01T00:00:00+00:00")),
-    ("COMPETITION_EXCHANGE", lambda f: f.update(fetched_at=iso(JAN + timedelta(hours=1)))),
-    ("METEOR_EXCHANGE", lambda f: f.update(fetch_status={"complete": False})),
-    ("METEOR_EXCHANGE", lambda f: f.update(execution_mode="DEMO")),
-    ("METEOR_EXCHANGE", lambda f: f.pop("positions")),
-    ("METEOR_EXCHANGE", lambda f: f.pop("open_orders")),
-    ("METEOR_EXCHANGE", lambda f: f["balance"].pop("wallet_balance")),
-    ("V11_STATE", lambda f: f.pop("last_close_day")),
-    ("V11_STATE", lambda f: f.update(last_close_day="2026-12-29")),
-    ("V11_STATE", lambda f: f.update(last_close_day="2099-12-31")),
-    ("V11_STATE", lambda f: f.pop("core")),
-    *[("V11_STATE", lambda f, k=k: f["book"].pop(k)) for k in _BOOK],
-    *[("V11_STATE", lambda f, k=k: f.pop(k)) for k in ("stops_carry", "pending_target", "safe_halt")],
-    *[("V11_STATE", lambda f, v=v: f.update(safe_halt=v)) for v in (0, "", [], False)],
-    *[("V11_STATE", lambda f, v=v: f.update(pending_target=v)) for v in (0, "", [])],
-    ("V11_HEARTBEAT", lambda f: f.pop("at")),
-    ("V11_HEARTBEAT", lambda f: f.pop("outcome")),
-    ("V11_HEARTBEAT", lambda f: f.update(at="2026-12-31T00:11:00+00:00")),                    # yesterday's run
-    ("V11_HEARTBEAT", lambda f: f.update(at=iso(JAN + timedelta(hours=1)))),
-    ("COMPETITION_EXCHANGE", lambda f: f.pop("fetched_at")),
-    ("COMPETITION_EXCHANGE", lambda f: f.pop("balances")),
-    *[("COMPETITION_EXCHANGE", lambda f, a=a: f["balances"].pop(a)) for a in ("USDT", "BTC", "PAXG")],
-    ("COMPETITION_EXCHANGE", lambda f: f["balances"]["USDT"].update(free="1200")),
-    ("COMPETITION_EXCHANGE", lambda f: f.pop("open_orders")),
-    *[("COMPETITION_STATE", lambda f, k=k: f.pop(k)) for k in
-      ("last_processed_utc_day", "updated_at", "regime", "pending_target_weights", "safe_halt", "prices_usdt")],
-    ("COMPETITION_STATE", lambda f: f.update(last_processed_utc_day="2099-12-31")),
-    ("COMPETITION_STATE", lambda f: f.update(updated_at=iso(JAN + timedelta(hours=1)))),
-    *[("COMPETITION_STATE", lambda f, v=v: f.update(safe_halt=v)) for v in (0, "", [], False)],
-    *[("COMPETITION_STATE", lambda f, v=v: f.update(pending_target_weights=v)) for v in ([], "", None, {"BTC": "1"})],
-    ("COMPETITION_STATE", lambda f: f["prices_usdt"].pop("BTC")),
-    *[(name, lambda f, v=v: f.update(execution_mode=v)) for name in ("V11_STATE", "COMPETITION_STATE") for v in ("DEMO", "UNKNOWN", "DRY_RUN", None)],
-    *[(name, lambda f: f.pop("execution_mode")) for name in ("V11_STATE", "COMPETITION_STATE")],
-    *[("V11_STATE", lambda f, k=k: f.pop(k)) for k in ("last_open_day", "run_failures", "run_failure_day", "data_failure_days", "data_failure_day")],
-    *[("V11_STATE", lambda f, v=v: f.update(run_failures=v)) for v in (True, -1, "0")],
-    *[("COMPETITION_STATE", lambda f, k=k: f.pop(k)) for k in ("run_failures", "run_failure_day")],
-    *[(name, lambda f, k=k: f.pop(k)) for name in ("V11_HEARTBEAT", "COMPETITION_HEARTBEAT") for k in ("detail",)],
-    *[("COMPETITION_HEARTBEAT", lambda f, k=k: f.pop(k)) for k in ("at", "outcome")],
-    ("COMPETITION_HEARTBEAT", lambda f: f.update(at=iso(JAN + timedelta(hours=1)))),
-    ("COMPETITION_HEARTBEAT", lambda f: f.update(at=iso(JAN - timedelta(minutes=1)))),        # a run after the snapshot
-    ("COMPETITION_STATE", lambda f: f["prices_usdt"].update(BTC=0.0)),
-]
-
-
-def _broken_remote(path, change, **kwargs):
-    def edit(files):
-        if change is None:
-            files[getattr(ow, path)] = None
-        else:
-            change(files[getattr(ow, path)])
-    return _yearly(edit=edit, **kwargs)
-
-
-@pytest.mark.parametrize("path, change", _BROKEN)
-def test_yearly_rebalance_never_judges_from_missing_stale_future_or_mistyped_inputs(path, change):
-    with pytest.raises(ow.RemoteError):
-        _run_yearly(_broken_remote(path, change))
-    with pytest.raises(ow.RemoteError):                      # a confirmed year never skips the validation
-        _run_yearly(_broken_remote(path, change), previous={"year": 2027, "done": True})
-    withdrawn = _run_yearly(_broken_remote(path, change), previous={"year": 2027, "go_ahead": iso(JAN)})
-    assert withdrawn.state == ow.FAILED and "先不要劃轉" in withdrawn.summary
-
-
-def test_yearly_rebalance_a_positive_balance_at_price_zero_is_not_dust():
-    def edit(files):
-        files[ow.COMPETITION_EXCHANGE]["balances"]["PAXG"] = {"free": 1.0, "locked": 0.0}
-        files[ow.COMPETITION_STATE]["prices_usdt"]["PAXG"] = 0.0
-    with pytest.raises(ow.RemoteError):
-        _run_yearly(_yearly(edit=edit))
-
-
-def test_yearly_rebalance_error_text_never_copies_file_content():
-    with pytest.raises(ow.RemoteError) as caught:
-        _run_yearly(_yearly(edit=_on("METEOR_EXCHANGE", lambda f: f.update(execution_mode="SECRET-123"))))
-    assert "SECRET" not in str(caught.value)
-
-
-@pytest.mark.parametrize("text", [
-    '{"event_type":"capital_flow","kind":"transfer_out"\n', "[1]\n", "garbage\n",
-    json.dumps(_flow(effective_at=None)) + "\n", json.dumps(_flow(amount=0)) + "\n", json.dumps(_flow(kind="mystery")) + "\n",
-    json.dumps(_flow(asset=None)) + "\n", json.dumps(_flow(execution_mode=None)) + "\n",
-])
-def test_yearly_rebalance_a_damaged_ledger_is_an_error_not_no_transfer(text):
-    with pytest.raises(ow.RemoteError):
-        _run_yearly(_yearly(ledger_text=text))
-
-
-def test_yearly_rebalance_reads_everything_before_january_too():
-    now = datetime(2026, 12, 3, 6, 0, tzinfo=timezone.utc)
-    with pytest.raises(ow.RemoteError):
-        _run_yearly(_yearly(now, edit=lambda files: files.update({ow.METEOR_EXCHANGE: None})), now)
-    with pytest.raises(ow.RemoteError):
-        _run_yearly(_yearly(now, ledger_text="garbage\n"), now)
-    assert _run_yearly(_yearly(now, ledger_text=""), now).state == ow.WAITING
-
-
-def test_yearly_rebalance_equal_sides_ask_for_no_transfer():
-    result = _run_yearly(_yearly(comp_usdt=1100.0, meteor_usdt=1100.004))
-    assert _kind(result) == "even" and "不用劃轉" in result.summary and not any("劃轉到" in e for e in result.evidence)
-    confirmed = _run_yearly(_yearly(comp_usdt=1100.0, meteor_usdt=1100.0), previous=result.extra, confirmed=f"observed:{result.key}")
-    assert confirmed.state == ow.WAITING and confirmed.extra == {"year": 2027, "done": True}
-
-
-def test_yearly_rebalance_a_recorded_transfer_is_only_a_question_until_confirmed():
-    asked = _run_yearly(_yearly(comp_usdt=1040.0, flows=[_flow()]))
-    assert _kind(asked) == "verify" and not asked.extra.get("done") and "先不要再轉" in asked.summary
-    drifted = _run_yearly(_yearly(comp_usdt=3000.0, flows=[_flow()]), previous=asked.extra)
-    assert _kind(drifted) == "ready"                                     # an unconfirmed transfer never silences the year
-    confirmed = _run_yearly(_yearly(comp_usdt=3000.0, flows=[_flow()]), previous=asked.extra, confirmed=f"observed:{asked.key}")
-    assert confirmed.state == ow.WAITING and confirmed.extra["done"]
-    assert _run_yearly(_yearly(comp_usdt=3000.0), previous=confirmed.extra).state == ow.WAITING
-    nxt = datetime(2028, 1, 1, 1, 0, tzinfo=timezone.utc)
-    assert _kind(_run_yearly(_yearly(nxt), nxt, confirmed.extra, confirmed=f"observed:{asked.key}")) == "ready"
-
-
-@pytest.mark.parametrize("kind", ["ready", "postponed"])
-def test_yearly_rebalance_an_instruction_cannot_be_a_confirmation(kind):
-    result = _run_yearly(_yearly(), confirmed=f"observed:2027-{kind}-0101010000")
-    assert _kind(result) == "ready"
-
-
-@pytest.mark.parametrize("over", [
-    {"effective_at": "2026-12-31T23:00:00Z"}, {"effective_at": "2027-01-01T00:05:00Z"}, {"effective_at": "2027-12-31T12:00:00Z"},
-    {"effective_at": "2027-01-01T00:58:00Z"},                      # after the exchange readings (00:55)
-    {"execution_mode": "DEMO"}, {"asset": "BTC"}, {"kind": "earn_income"}, {"details": {"test": True}},
-])
-def test_yearly_rebalance_ignores_rows_that_are_not_this_windows_real_transfer(over):
-    assert _kind(_run_yearly(_yearly(comp_usdt=1040.0, flows=[_flow(**over)]))) == "ready"
-
-
-def test_yearly_rebalance_with_a_transfer_but_still_apart_keeps_reminding():
-    result = _run_yearly(_yearly(comp_usdt=2000.0, flows=[_flow()]))
-    assert _kind(result) == "ready" and "仍差" in result.evidence[2]
-
-
-def test_yearly_rebalance_a_transfer_while_not_flat_waits_for_the_operator():
-    busy = _yearly(flows=[_flow()], edit=_on("COMPETITION_STATE", lambda f: f.update(regime="bull")))
-    result = _run_yearly(busy)
-    assert _kind(result) == "recorded" and not result.extra.get("done") and "先不要轉帳" in result.summary
-    assert _run_yearly(busy, previous=result.extra, confirmed=f"observed:{result.key}").extra["done"]
-
-
-class _Rounds:
-    """The real run -> notice -> remembered-key path, one detector round at a time."""
-
-    def __init__(self):
-        self.state, self.sent, self.now = {}, [], JAN
+    def __init__(self, tmp_path):
+        self.path, self.sent = tmp_path / "state.json", []
         self.check = next(c for c in ow.CHECKS if c.id == "yearly-rebalance")
 
-    def run(self, remote_for, *, deliver=True):
-        remote = remote_for(self.now)
-        items = ow.run_checks(remote, self.now, {"items": self.state}, (self.check,))
+    def run(self, now, deliver=True):
+        items = ow.run_checks(FakeRemote(), now, ow.load_state(self.path), (self.check,))
         before = len(self.sent)
         ow.notify(items, lambda text: deliver and (self.sent.append(text) or True))
-        self.state = items
-        self.now += timedelta(minutes=30)
+        ow.save_state(self.path, {"items": items})
         return self.sent[before:]
 
-    def ack(self):
-        entry = self.state["yearly-rebalance"]
-        entry["acked_key"] = f"{entry['state']}:{entry['key']}"
+    @property
+    def entry(self):
+        return ow.load_state(self.path)["items"]["yearly-rebalance"]
+
+    @property
+    def key(self):
+        return f"{self.entry['state']}:{self.entry['key']}"
+
+    def command(self, *args):
+        return ow.main([*args, "--state", str(self.path)])
 
 
-def _flat(now):
-    return _yearly(now)
+@pytest.mark.parametrize("now", [datetime(2026, 12, 3, 6, 0, tzinfo=timezone.utc), datetime(2027, 1, 1, 0, 29, tzinfo=timezone.utc)])
+def test_yearly_rebalance_waits_for_the_first_window(tmp_path, now):
+    rounds = _Yearly(tmp_path)
+    assert rounds.run(now) == [] and rounds.entry["state"] == ow.WAITING and "2027/01/01 08:30" in rounds.entry["summary"]
 
 
-def _bull(now):
-    return _yearly(now, edit=_on("COMPETITION_STATE", lambda f: f.update(regime="bull")))
+def test_yearly_rebalance_reminds_without_judging(tmp_path):
+    notice = _Yearly(tmp_path).run(JAN)[0]
+    for needed in ("只是提醒", "還沒有查現在能不能轉", "兩支都沒有任何持倉", "幣安 App", "資金劃轉紀錄表", "每 7 天"):
+        assert needed in notice
+    assert "USDT" not in notice and "可以轉帳" not in notice and "結案" not in notice
 
 
-def _unreadable(now):
-    return _yearly(now, edit=lambda files: files.update({ow.METEOR_EXCHANGE: None}))
-
-
-def test_yearly_rebalance_a_new_go_ahead_is_announced_after_an_acked_one():
-    rounds = _Rounds()
-    assert "可以轉帳" in rounds.run(_flat)[0]
-    rounds.ack()
-    assert rounds.run(_flat) == []
-    assert "先不要轉帳" in rounds.run(_bull)[0]
-    rounds.ack()
-    assert "可以轉帳" in rounds.run(_flat)[0]
-    assert "先不要轉帳" in rounds.run(_bull)[0]                      # nor does the acked "not yet" swallow the next one
-
-
-def test_yearly_rebalance_withdraws_a_go_ahead_on_the_first_unreadable_round():
-    rounds = _Rounds()
-    rounds.run(_flat)
-    assert rounds.run(_unreadable, deliver=False) == []             # LINE down: the withdrawal must not be lost
-    withdrawn = rounds.run(_unreadable)
-    assert len(withdrawn) == 1 and "先不要劃轉" in withdrawn[0]
-    assert rounds.run(_unreadable) == [] and rounds.run(_unreadable) == []
-    assert "可以轉帳" in rounds.run(_flat)[0]
-    assert "先不要劃轉" in rounds.run(_unreadable)[0]
-
-
-def test_yearly_rebalance_without_a_go_ahead_errors_follow_the_usual_three_rounds():
-    rounds = _Rounds()
-    assert rounds.run(_unreadable) == [] and rounds.run(_unreadable) == []
-    assert "自動檢查壞了" in rounds.run(_unreadable)[0]
-
-
-# --- round 2 of the review of #414 ---------------------------------------------------------------------------------
-
-@pytest.mark.parametrize("path, change", [
-    ("V11_HEARTBEAT", lambda f: f.update(detail={"data_unavailable": "opening data unavailable", "consecutive_days": 1})),
-    ("V11_HEARTBEAT", lambda f: f.update(detail={"days": [], "fills": 0, "data_unavailable": "x"})),
-    ("V11_STATE", lambda f: f.update(last_open_day="2026-12-31")),                               # today's open not done
-    ("V11_STATE", lambda f: f.update(data_failure_day="2027-01-01", data_failure_days=1)),
-    ("V11_STATE", lambda f: f.update(run_failure_day="2027-01-01", run_failures=1)),
-    ("COMPETITION_STATE", lambda f: f.update(run_failure_day="2027-01-01", run_failures=1)),     # saved by the failure count
-    ("COMPETITION_HEARTBEAT", lambda f: f.update(outcome="error", detail={"error": "x"})),       # failed after an order
-    ("COMPETITION_HEARTBEAT", lambda f: f.update(outcome="error_retrying", detail={"attempt": 1})),
-    ("COMPETITION_HEARTBEAT", lambda f: f.update(outcome="offline", detail={"mode": "OFFLINE"})),
-    ("COMPETITION_HEARTBEAT", lambda f: f.update(outcome="safe_halt")),
-    ("COMPETITION_HEARTBEAT", lambda f: f["detail"].update(decision_for="2026-12-31")),
-])
-def test_yearly_rebalance_a_daily_run_that_did_not_succeed_is_not_a_go_ahead(path, change):
-    result = _run_yearly(_yearly(edit=_on(path, change)))
-    assert (result.state, _kind(result)) == (ow.OBSERVED, "postponed")
-    assert any("不是正常完成" in line for line in result.evidence)
-
-
-def _drop(key):
-    return {k: v for k, v in _flow().items() if k != key}
-
-
-@pytest.mark.parametrize("rows", [
-    [_drop("flow_id")], [_flow(flow_id=None)], [_flow(flow_id="")], [_flow(flow_id="  ")], [_flow(flow_id=7)],
-    [_flow(), _flow(amount=101.0)], [_flow(), _flow(kind="transfer_in")], [_flow(), _flow(at="2027-01-01T00:41:00Z")],
-    [_flow(), _flow(execution_mode="DEMO")], [_flow(), _flow(details={"test": True})],
-])
-def test_yearly_rebalance_a_transfer_needs_one_consistent_identity(rows):
-    with pytest.raises(ow.RemoteError):
-        _run_yearly(_yearly(comp_usdt=1040.0, flows=rows))
-
-
-def test_yearly_rebalance_a_repeated_row_is_one_transfer():
-    result = _run_yearly(_yearly(comp_usdt=1040.0, flows=[_flow(), _flow(), _flow(flow_id="f2")]))
-    assert any("劃轉 2 筆" in line for line in result.evidence)
-
-
-def test_yearly_rebalance_an_undelivered_not_yet_does_not_clear_the_go_ahead():
-    rounds = _Rounds()
-    rounds.run(_flat)
-    assert rounds.run(_bull, deliver=False) == []                   # the operator still holds "you may transfer"
-    assert "先不要劃轉" in rounds.run(_unreadable)[0]
-
-
-def test_yearly_rebalance_an_undelivered_withdrawal_survives_other_answers():
-    rounds = _Rounds()
-    rounds.run(_flat)
-    rounds.run(_unreadable, deliver=False)
-    rounds.run(_bull, deliver=False)
-    assert "先不要劃轉" in rounds.run(_unreadable)[0]
-
-
-def test_yearly_rebalance_a_delivered_not_yet_ends_the_go_ahead():
-    rounds = _Rounds()
-    rounds.run(_flat)
-    assert "先不要轉帳" in rounds.run(_bull)[0]
-    assert rounds.run(_unreadable) == [] and rounds.run(_unreadable) == []
-    assert "自動檢查壞了" in rounds.run(_unreadable)[0]
-
-
-def test_yearly_rebalance_a_go_ahead_that_never_arrived_after_a_not_yet_needs_no_withdrawal():
-    rounds = _Rounds()
-    rounds.run(_bull)
-    assert rounds.run(_flat, deliver=False) == []
-    assert rounds.run(_unreadable) == []
-
-
-def _confirm(tmp_path, capsys, rounds, key):
-    path = tmp_path / "state.json"
-    ow.save_state(path, {"items": rounds.state})
-    code = ow.main(["confirm", "yearly-rebalance", "--key", key, "--state", str(path)])
+def test_yearly_rebalance_repeats_weekly_until_confirmed(tmp_path, capsys):
+    rounds = _Yearly(tmp_path)
+    assert len(rounds.run(JAN)) == 1 and rounds.run(JAN + timedelta(minutes=30)) == []
+    assert rounds.command("ack", "yearly-rebalance") == 0                       # an ack never closes the year
+    assert len(rounds.run(JAN + timedelta(days=7))) == 1
+    old = "observed:2027-due-w0"
+    assert rounds.command("confirm", "yearly-rebalance", "--key", old) == 3     # bound to the current reminder
+    assert rounds.command("confirm", "yearly-rebalance", "--key", rounds.key) == 0
+    for days in (14, 200, 364):
+        assert rounds.run(JAN + timedelta(days=days)) == [] and rounds.entry["state"] == ow.WAITING
+    assert len(rounds.run(datetime(2028, 1, 1, 1, 0, tzinfo=timezone.utc))) == 1
+    assert rounds.key == "observed:2028-due-w0"
     capsys.readouterr()
-    rounds.state = ow.load_state(path)["items"]
-    return code
 
 
-def _key(rounds):
-    entry = rounds.state["yearly-rebalance"]
-    return f"{entry['state']}:{entry['key']}"
+def test_yearly_rebalance_an_undelivered_reminder_is_sent_again(tmp_path):
+    rounds = _Yearly(tmp_path)
+    assert rounds.run(JAN, deliver=False) == []
+    assert len(rounds.run(JAN + timedelta(minutes=30))) == 1
 
 
-def _verify(now):
-    return _yearly(now, comp_usdt=1040.0, flows=[_flow()])
-
-
-def test_yearly_rebalance_confirming_an_older_result_confirms_nothing(tmp_path, capsys):
-    rounds = _Rounds()
-    rounds.run(_flat)
-    seen = _key(rounds)                                             # "ready" is what was read
-    rounds.run(_verify)                                             # it is "verify" by the time of the command
-    assert _confirm(tmp_path, capsys, rounds, seen) == 3
-    rounds.run(_verify)
-    assert rounds.state["yearly-rebalance"]["state"] == ow.OBSERVED
-    # and a plain ack of the newest result silences it without closing the year
-    rounds.ack()
-    rounds.run(_verify)
-    assert rounds.state["yearly-rebalance"]["state"] == ow.OBSERVED
-
-
-def test_yearly_rebalance_a_row_that_appeared_afterwards_is_not_covered(tmp_path, capsys):
-    rounds = _Rounds()
-    rounds.run(_verify)
-    seen = _key(rounds)
-    assert len(rounds.run(lambda now: _yearly(now, comp_usdt=1040.0, flows=[_flow(), _flow(flow_id="f2")]))) == 1
-    assert _confirm(tmp_path, capsys, rounds, seen) == 3
-
-
-def test_yearly_rebalance_confirming_the_current_result_closes_the_year(tmp_path, capsys):
-    rounds = _Rounds()
-    rounds.run(_verify)
-    assert _confirm(tmp_path, capsys, rounds, _key(rounds)) == 0
-    assert rounds.run(_verify) == []
-    assert rounds.state["yearly-rebalance"]["state"] == ow.WAITING and rounds.state["yearly-rebalance"]["extra"]["done"]
-
-
-def test_yearly_rebalance_only_a_question_can_be_confirmed(tmp_path, capsys):
-    rounds = _Rounds()
-    rounds.run(_flat)
-    assert _confirm(tmp_path, capsys, rounds, _key(rounds)) == 3
-
-
-# --- round 3 of the review of #414 ---------------------------------------------------------------------------------
-
-@pytest.mark.parametrize("name, change", [
-    ("V11_HEARTBEAT", lambda f, v: f["detail"].update(fills=v)),
-    ("COMPETITION_HEARTBEAT", lambda f, v: f["detail"].update(orders=v)),
-])
-@pytest.mark.parametrize("value", [None, True, -1, "0", 1.5, {}, []])
-def test_yearly_rebalance_a_damaged_success_heartbeat_is_an_error(name, change, value):
-    with pytest.raises(ow.RemoteError):
-        _run_yearly(_yearly(edit=_on(name, lambda f: change(f, value))))
-
-
-@pytest.mark.parametrize("name, key", [("V11_HEARTBEAT", "fills"), ("COMPETITION_HEARTBEAT", "orders"),
-                                       ("COMPETITION_HEARTBEAT", "decision_for")])
-def test_yearly_rebalance_a_success_heartbeat_missing_a_field_is_an_error(name, key):
-    with pytest.raises(ow.RemoteError):
-        _run_yearly(_yearly(edit=_on(name, lambda f: f["detail"].pop(key))))
-
-
-@pytest.mark.parametrize("started", [
-    ...,                              # a producer that does not record it
-    None, "garbage",
-    "2027-01-01T00:09:00Z",           # balances read before the daily run finished at 00:11, snapshot written after it
-    "2027-01-01T00:11:00Z",           # the same second is not "after"
-    "2027-01-01T00:56:00Z",           # later than the snapshot itself
-])
-def test_yearly_rebalance_competition_reads_must_start_after_the_daily_run(started):
-    def change(f):
-        if started is ...:
-            del f["reads_started_at"]
-        else:
-            f["reads_started_at"] = started
-    with pytest.raises(ow.RemoteError):
-        _run_yearly(_yearly(edit=_on("COMPETITION_EXCHANGE", change)))
-
-
-def _with(**kwargs):
-    return lambda now: _yearly(now, **kwargs)
-
-
-def test_yearly_rebalance_a_question_that_comes_back_is_a_new_one(tmp_path, capsys):
-    rounds = _Rounds()
-    rounds.run(_verify)
-    old = _key(rounds)
-    rounds.run(_with(comp_usdt=2000.0, flows=[_flow()]))             # ready
-    rounds.run(_with(comp_usdt=980.0, flows=[_flow()]))              # verify again, other direction
-    assert _key(rounds) != old and _confirm(tmp_path, capsys, rounds, old) == 3
-    again = _key(rounds)
-    rounds.run(_with(comp_usdt=2000.0, flows=[_flow()]))
-    rounds.run(_with(comp_usdt=980.0, flows=[_flow()]))              # identical figures, still not the same question
-    assert _key(rounds) != again and _confirm(tmp_path, capsys, rounds, again) == 3
-
-
-@pytest.mark.parametrize("changed", [
-    _flow(amount=101.0), _flow(kind="transfer_in"), _flow(at="2027-01-01T00:41:00Z"),
-])
-def test_yearly_rebalance_a_corrected_row_voids_the_earlier_question(tmp_path, capsys, changed):
-    rounds = _Rounds()
-    rounds.run(_verify)
-    old = _key(rounds)
-    assert len(rounds.run(_with(comp_usdt=1040.0, flows=[changed]))) == 1
-    assert _confirm(tmp_path, capsys, rounds, old) == 3
-
-
-def test_yearly_rebalance_polling_keeps_one_question():
-    rounds = _Rounds()
-    rounds.run(_verify)
-    first = _key(rounds)
-    assert rounds.run(_verify) == [] and rounds.run(_with(comp_usdt=1045.0, flows=[_flow()])) == []
-    assert _key(rounds) == first
-
-
-@pytest.mark.parametrize("amounts", [(1200.0, 1500.0), (1200.0, 800.0)])  # the amount, then also the direction
-def test_yearly_rebalance_a_materially_different_instruction_is_announced_again(amounts):
-    rounds = _Rounds()
-    rounds.run(_with(comp_usdt=amounts[0]))
-    rounds.ack()
-    assert "可以轉帳" in rounds.run(_with(comp_usdt=amounts[1]))[0]
-
-
-def test_yearly_rebalance_a_direction_flip_of_a_small_amount_is_announced_again():
-    rounds = _Rounds()
-    rounds.run(_with(comp_usdt=1004.0))
-    rounds.ack()
-    assert "劃轉到競賽策略的現貨" in rounds.run(_with(comp_usdt=996.0))[0]
-
-
-def test_yearly_rebalance_go_ahead_after_a_withdrawal_is_sent_although_the_first_was_acked():
-    rounds = _Rounds()
-    rounds.run(_flat)
-    rounds.ack()
-    assert "先不要劃轉" in rounds.run(_unreadable)[0]
-    assert "可以轉帳" in rounds.run(_flat)[0]
-    rounds.ack()
-    assert "先不要劃轉" in rounds.run(_unreadable)[0]
-    assert "可以轉帳" in rounds.run(_flat)[0]
-
-
-def test_yearly_rebalance_a_question_does_not_survive_a_run_that_could_not_judge(tmp_path, capsys):
-    rounds = _Rounds()
-    rounds.run(_with(comp_usdt=1040.0, flows=[_flow()], edit=_on("COMPETITION_STATE", lambda f: f.update(regime="bull"))))
-    old = _key(rounds)
-    assert "-recorded-" in old
-    rounds.run(_unreadable)                                          # no go-ahead outstanding: an ordinary error
-    assert rounds.state["yearly-rebalance"]["state"] == ow.ERROR
-    rounds.run(_with(comp_usdt=1040.0, flows=[_flow()], edit=_on("COMPETITION_STATE", lambda f: f.update(regime="bull"))))
-    assert _key(rounds) != old and _confirm(tmp_path, capsys, rounds, old) == 3
-
-
-def test_yearly_rebalance_a_passing_error_does_not_repeat_not_yet():
-    rounds = _Rounds()
-    rounds.run(_bull)
-    rounds.ack()
-    assert rounds.run(_unreadable) == [] and rounds.run(_bull) == []
-
-
-def test_yearly_rebalance_question_numbers_survive_the_year_change():
-    first = _run_yearly(_yearly())
-    nxt = datetime(2028, 1, 1, 1, 0, tzinfo=timezone.utc)
-    later = _run_yearly(_yearly(nxt), nxt, first.extra)
-    assert later.extra["seq"] > first.extra["seq"] and later.key.startswith("2028-ready-")
+def test_yearly_rebalance_only_the_yearly_reminder_can_be_confirmed(tmp_path, capsys):
+    rounds = _Yearly(tmp_path)
+    rounds.run(datetime(2026, 12, 3, tzinfo=timezone.utc))
+    assert rounds.command("confirm", "yearly-rebalance", "--key", rounds.key) == 3
+    assert rounds.command("confirm", "dust-convert", "--key", "observed:2027-due-w0") == 3
+    assert rounds.command("confirm", "yearly-rebalance") == 3
+    capsys.readouterr()
 
 
 def test_yearly_rebalance_is_registered_for_f103():
