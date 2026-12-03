@@ -67,7 +67,7 @@
     "btc-competition": {
       "repo": "AI-for-column5/btc-bull-market-competition",
       "branch": "operations",
-      "commit": "a78c775d6c19361376c6792388789e15fa8a8cd9"
+      "commit": "9e564031fe27a876557e23297a112301d9e1c058"
     },
     "trend-meteor": {
       "repo": "AI-for-column5/ed-seykota-systematic-trend-following",
@@ -1110,8 +1110,8 @@
         },
         "btc-competition": {
           "state": "done",
-          "evidence": "src/btc_competition/dust_convert.py:127 decide：BEAR、無安全暫停、無待完成調倉、狀態檔至少 10 分鐘沒寫、每種風險幣不超過 20 USDT、每策略日一次才放行；:363 第一次轉換呼叫前先記嘗試；:310 _guard 每種幣前確認 bot 服務為 inactive 或 failed（查不到就停）、狀態檔未變、餘額與規劃一致；:169 coin_rows 餘額差須與交易所回應對得上才記 dust_convert_out／dust_convert_in（src/btc_competition/trade_ledger.py:62，不算資金進出）；src/btc_competition/dust_convert.py:406 開關沒開就結束。f-81（競賽 #110）：src/btc_competition/symbols.py:58 NON_USDT_ASSETS 由幣種表推出轉換名單；src/btc_competition/dust_convert.py:150 paxg_on 持有 PAXG 時放進 kept 不轉換；:350 轉換前交易所對每種幣回的 USDT 估值超過上限就整批不轉、記 needs_review、單元失敗。deploy/btc-competition-dust-convert.timer:7 每天 UTC 01:00。2026-10-23 台北 20:13 隨 A1 部署（operations 9a6b0c9）；2026-11-03 台北 17:09 升到 operations cba8efb。",
-          "verified_at": "2026-11-03",
+          "evidence": "src/btc_competition/dust_convert.py:127 decide：BEAR、無安全暫停、無待完成調倉、狀態檔至少 10 分鐘沒寫、每種風險幣不超過 20 USDT、每策略日一次才放行；:366 第一次轉換呼叫前先記嘗試；:310 _guard 每種幣前確認 bot 服務為 inactive 或 failed（查不到就停）、狀態檔未變、餘額與規劃一致；:169 coin_rows 餘額差須與交易所回應對得上才記 dust_convert_out／dust_convert_in（src/btc_competition/trade_ledger.py:62，不算資金進出）；src/btc_competition/dust_convert.py:409 開關沒開就結束。f-81（競賽 #110）：src/btc_competition/symbols.py:58 NON_USDT_ASSETS 由幣種表推出轉換名單；src/btc_competition/dust_convert.py:150 paxg_on 持有 PAXG 時放進 kept 不轉換；:353 轉換前交易所對每種幣回的 USDT 估值超過上限就整批不轉、記 needs_review、單元失敗。deploy/btc-competition-dust-convert.timer:7 每天 UTC 01:00。src/btc_competition/dust_convert.py:337 第一次讀餘額失敗時單元失敗、不轉換。",
+          "verified_at": "2026-12-04",
           "limit": "開關 2026-10-23 在 A1 打開，至今每日執行都是沒有零頭、沒呼叫轉換；目前可查的紀錄裡轉換沒有真實執行過（開發機 Demo 沒有 /sapi、A1 每日都沒有零頭）。幣安沒寫權限、最低金額、冷卻、手續費、PAXG 收不收，第一次真實轉換才驗證。"
         },
         "trend-meteor": {
@@ -2975,5 +2975,13 @@
       }
     }
   ],
-  "recent_changes": []
+  "recent_changes": [
+    {
+      "kind": "cap",
+      "type": "updated",
+      "id": "ledger.dust_convert",
+      "project": "btc-competition",
+      "note": "競賽策略換到正式機現行版本：零頭轉換第一次讀餘額失敗時，單元失敗、不轉換"
+    }
+  ]
 }
