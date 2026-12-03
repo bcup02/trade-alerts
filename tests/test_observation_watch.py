@@ -2557,7 +2557,7 @@ def _yearly(now=JAN, *, comp_usdt=1200.0, meteor_usdt=1000.0, flows=(), edit=Non
                        "book": {k: {} for k in _BOOK}, "stops_carry": {}, "pending_target": None, "safe_halt": None},
         ow.V11_HEARTBEAT: {"at": finished, "outcome": "ok", "detail": {"days": [], "fills": 0}},
         ow.COMPETITION_HEARTBEAT: {"at": finished, "outcome": "ok", "detail": {"decision_for": (day + timedelta(days=1)).isoformat(), "orders": 0}},
-        ow.COMPETITION_EXCHANGE: {"fetched_at": fetched, "execution_mode": "LIVE", "fetch_status": {"complete": True},
+        ow.COMPETITION_EXCHANGE: {"reads_started_at": fetched, "fetched_at": fetched, "execution_mode": "LIVE", "fetch_status": {"complete": True},
                                   "balances": {**assets, "USDT": {"free": comp_usdt, "locked": 0.0},
                                                "BTC": {"free": 0.00001, "locked": 0.0}}, "open_orders": []},
         ow.COMPETITION_STATE: {"execution_mode": "LIVE", "run_failure_day": None, "run_failures": 0,
@@ -2853,7 +2853,6 @@ def test_yearly_rebalance_without_a_go_ahead_errors_follow_the_usual_three_round
 @pytest.mark.parametrize("path, change", [
     ("V11_HEARTBEAT", lambda f: f.update(detail={"data_unavailable": "opening data unavailable", "consecutive_days": 1})),
     ("V11_HEARTBEAT", lambda f: f.update(detail={"days": [], "fills": 0, "data_unavailable": "x"})),
-    ("V11_HEARTBEAT", lambda f: f.update(detail={})),
     ("V11_STATE", lambda f: f.update(last_open_day="2026-12-31")),                               # today's open not done
     ("V11_STATE", lambda f: f.update(data_failure_day="2027-01-01", data_failure_days=1)),
     ("V11_STATE", lambda f: f.update(run_failure_day="2027-01-01", run_failures=1)),
@@ -2971,6 +2970,129 @@ def test_yearly_rebalance_only_a_question_can_be_confirmed(tmp_path, capsys):
     rounds = _Rounds()
     rounds.run(_flat)
     assert _confirm(tmp_path, capsys, rounds, _key(rounds)) == 3
+
+
+# --- round 3 of the review of #414 ---------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name, change", [
+    ("V11_HEARTBEAT", lambda f, v: f["detail"].update(fills=v)),
+    ("COMPETITION_HEARTBEAT", lambda f, v: f["detail"].update(orders=v)),
+])
+@pytest.mark.parametrize("value", [None, True, -1, "0", 1.5, {}, []])
+def test_yearly_rebalance_a_damaged_success_heartbeat_is_an_error(name, change, value):
+    with pytest.raises(ow.RemoteError):
+        _run_yearly(_yearly(edit=_on(name, lambda f: change(f, value))))
+
+
+@pytest.mark.parametrize("name, key", [("V11_HEARTBEAT", "fills"), ("COMPETITION_HEARTBEAT", "orders"),
+                                       ("COMPETITION_HEARTBEAT", "decision_for")])
+def test_yearly_rebalance_a_success_heartbeat_missing_a_field_is_an_error(name, key):
+    with pytest.raises(ow.RemoteError):
+        _run_yearly(_yearly(edit=_on(name, lambda f: f["detail"].pop(key))))
+
+
+@pytest.mark.parametrize("started", [
+    ...,                              # a producer that does not record it
+    None, "garbage",
+    "2027-01-01T00:09:00Z",           # balances read before the daily run finished at 00:11, snapshot written after it
+    "2027-01-01T00:11:00Z",           # the same second is not "after"
+    "2027-01-01T00:56:00Z",           # later than the snapshot itself
+])
+def test_yearly_rebalance_competition_reads_must_start_after_the_daily_run(started):
+    def change(f):
+        if started is ...:
+            del f["reads_started_at"]
+        else:
+            f["reads_started_at"] = started
+    with pytest.raises(ow.RemoteError):
+        _run_yearly(_yearly(edit=_on("COMPETITION_EXCHANGE", change)))
+
+
+def _with(**kwargs):
+    return lambda now: _yearly(now, **kwargs)
+
+
+def test_yearly_rebalance_a_question_that_comes_back_is_a_new_one(tmp_path, capsys):
+    rounds = _Rounds()
+    rounds.run(_verify)
+    old = _key(rounds)
+    rounds.run(_with(comp_usdt=2000.0, flows=[_flow()]))             # ready
+    rounds.run(_with(comp_usdt=980.0, flows=[_flow()]))              # verify again, other direction
+    assert _key(rounds) != old and _confirm(tmp_path, capsys, rounds, old) == 3
+    again = _key(rounds)
+    rounds.run(_with(comp_usdt=2000.0, flows=[_flow()]))
+    rounds.run(_with(comp_usdt=980.0, flows=[_flow()]))              # identical figures, still not the same question
+    assert _key(rounds) != again and _confirm(tmp_path, capsys, rounds, again) == 3
+
+
+@pytest.mark.parametrize("changed", [
+    _flow(amount=101.0), _flow(kind="transfer_in"), _flow(at="2027-01-01T00:41:00Z"),
+])
+def test_yearly_rebalance_a_corrected_row_voids_the_earlier_question(tmp_path, capsys, changed):
+    rounds = _Rounds()
+    rounds.run(_verify)
+    old = _key(rounds)
+    assert len(rounds.run(_with(comp_usdt=1040.0, flows=[changed]))) == 1
+    assert _confirm(tmp_path, capsys, rounds, old) == 3
+
+
+def test_yearly_rebalance_polling_keeps_one_question():
+    rounds = _Rounds()
+    rounds.run(_verify)
+    first = _key(rounds)
+    assert rounds.run(_verify) == [] and rounds.run(_with(comp_usdt=1045.0, flows=[_flow()])) == []
+    assert _key(rounds) == first
+
+
+@pytest.mark.parametrize("amounts", [(1200.0, 1500.0), (1200.0, 800.0)])  # the amount, then also the direction
+def test_yearly_rebalance_a_materially_different_instruction_is_announced_again(amounts):
+    rounds = _Rounds()
+    rounds.run(_with(comp_usdt=amounts[0]))
+    rounds.ack()
+    assert "可以轉帳" in rounds.run(_with(comp_usdt=amounts[1]))[0]
+
+
+def test_yearly_rebalance_a_direction_flip_of_a_small_amount_is_announced_again():
+    rounds = _Rounds()
+    rounds.run(_with(comp_usdt=1004.0))
+    rounds.ack()
+    assert "劃轉到競賽策略的現貨" in rounds.run(_with(comp_usdt=996.0))[0]
+
+
+def test_yearly_rebalance_go_ahead_after_a_withdrawal_is_sent_although_the_first_was_acked():
+    rounds = _Rounds()
+    rounds.run(_flat)
+    rounds.ack()
+    assert "先不要劃轉" in rounds.run(_unreadable)[0]
+    assert "可以轉帳" in rounds.run(_flat)[0]
+    rounds.ack()
+    assert "先不要劃轉" in rounds.run(_unreadable)[0]
+    assert "可以轉帳" in rounds.run(_flat)[0]
+
+
+def test_yearly_rebalance_a_question_does_not_survive_a_run_that_could_not_judge(tmp_path, capsys):
+    rounds = _Rounds()
+    rounds.run(_with(comp_usdt=1040.0, flows=[_flow()], edit=_on("COMPETITION_STATE", lambda f: f.update(regime="bull"))))
+    old = _key(rounds)
+    assert "-recorded-" in old
+    rounds.run(_unreadable)                                          # no go-ahead outstanding: an ordinary error
+    assert rounds.state["yearly-rebalance"]["state"] == ow.ERROR
+    rounds.run(_with(comp_usdt=1040.0, flows=[_flow()], edit=_on("COMPETITION_STATE", lambda f: f.update(regime="bull"))))
+    assert _key(rounds) != old and _confirm(tmp_path, capsys, rounds, old) == 3
+
+
+def test_yearly_rebalance_a_passing_error_does_not_repeat_not_yet():
+    rounds = _Rounds()
+    rounds.run(_bull)
+    rounds.ack()
+    assert rounds.run(_unreadable) == [] and rounds.run(_bull) == []
+
+
+def test_yearly_rebalance_question_numbers_survive_the_year_change():
+    first = _run_yearly(_yearly())
+    nxt = datetime(2028, 1, 1, 1, 0, tzinfo=timezone.utc)
+    later = _run_yearly(_yearly(nxt), nxt, first.extra)
+    assert later.extra["seq"] > first.extra["seq"] and later.key.startswith("2028-ready-")
 
 
 def test_yearly_rebalance_is_registered_for_f103():

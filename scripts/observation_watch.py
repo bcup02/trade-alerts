@@ -1416,6 +1416,9 @@ YEARLY_INPUT_FRESH_MINUTES = 90             # both reconcile fetches run every 1
 YEARLY_CLOCK_SKEW = timedelta(minutes=5)    # how far "in the future" a host time may be; the run itself takes a while
 YEARLY_DUST_USDT = 10.0                     # a coin worth less than this in the competition's spot wallet is not a position
 YEARLY_DONE_GAP = 0.05                      # with this year's transfer recorded and both flat, this close is asked about as "done?"
+#: the amount to move may drift this much inside one question; beyond it, it is a new one (the larger of the two)
+YEARLY_SAME_MOVE_USDT = 10.0
+YEARLY_SAME_MOVE_SHARE = 0.01
 _METEOR_BOOK = ("entries", "stops", "pending", "retiring", "triggered", "unledgered", "entry_missing")
 _COMPETITION_ASSETS = ("USDT", "BTC", "ETH", "BNB", "SOL", "PAXG")
 _LEDGER_KINDS = ("transfer_in", "transfer_out", "earn_income", "dust_convert_out", "dust_convert_in")
@@ -1446,6 +1449,13 @@ def _need(data: Mapping[str, Any], key: str, kinds: Any, what: str) -> Any:
     return data[key]
 
 
+def _count(data: Mapping[str, Any], key: str, what: str) -> int:
+    value = data.get(key)
+    if type(value) is not int or value < 0:
+        raise RemoteError(f"{what} 的 {key} 缺少或不是非負整數")
+    return value
+
+
 def _completed_day(value: Any, ctx: Context, who: str) -> date:
     """The last UTC day the daily run processed: at least the one that must be done by ``YEARLY_OPEN``, never a day that
     has not closed yet."""
@@ -1467,8 +1477,10 @@ def _run_finished(value: Any, day: date, ctx: Context, who: str) -> datetime:
     return moment
 
 
-def _live_snapshot(ctx: Context, path: str, who: str, after: datetime) -> tuple[dict[str, Any], datetime]:
-    """A complete, fresh, real-money exchange reading taken after the daily run finished."""
+def _live_snapshot(ctx: Context, path: str, who: str, after: datetime, started: str) -> tuple[dict[str, Any], datetime]:
+    """A complete, fresh, real-money exchange reading whose every request was made after the daily run finished.
+    ``started`` names the producer's time taken BEFORE its first request: 競賽策略 stamps ``fetched_at`` after its last
+    request and ``reads_started_at`` before the first; 流星版 (the shared futures fetcher) stamps ``fetched_at`` before."""
     data = load_json(ctx.remote, "a1", path)
     if _need(data, "fetch_status", dict, who).get("complete") is not True:
         raise RemoteError(f"{who}：交易所讀取不完整")
@@ -1477,9 +1489,12 @@ def _live_snapshot(ctx: Context, path: str, who: str, after: datetime) -> tuple[
     fetched = parse_time(data.get("fetched_at"))
     if fetched is None or not ctx.now - timedelta(minutes=YEARLY_INPUT_FRESH_MINUTES) <= fetched <= ctx.now + YEARLY_CLOCK_SKEW:
         raise RemoteError(f"{who}：交易所讀取過期、在未來或沒有時間")
-    if fetched <= after:
-        raise RemoteError(f"{who}：交易所讀取早於最近一次每日執行完成，還沒有執行後的讀數")
-    return data, fetched
+    began = parse_time(data.get(started))
+    if began is None or began > fetched:
+        raise RemoteError(f"{who}：交易所讀取沒有可用的開始時間 {started}（產生快照的程式版本太舊，或內容不對）")
+    if began <= after:
+        raise RemoteError(f"{who}：交易所讀取開始得早於最近一次每日執行完成，還沒有執行後的讀數")
+    return data, began
 
 
 def _failures(state: Mapping[str, Any], name: str, who: str) -> int:
@@ -1506,9 +1521,11 @@ def _meteor_side(ctx: Context) -> _Side:
     # raised only counts itself in the state file
     opened = _need(state, "last_open_day", str, who)
     failures = _failures(state, "run", who) + _failures(state, "data_failure", who)
-    completed = (outcome == "ok" and "data_unavailable" not in detail and "fills" in detail and not failures
-                 and opened == (day + timedelta(days=1)).isoformat())
-    exchange, fetched = _live_snapshot(ctx, METEOR_EXCHANGE, who, finished)
+    succeeded = outcome == "ok" and "data_unavailable" not in detail
+    if succeeded:
+        _count(detail, "fills", f"{who} heartbeat")                   # what a finished run writes; anything else is damage
+    completed = succeeded and not failures and opened == (day + timedelta(days=1)).isoformat()
+    exchange, fetched = _live_snapshot(ctx, METEOR_EXCHANGE, who, finished, "fetched_at")
     balance = _need(exchange, "balance", dict, who)
     if balance.get("asset") != "USDT":
         raise RemoteError(f"{who}：合約錢包資產不是 USDT")
@@ -1549,8 +1566,12 @@ def _competition_side(ctx: Context) -> _Side:
     finished = max(_run_finished(state.get("updated_at"), day, ctx, who), _run_finished(beat.get("at"), day, ctx, who))
     outcome = _need(beat, "outcome", str, f"{who} heartbeat")
     detail = _need(beat, "detail", dict, f"{who} heartbeat")
-    completed = outcome == "ok" and detail.get("decision_for") == (day + timedelta(days=1)).isoformat() and not _failures(state, "run", who)
-    exchange, fetched = _live_snapshot(ctx, COMPETITION_EXCHANGE, who, finished)
+    if outcome == "ok":                                               # what a finished run writes; anything else is damage
+        _need(detail, "decision_for", str, f"{who} heartbeat")
+        _count(detail, "orders", f"{who} heartbeat")
+    failures = _failures(state, "run", who)
+    completed = outcome == "ok" and detail["decision_for"] == (day + timedelta(days=1)).isoformat() and not failures
+    exchange, fetched = _live_snapshot(ctx, COMPETITION_EXCHANGE, who, finished, "reads_started_at")
     balances = _need(exchange, "balances", dict, who)
     orders = _need(exchange, "open_orders", list, who)
     if state.get("regime") not in ("bull", "bear"):
@@ -1587,8 +1608,8 @@ def _competition_side(ctx: Context) -> _Side:
     return _Side(quantities["USDT"], why, fetched)
 
 
-def _ledger_transfers(ctx: Context) -> list[tuple[datetime, str]]:
-    """``(effective_at, flow_id)`` of every real USDT transfer in the competition ledger, one per ``flow_id``.  Read
+def _ledger_transfers(ctx: Context) -> list[tuple[datetime, str, str, float]]:
+    """``(effective_at, flow_id, kind, amount)`` of every real USDT transfer in the competition ledger, one per ``flow_id``.  Read
     strictly: a line that cannot be parsed, a money-movement row that cannot be understood, or one ``flow_id`` saying two
     different things is an error -- never "there was no transfer"."""
     seen: dict[str, tuple] = {}
@@ -1621,19 +1642,25 @@ def _ledger_transfers(ctx: Context) -> list[tuple[datetime, str]]:
             continue
         seen[flow_id] = movement
         if asset == "USDT" and mode == "LIVE" and not is_test_event(row):
-            found.append((at, flow_id))
+            found.append((at, flow_id, row["kind"], float(row["amount"])))
     return found
 
 
-def _episode(extra: dict[str, Any], name: str, ctx: Context) -> tuple[str, int]:
-    """``(identity, weeks since)`` of the current stretch of one kind of answer.  Each new stretch gets a new identity, so
-    an ack or a delivered notice of an earlier stretch can never swallow it."""
-    for other in ("ready_since", "postponed_since"):
-        if other != name:
-            extra.pop(other, None)
-    since = parse_time(extra.get(name)) or ctx.now
-    extra[name] = since.isoformat(timespec="seconds")
-    return since.strftime("%m%d%H%M%S"), max(0, (ctx.now - since).days // 7)
+def _episode(extra: dict[str, Any], kind: str, subject: str, ctx: Context, move: float = 0.0,
+             total: float = 0.0) -> tuple[str, str, int]:
+    """``(identity, started, weeks since)`` of the current question.  It stays the same question only while the kind, its
+    ``subject`` (the ledger rows and the direction) and, within tolerance, the amount stay the same on consecutive
+    judgements.  Anything else -- including a run that could not judge -- starts a new one with a number that is never
+    used again, so an ack, a delivered notice or a confirmation of an earlier question can never apply to a later one."""
+    now = extra.get("episode")
+    same = (isinstance(now, dict) and now.get("kind") == kind and now.get("subject") == subject
+            and abs(move - now["move"]) <= max(YEARLY_SAME_MOVE_USDT, YEARLY_SAME_MOVE_SHARE * total))
+    if not same:
+        extra["seq"] = int(extra.get("seq", 0)) + 1
+        now = {"kind": kind, "subject": subject, "move": move, "n": extra["seq"], "since": ctx.now.isoformat(timespec="seconds")}
+        extra["episode"] = now
+    since = parse_time(now["since"])
+    return f"{since:%m%d%H%M%S}n{now['n']}", now["since"], max(0, (ctx.now - since).days // 7)
 
 
 def _yearly_judgement(ctx: Context) -> Result:
@@ -1643,7 +1670,7 @@ def _yearly_judgement(ctx: Context) -> Result:
     facts = [f"競賽策略（現貨 USDT）{competition.equity:,.2f}；競賽策略・流星版（合約錢包 USDT）{meteor.equity:,.2f}"]
     opens = datetime(max(year, YEARLY_FIRST_YEAR), 1, 1, tzinfo=timezone.utc) + YEARLY_OPEN
     extra = dict(ctx.previous or {})
-    carried = {"go_ahead": extra["go_ahead"]} if extra.get("go_ahead") else {}
+    carried = {name: extra[name] for name in ("go_ahead", "seq") if extra.get(name)}
     if ctx.now < opens:
         return Result(WAITING, f"年度各半調回：下一次從 {opens.astimezone(TAIPEI):%Y/%m/%d %H:%M}（台北）起提醒。", facts, extra=carried)
     if extra.get("year") != year:
@@ -1658,32 +1685,34 @@ def _yearly_judgement(ctx: Context) -> Result:
     # a transfer counts only if it took effect inside this year's window and before both exchange readings
     until = min(competition.read_at, meteor.read_at)
     recorded = [t for t in every_transfer if opens <= t[0] <= until and t[0].year == year]
-    seen = f"帳本有今年的 USDT 劃轉 {len(recorded)} 筆（最近 {taipei(max(recorded)[0])} 台北）" if recorded else ""
-    # part of the key of a question about those rows: a confirmation never covers a row that appeared afterwards
-    rows = hashlib.sha256(json.dumps(sorted(flow_id for _, flow_id in recorded)).encode()).hexdigest()[:8]
+    seen = f"帳本有今年的 USDT 劃轉 {len(recorded)} 筆（最近 {taipei(max(t[0] for t in recorded))} 台北）" if recorded else ""
+    # part of the key of a question about those rows: a confirmation never covers a row that appeared or changed afterwards
+    content = sorted([flow_id, kind, amount, at.isoformat()] for at, flow_id, kind, amount in recorded)
+    rows = hashlib.sha256(json.dumps(content).encode()).hexdigest()[:8]
     why = [f"競賽策略：{'、'.join(competition.why)}"] if competition.why else []
     why += [f"競賽策略・流星版：{'、'.join(meteor.why)}"] if meteor.why else []
     if why:
-        identity, _ = _episode(extra, "postponed_since", ctx)
+        identity, _, _ = _episode(extra, "recorded" if recorded else "postponed", rows if recorded else "", ctx)
         if recorded:
             return Result(OBSERVED, f"{year} 年度各半調回：現在先不要轉帳（不是兩邊熊市而且空手）。帳本已有今年的劃轉紀錄，金額現在無法比對。",
                           [*why, seen + "：你確認那就是年度調回，我才停止今年的提醒", *facts], needs_human=True,
                           key=f"{year}-recorded-{identity}-{rows}", extra=extra, tail="在對話裡告訴我那筆是不是年度調回。")
         return Result(OBSERVED, f"{year} 年度各半調回到期，但現在先不要轉帳：要兩支都在熊市而且空手。符合時會再通知你。",
                       [*why, *facts], needs_human=True, key=f"{year}-postponed-{identity}", extra=extra, tail="現在不用做任何事。")
-    identity, week = _episode(extra, "ready_since", ctx)
-    extra["go_ahead"] = extra["ready_since"]                          # outstanding until a withdrawal is DELIVERED
     gap = abs(competition.equity - meteor.equity) / total
     move = abs(competition.equity - meteor.equity) / 2
     source, target = ("競賽策略的現貨", "U 本位合約") if competition.equity > meteor.equity else ("U 本位合約", "競賽策略的現貨")
     order = f"在幣安把約 {move:,.2f} USDT 從{source}劃轉到{target}（不是資金帳戶）"
     read = f"讀數時間（台北）競賽 {taipei(competition.read_at)}、流星版 {taipei(meteor.read_at)}"
     check = "轉之前先在幣安 App 確認兩邊仍空手、沒有掛單、可劃轉餘額足夠；台北 08:00～08:30 每日執行時段不要轉。"
-    if round(move, 2) == 0:
+    kind = "even" if round(move, 2) == 0 else "verify" if recorded and gap <= YEARLY_DONE_GAP else "ready"
+    identity, started, week = _episode(extra, kind, rows if kind == "even" else f"{rows} {source}", ctx, move, total)
+    extra["go_ahead"] = identity                                      # outstanding until a withdrawal is DELIVERED
+    if kind == "even":
         return Result(OBSERVED, f"{year} 年度各半調回：兩邊金額已經相等，不用劃轉（{read}）。",
                       [facts[0], "不用在幣安做任何轉帳，也不用記帳", "在對話裡告訴我確認，今年就不再提醒"],
                       needs_human=True, key=f"{year}-even-{identity}-w{week}", extra=extra, tail="這個檢查每年都會提醒，不會結案。")
-    if recorded and gap <= YEARLY_DONE_GAP:
+    if kind == "verify":
         return Result(OBSERVED, f"{year} 年度各半調回：看起來已經做了，等你確認。先不要再轉（兩邊差合計的 {gap:.1%}；{read}）。",
                       [facts[0], seen + "：如果那就是年度調回，告訴我確認，今年才停止提醒",
                        f"只有那筆是別的用途時才需要再轉：{order}。{check}", "轉帳要記到 Google 表的「資金劃轉紀錄表」分頁"],
@@ -1716,7 +1745,12 @@ def check_yearly_rebalance(ctx: Context) -> Result:
         return _yearly_judgement(replace(ctx, previous=previous))
     except Exception as exc:  # noqa: BLE001 -- anything that stops the judgement must withdraw an outstanding go-ahead
         withdrawn = previous.get("go_ahead") or previous.get("revoked")
+        # a question that could be answered ("may transfer", "was that it?") does not survive a run that cannot judge:
+        # whatever comes back afterwards is a new one.  "not yet" asks nothing, so a passing error does not repeat it.
+        if (previous.get("episode") or {}).get("kind") != "postponed":
+            previous.pop("episode", None)
         if not withdrawn:
+            exc.carry = previous                                      # run_checks stores this with the error
             raise
         previous["revoked"] = withdrawn
         reason = str(exc)[:120] if isinstance(exc, RemoteError) else type(exc).__name__
@@ -1767,8 +1801,9 @@ def run_checks(remote: Remote, now: datetime, previous: Mapping[str, Any], check
             errors = 0
         except Exception as exc:  # noqa: BLE001 -- a broken check must show up as an error, never stop the others
             errors = int(old.get("consecutive_errors", 0)) + 1
+            # ``carry``: what the check wants remembered although it failed; otherwise nothing changes
             result = Result(ERROR, f"檢查本身出錯（連續 {errors} 次）：{type(exc).__name__}: {str(exc)[:140]}",
-                            extra=old.get("extra") or {})
+                            extra=getattr(exc, "carry", old.get("extra") or {}))
         entry = {"id": check.id, "title": check.title, "covers": list(check.covers), "state": result.state,
                  "summary": result.summary, "evidence": result.evidence, "needs_human": result.needs_human,
                  "closable": result.closable, "key": result.key, "checked_at": now.isoformat(timespec="seconds"),
