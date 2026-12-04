@@ -1020,15 +1020,23 @@ def test_trend_meteor_catalog_entries_are_the_v11_ones_with_the_tiers_the_code_a
     assert {c: (e["risk_tier"], e["verdict"]) for c, e in entries.items()} == V11_TIERS and len(V11_TIERS) == 37
 
 
-def test_trend_meteor_halt_entries_latch_and_say_the_resume_tool_is_a_5d_job(catalog):
-    """暫停原因碼：latch 碼＝代碼名、解除路徑是兩段式；解除工具還沒做，條目不能把它寫成現成的（也不能出現要貼的指令）。"""
-    import re
+def test_trend_meteor_halt_entries_latch_and_name_the_resume_tool(catalog):
+    """暫停原因碼：latch 碼＝代碼名、解除路徑是兩段式；解除工具已上正式機（趨勢 repo PR #215），條目不得再寫成還沒建。
+    只有下單結果不明那幾條給要貼的指令，而且要先預覽、再帶確認碼解除，最後啟動每日單元結清。"""
     halts = [e for e in catalog["entries"] if e["project"] == "trend-meteor" and e["current"]["latch"]]
     assert len(halts) == 24                                                                  # 23 個暫停原因碼＋DATA_UNAVAILABLE（連續 3 天升格後暫停）
     for e in halts:
         assert e["current"]["latch"] == e["code"].split(".", 1)[1] and e["resume"] == "two_stage_fingerprint", e["code"]
-        assert "5d" in e["auto_action"], e["code"]
-        assert not [sp for st in e["operator_message"]["steps"] for sp in re.findall(r"`[^`]+`", st)], e["code"]
+        text = json.dumps(e, ensure_ascii=False)
+        assert "trend-meteor-resume" in e["auto_action"] and "5d 才建" not in text and "屬 5d" not in text, e["code"]
+    for code in ("ORDER_OUTCOME_UNKNOWN", "ORDER_NOT_TERMINAL", "RECOVERY_LOOKUP_FAILED", "STOP_OUTCOME_UNKNOWN"):
+        steps = "\n".join(_met(catalog, code)["operator_message"]["steps"])
+        assert 0 <= steps.index("trend-meteor-resume preview") < steps.index("trend-meteor-resume resume --confirm") < steps.index("systemctl start trend-meteor-bot.service"), code
+        assert "30 分鐘" in steps, code
+    for code in ("ORDER_OUTCOME_UNKNOWN", "ORDER_NOT_TERMINAL", "RECOVERY_LOOKUP_FAILED"):
+        entry = _met(catalog, code)
+        assert "order_may_still_fill" in "".join(entry["operator_message"]["steps"]) and "永遠不會自動放掉" in entry["operator_message"]["steps"][-1], code
+        assert "一律不掛" in entry["auto_action"], code
 
 
 def test_the_events_the_meteor_code_records_as_non_latching_say_how_they_reach_a_person(catalog):

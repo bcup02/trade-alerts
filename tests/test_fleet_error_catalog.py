@@ -255,6 +255,7 @@ _TOOL_HOMES = {
     "seykota": ("ed-seykota-systematic-trend-following", "seykota"),
     "momentum": ("mexc-4h-momentum-trailing-stop", "mexc-momentum"),
     "btc-competition": ("btc-bull-market-competition", "btc-competition"),
+    "trend-meteor": ("trend-meteor", "trend-meteor"),
 }
 _TOOL_WORDS = re.compile(r"resume|safe_halt_resume\.py|append_trade_correction\.py|reconcile_apply\.py")
 

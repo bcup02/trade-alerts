@@ -1422,11 +1422,11 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 STATE_FILE_CORRUPT）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 STATE_FILE_CORRUPT）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "確認狀態檔壞掉的原因，並確認交易所持倉與解除後的全新狀態不會衝突，再解除。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "每日單元讀不出狀態檔（檔案存在，內容讀不出來）。系統會嘗試把原檔另存成備份（檔名帶 .corrupt 與時間；另存失敗只記 log，不影響暫停），再寫一份只有暫停標記的新狀態，什麼都不送。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
@@ -1434,7 +1434,7 @@
           "看事件的 evidence：problem 是讀不出來的原因，kept_copy 是備份檔應該在的位置——先確認這個檔案真的存在（另存失敗時路徑仍會被寫進去，但檔案不在）。",
           "備份檔存在：交給 Claude 判斷能不能修復；不存在：請 Claude 依帳本與交易所現況評估怎麼重建狀態。不要手動覆蓋狀態檔。",
           "解除前先預覽並想清楚：解除後下一輪是全新狀態——V11 的全新狀態是全空手重新開始，不是接手交易所上既有的持倉；交易所有持倉時先處理（平倉，或請 Claude 重建狀態）。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 STATE_FILE_CORRUPT：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/runner.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查持倉與保護單，判斷狀態檔為什麼壞掉（寫到一半被打斷、磁碟問題或程式 bug），備份檔還能不能用，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1454,11 +1454,11 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 MISSED_DAYS）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 MISSED_DAYS）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "決定補做或重設，確認交易所現況與策略狀態一致後解除。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "每日單元發現有好幾個收盤日沒處理，超過允許自動補做的上限，不自動補做。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
@@ -1466,7 +1466,7 @@
           "看事件的 summary：幾個收盤日沒處理、上限是多少。",
           "到交易所 App 確認這段期間每條腿的持倉與強平條件單現況。",
           "決定補做（逐日補做決策）還是重設：請 Claude 依實際持倉與這幾天的行情，先給你預覽再執行。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 MISSED_DAYS：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/runner.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查每條腿的持倉與條件單，判斷為什麼停了這麼多天沒處理，應該補做還是重設，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1486,18 +1486,18 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 HEDGE_MODE）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 HEDGE_MODE）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "把持倉模式改回單向後解除。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "交易所帳戶是雙向持倉（Hedge）模式；V11 只在單向持倉模式下運作。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "到交易所 App 的合約設定確認持倉模式；Binance 在有持倉時通常不允許切換模式，要先處理持倉。",
           "改成單向持倉模式。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 HEDGE_MODE：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查帳戶的持倉模式，判斷持倉模式為什麼被改成雙向（誰改的、什麼時候），提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1517,18 +1517,18 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 NOT_ISOLATED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 NOT_ISOLATED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "把保證金模式改回逐倉後解除。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "交易所上某個交易對的保證金模式不是逐倉（V11 全部用逐倉）。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "看事件的 summary 找出是哪個交易對、目前是什麼模式。",
           "到交易所 App 把那個交易對改成逐倉（有持倉時可能要先處理持倉）。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 NOT_ISOLATED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那個交易對的保證金模式與持倉，判斷保證金模式為什麼不是逐倉（程式設定失敗、還是被手動改過），提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1548,18 +1548,18 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 LEVERAGE_NOT_1）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 LEVERAGE_NOT_1）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "把槓桿改回 1 倍後解除。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "交易所上某個有持倉的交易對，槓桿不是 1 倍（V11 全部用 1 倍）。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "看事件的 summary 找出是哪個交易對、目前是幾倍。",
           "到交易所 App 把那個交易對的槓桿改回 1 倍（有持倉時可能要先處理持倉）。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 LEVERAGE_NOT_1：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那個交易對的槓桿設定與持倉，判斷槓桿為什麼不是 1 倍（程式設定失敗、還是被手動改過），提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1579,18 +1579,18 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 UNEXPECTED_POSITION）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 UNEXPECTED_POSITION）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "把交易所持倉整理成策略會有的樣子後解除。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "交易所上出現策略不會開的持倉：BTC 或 PAXG 出現空單、流星幣出現多單、持倉的交易對不在策略的交易規則表，或同一條腿有兩個持倉。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "看事件的 summary 找出是哪個交易對、是哪一種。",
           "到交易所 App 確認那個持倉是不是你手動開的，或是重複成交多出來的；先處理掉（平倉，或確認要保留並請 Claude 評估）。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 UNEXPECTED_POSITION：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查所有持倉與近期成交，判斷多出來的持倉是誰開的（手動、重複送單、還是程式 bug），提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1610,18 +1610,18 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 BAD_EXCHANGE_DATA）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 BAD_EXCHANGE_DATA）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "確認交易所資料恢復正常後解除。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "交易所回傳的某個數字欄位不是有限數字（缺失、文字或 NaN）。系統不敢用這筆資料做任何判斷。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "看事件的 summary 找出是哪個欄位。",
           "到交易所確認帳戶與持倉資料正常（也可能只是交易所暫時回傳異常）。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 BAD_EXCHANGE_DATA：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查同一份資料（持倉、帳戶、條件單），判斷是交易所暫時異常、API 格式變了，還是程式解析有誤，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1632,7 +1632,13 @@
       "title": "送出的市價單查不到有沒有成交",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:416"
+        "src/trend_meteor/executor.py:854",
+        "src/trend_meteor/executor.py:546",
+        "src/trend_meteor/executor.py:560",
+        "src/trend_meteor/executor.py:657",
+        "src/trend_meteor/executor.py:662",
+        "src/trend_meteor/executor.py:674",
+        "src/trend_meteor/executor.py:882"
       ],
       "current": {
         "latch": "ORDER_OUTCOME_UNKNOWN",
@@ -1641,18 +1647,22 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 ORDER_OUTCOME_UNKNOWN）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
-      "human_action": "確認那張單的結果後解除；重啟後系統會用待處理紀錄結清這張單，不會重送。",
+      "auto_action": "安全暫停（latch 碼 ORDER_OUTCOME_UNKNOWN）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。停下之前，先替沒有任何條件單的持倉腿補掛強平條件單；還有未結清開倉／加碼單的腿一律不掛（那張單可能還會成交），事件裡會列出略過的腿。",
+      "human_action": "到交易所確認那張單與各腿保護後解除，再啟動一次每日單元讓系統結清；不會重送。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
-        "what": "送出一張市價單後，查不到它有沒有成交（查單失敗，或交易所說接受了卻查無此單）。系統把這筆送單留在腿簿的待處理（pending），不重送。",
-        "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
+        "what": "市價單的結果不明：用同一個自訂單號查了仍查不到、查單失敗，或查到的紀錄不足以結清（缺欄位、身分不符、與成交明細矛盾）。系統把這筆送單留在腿簿的待處理（pending），不重送。",
+        "direction": "系統已經安全暫停，不會再送市價單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "看事件的 summary 找到自訂單號（tm-o- 開頭）。",
           "到交易所 App 的訂單紀錄用那個自訂單號找這張單，確認有沒有成交、成交多少。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "到交易所確認所有持倉都有強平條件單；事件裡列為 order_may_still_fill 的腿系統沒有掛，需要自己在交易所掛，或請 Claude 協助。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "到交易所確認沒有未受保護的持倉後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。",
+          "執行 `sudo systemctl start trend-meteor-bot.service`：每日單元會先結清待處理（pending），不會重送。",
+          "查無此單時：交易所從沒確認收下過、且最後一次送出滿 30 分鐘，才當作沒送出；交易所確認收下過的市價單永遠不會自動放掉，解除後會再次暫停，這時請 Claude 協助查交易所紀錄處理。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 ORDER_OUTCOME_UNKNOWN：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那張單（用自訂單號）與該交易對的持倉，判斷單到底有沒有成交、為什麼查不到，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1663,7 +1673,7 @@
       "title": "市價單多次查詢後仍不是終態",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:424"
+        "src/trend_meteor/executor.py:675"
       ],
       "current": {
         "latch": "ORDER_NOT_TERMINAL",
@@ -1672,18 +1682,22 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 ORDER_NOT_TERMINAL）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
-      "human_action": "確認單已成交或已取消後解除；重啟後系統會結清待處理，不會重送。",
+      "auto_action": "安全暫停（latch 碼 ORDER_NOT_TERMINAL）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。停下之前，先替沒有任何條件單的持倉腿補掛強平條件單；還有未結清開倉／加碼單的腿一律不掛（那張單可能還會成交），事件裡會列出略過的腿。",
+      "human_action": "到交易所確認那張單與各腿保護後解除，再啟動一次每日單元讓系統結清；不會重送。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "送出的市價單查了好幾次仍不是成交或取消的終態（可能還會成交）。系統把這筆送單留在腿簿的待處理，不重送。",
-        "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
+        "direction": "系統已經安全暫停，不會再送市價單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "看事件的 summary 找到自訂單號與最後看到的狀態。",
           "到交易所 App 確認這張單現在的狀態與成交量。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "到交易所確認所有持倉都有強平條件單；事件裡列為 order_may_still_fill 的腿系統沒有掛，需要自己在交易所掛，或請 Claude 協助。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "到交易所確認沒有未受保護的持倉後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。",
+          "執行 `sudo systemctl start trend-meteor-bot.service`：每日單元會先結清待處理（pending），不會重送。",
+          "查無此單時：交易所從沒確認收下過、且最後一次送出滿 30 分鐘，才當作沒送出；交易所確認收下過的市價單永遠不會自動放掉，解除後會再次暫停，這時請 Claude 協助查交易所紀錄處理。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 ORDER_NOT_TERMINAL：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那張單（用自訂單號）與該交易對的持倉，判斷單為什麼一直不是終態（流動性、交易所延遲或其他原因），提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1694,7 +1708,7 @@
       "title": "腿簿還有未結清的送單",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:431"
+        "src/trend_meteor/executor.py:682"
       ],
       "current": {
         "latch": "PENDING_UNRESOLVED",
@@ -1703,18 +1717,18 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 PENDING_UNRESOLVED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 PENDING_UNRESOLVED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "確認這些單的結果後解除；系統重新啟動時會先結清待處理，結清前不會送新單。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "上次留下的待處理送單還沒結清，系統不在這個狀態下送新單。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "看事件的 summary：有幾筆待處理。",
           "到交易所 App 對照這些單的狀態。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 PENDING_UNRESOLVED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查腿簿裡待處理的每一張單，判斷這些待處理為什麼沒被結清（結清時查詢失敗、還是被打斷），提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1734,18 +1748,18 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 STEP_OUTCOME_UNKNOWN）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 STEP_OUTCOME_UNKNOWN）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "確認那條腿的現況與策略記錄一致後解除。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "執行計畫裡的某一個步驟送出後，結果不明（不知道有沒有生效）。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "看事件的 summary：是哪一種步驟、哪一條腿。",
           "到交易所 App 確認那條腿的持倉、保證金與委託現況。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 STEP_OUTCOME_UNKNOWN：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的持倉、保證金與委託，判斷那個步驟到底有沒有生效、為什麼結果不明，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1756,7 +1770,9 @@
       "title": "送出強平條件單後結果不明",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:618"
+        "src/trend_meteor/executor.py:945",
+        "src/trend_meteor/executor.py:513",
+        "src/trend_meteor/executor.py:520"
       ],
       "current": {
         "latch": "STOP_OUTCOME_UNKNOWN",
@@ -1765,18 +1781,20 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 STOP_OUTCOME_UNKNOWN）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
-      "human_action": "確認那條腿有強平條件單保護後解除；重啟後系統會用待處理紀錄結清。",
+      "auto_action": "安全暫停（latch 碼 STOP_OUTCOME_UNKNOWN）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
+      "human_action": "到交易所確認那條腿有強平條件單保護後解除，再啟動一次每日單元讓系統結清。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
-        "what": "送出強平條件單後結果不明（不知道有沒有掛上）。系統把這筆條件單留在腿簿的待處理。",
+        "what": "強平條件單的結果不明（不知道有沒有掛上）。系統把這筆條件單留在腿簿的待處理，不重掛。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "到交易所 App 的條件單委託清單，用 tm-s- 開頭的自訂單號找這張條件單有沒有掛上。",
-          "沒掛上就補掛，或請 Claude 協助；確認那條腿有保護。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "沒掛上就在交易所補掛，或請 Claude 協助；確認每條腿都有保護。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "到交易所確認沒有未受保護的持倉後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。",
+          "執行 `sudo systemctl start trend-meteor-bot.service` 讓系統結清待處理。送出未滿 30 分鐘且仍查不到時會再次暫停，等滿 30 分鐘再做一次。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 STOP_OUTCOME_UNKNOWN：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的條件單（用自訂單號）與持倉，判斷條件單為什麼結果不明、現在有沒有保護，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1796,18 +1814,18 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 PROTECTION_UNVERIFIED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 PROTECTION_UNVERIFIED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "確認那條腿已有強平條件單保護（或已平倉）後解除。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "有持倉的腿沒有掛上強平條件單，這條腿的持倉沒有交易所端的保護。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "立刻到交易所 App 查那條腿的持倉與條件單。",
           "沒有條件單：手動補掛一張強平條件單，或直接平倉（掛單價請 Claude 依策略規則算給你確認）。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 PROTECTION_UNVERIFIED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的持倉與條件單，判斷條件單為什麼沒掛上（被拒、沒送出、還是掛了又被取消），提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1827,18 +1845,18 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 STALE_STOP_CANCEL_FAILED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 STALE_STOP_CANCEL_FAILED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "確認那條腿只剩正確的一張強平條件單後解除。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "要取消一張舊的強平條件單，取消失敗或結果不明；舊單可能還掛在交易所上。系統在腿簿保留追蹤。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "到交易所 App 的條件單委託清單，看那條腿現在掛了幾張強平條件單。",
           "手動取消多餘的舊單（只留策略目前要的那一張），或請 Claude 協助。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 STALE_STOP_CANCEL_FAILED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的條件單清單，判斷取消為什麼失敗、現在是不是有多張或沒有保護，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1858,11 +1876,11 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 STOP_STATE_UNKNOWN）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 STOP_STATE_UNKNOWN）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "確認原因並讓帳本與交易所一致後解除。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "某條腿的持倉在交易所已經消失，但系統查不到它的強平條件單，不知道是條件單觸發了、被取消了，還是別的原因。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
@@ -1870,7 +1888,7 @@
           "到交易所 App 查那條腿的成交與強平紀錄：有沒有被強平、有沒有被你手動平掉。",
           "看條件單的歷史狀態，確認發生了什麼事。",
           "請 Claude 讓帳本與交易所一致（只追加更正事件，先給你確認再執行）。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 STOP_STATE_UNKNOWN：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的成交紀錄與條件單歷史，判斷持倉為什麼消失、帳本要怎麼補，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1890,18 +1908,18 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 STOP_STATUS_UNRECOGNIZED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 STOP_STATUS_UNRECOGNIZED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "確認保護現況並由 Claude 評估程式後解除。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "強平條件單回報了系統不認得的狀態，不敢判斷保護還在不在。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "看事件的 summary 裡的狀態字串。",
           "到交易所 App 確認那張條件單實際的狀態與那條腿的持倉。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 STOP_STATUS_UNRECOGNIZED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那張條件單的狀態與持倉，判斷是不是交易所新增了狀態而程式要更新，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1921,18 +1939,18 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 POSITION_GONE_STOP_NOT_TRIGGERED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 POSITION_GONE_STOP_NOT_TRIGGERED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "確認原因並讓帳本與交易所一致後解除。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "某條腿的持倉不見了，但它的強平條件單沒有觸發；可能是被爆倉，或被你手動平掉。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "到交易所 App 查那條腿的成交與強平紀錄，確認發生了什麼事。",
           "請 Claude 讓帳本與交易所一致（只追加更正事件，先給你確認再執行）。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 POSITION_GONE_STOP_NOT_TRIGGERED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的成交與強平紀錄，判斷持倉為什麼消失（爆倉、手動平倉或其他）、帳本要怎麼補，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1952,18 +1970,18 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 STOP_TRIGGERED_UNREPORTED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 STOP_TRIGGERED_UNREPORTED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "確認那條腿的現況與記錄一致後解除；解除後下一輪由決策核心依規則處理。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "強平條件單已經觸發，那條腿的持倉已被交易所平掉，但系統還沒把這件事交給決策核心處理。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "到交易所 App 確認那條腿已平倉，以及成交價與數量。",
           "請 Claude 檢查腿簿的觸發紀錄為什麼沒有被處理。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 STOP_TRIGGERED_UNREPORTED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的成交與條件單歷史，判斷觸發為什麼沒有交給決策核心，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1983,18 +2001,18 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 MARGIN_BELOW_FLOOR）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 MARGIN_BELOW_FLOOR）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "補足保證金或平倉後解除。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "某條腿的逐倉保證金低於安全下限，而且補不起（可用資金不足），強制處理風險的步驟被跳過。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "到交易所 App 看那條腿的保證金與強平價。",
           "補保證金（轉入資金），或把那條腿平倉。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 MARGIN_BELOW_FLOOR：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的保證金、強平價與可用餘額，判斷保證金為什麼不夠、離強平還有多遠，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -2005,7 +2023,10 @@
       "title": "重啟後結清中斷的單時查詢失敗",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:360"
+        "src/trend_meteor/executor.py:541",
+        "src/trend_meteor/executor.py:507",
+        "src/trend_meteor/executor.py:518",
+        "src/trend_meteor/executor.py:558"
       ],
       "current": {
         "latch": "RECOVERY_LOOKUP_FAILED",
@@ -2014,18 +2035,22 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 RECOVERY_LOOKUP_FAILED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
-      "human_action": "確認那張單的結果後解除；重啟後系統會再結清。",
+      "auto_action": "安全暫停（latch 碼 RECOVERY_LOOKUP_FAILED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。停下之前，先替沒有任何條件單的持倉腿補掛強平條件單；還有未結清開倉／加碼單的腿一律不掛（那張單可能還會成交），事件裡會列出略過的腿。",
+      "human_action": "到交易所確認那張單與各腿保護後解除，再啟動一次每日單元讓系統結清；不會重送。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
-        "what": "重啟後要結清上次中斷的送單或條件單，向交易所查詢失敗。",
-        "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
+        "what": "重啟後要結清上次中斷的送單或條件單，向交易所查詢失敗。系統保留待處理，不重送。",
+        "direction": "系統已經安全暫停，不會再送市價單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "確認交易所連線與 API 金鑰權限正常。",
           "看事件的 summary 裡的自訂單號，到交易所用它查那張單。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "到交易所確認所有持倉都有強平條件單；事件裡列為 order_may_still_fill 的腿系統沒有掛，需要自己在交易所掛，或請 Claude 協助。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "到交易所確認沒有未受保護的持倉後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。",
+          "執行 `sudo systemctl start trend-meteor-bot.service`：每日單元會先結清待處理（pending），不會重送。",
+          "查無此單時：交易所從沒確認收下過、且最後一次送出滿 30 分鐘，才當作沒送出；交易所確認收下過的市價單永遠不會自動放掉，解除後會再次暫停，這時請 Claude 協助查交易所紀錄處理。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 RECOVERY_LOOKUP_FAILED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那張單（用自訂單號），判斷查詢為什麼失敗（連線、權限、限流），提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -2045,18 +2070,18 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 RECOVERY_STOP_STATE）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 RECOVERY_STOP_STATE）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "確認那條腿有保護（或已平倉）後解除。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "重啟後結清時，某條腿的強平條件單狀態是已取消或不認得，不能判定這條腿有沒有保護；系統保留待處理。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "到交易所 App 查那條腿的持倉與條件單。",
           "沒有保護時補掛強平條件單，或直接平倉。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 RECOVERY_STOP_STATE：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的持倉與條件單，判斷條件單為什麼是這個狀態、這條腿現在有沒有保護，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -2076,18 +2101,18 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 UNKNOWN_STEP）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 UNKNOWN_STEP）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "修好程式並確認交易所持倉沒受影響後解除。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
       "operator_message": {
         "what": "執行計畫裡出現執行器不認得的步驟種類。這是程式 bug，不是交易所的問題。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "看事件的 summary 裡的步驟種類。",
           "把下方「給 AI 的追查指令」整段貼給 Claude，修正程式並補測試。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 UNKNOWN_STEP：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查持倉與保護單（確認這次沒有任何單被送出），判斷規劃器為什麼產生不認得的步驟，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -2107,18 +2132,18 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "安全暫停（latch 碼 EXECUTION_FAILED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "安全暫停（latch 碼 EXECUTION_FAILED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "確認持倉與保護單現況並排除失敗原因後解除；下一輪重新規劃。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
-      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。V11 的解除工具屬 5d。程式原本把它記成 R2（附 escalated），但這個狀況重試用盡就立刻暫停並通知，沒有『連續幾次才升格』的計數，等同 R3；V11 程式在改釘本版時一併改成 R3。",
+      "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。程式原本把它記成 R2（附 escalated），但這個狀況重試用盡就立刻暫停並通知，沒有『連續幾次才升格』的計數，等同 R3；V11 程式在改釘本版時一併改成 R3。",
       "operator_message": {
         "what": "這一輪的下單步驟有失敗的，重試後仍然沒有全部完成，系統停下來。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "看事件的 summary：幾個步驟失敗、最後一個失敗的原因（常見：交易所拒單、餘額不足、低於最小下單量）。",
           "到交易所 App 確認持倉與保護單現況。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。"
+          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 EXECUTION_FAILED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查最近的下單與持倉，判斷步驟為什麼一直失敗，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -2138,7 +2163,7 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R2",
-      "auto_action": "每日單元抓不到必要輸入（日線或賽道快照）時，當天不動、隔天補做；每次進入這個失敗分支都記一筆事件（R0，只記錄），同一個 UTC 日只算一天（同一天重跑會多記事件、天數不再加）。計數方式：每一個不同的 UTC 日失敗算一天；必要輸入取得、每日決策階段完成後就歸零（發生在下單步驟之前，之後下單失敗也不會讓天數回來）；程式不檢查這幾天是不是連續的日曆日（中間隔幾天沒跑也照樣累計）。累計到第 3 天起安全暫停並記升格事件（R2，標記已升格），由匯出檔通知一次；之後每輪只報告暫停，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+      "auto_action": "每日單元抓不到必要輸入（日線或賽道快照）時，當天不動、隔天補做；每次進入這個失敗分支都記一筆事件（R0，只記錄），同一個 UTC 日只算一天（同一天重跑會多記事件、天數不再加）。計數方式：每一個不同的 UTC 日失敗算一天；必要輸入取得、每日決策階段完成後就歸零（發生在下單步驟之前，之後下單失敗也不會讓天數回來）；程式不檢查這幾天是不是連續的日曆日（中間隔幾天沒跑也照樣累計）。累計到第 3 天起安全暫停並記升格事件（R2，標記已升格），由匯出檔通知一次；之後每輪只報告暫停，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
       "human_action": "資料來源恢復後預覽並解除；解除後系統照規則補做缺的日子，但一次最多補 3 個收盤日，超過就會先觸發 MET.MISSED_DAYS 的暫停，要另外處理。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
@@ -2149,7 +2174,7 @@
         "steps": [
           "看事件的 summary（失敗原因）與 evidence 的 consecutive_days。",
           "確認幣安與賽道資料來源（CoinGecko）的連線、額度與金鑰。",
-          "資料恢復後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具在 5d 才建）解除。",
+          "資料恢復後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
           "把下方「給 AI 的追查指令」整段貼給 Claude，追查資料為什麼抓不到。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查必要輸入為什麼累計 3 個 UTC 日抓不到：讀 meteor-audit/fleet_event_log.jsonl 的 DATA_UNAVAILABLE 事件（summary 是失敗原因，evidence 有 day 與 consecutive_days）與 src/trend_meteor/runner.py 的 _data_unavailable，對照 src/trend_meteor/data.py 與 market.py 的抓取程式，判斷是幣安日線、CoinGecko 賽道快照、額度或網路問題，提出治本修正與回歸測試。"
