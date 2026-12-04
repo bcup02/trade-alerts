@@ -121,9 +121,9 @@ def test_tabs_all_four_with_new_trades_and_reconciled_is_closable():
 
 
 def test_tabs_partial_progress_is_reported_but_keeps_waiting():
-    r = tabs_remote(trades={"mycrypto": [trade(5)], "momentum": [trade(4)]})
+    r = tabs_remote(trades={"momentum": [trade(5)], "mycrypto": [trade(4)]})
     result = ow.check_sheet_tab_names(ctx(r))
-    assert result.state == ow.WAITING and "加密策略" in result.summary and "動能策略" in result.summary and "競賽策略" in result.summary
+    assert result.state == ow.WAITING and "加密策略" in result.summary and "競賽策略" in result.summary and "動能策略" not in result.summary
 
 
 def test_tabs_old_trades_before_the_switch_do_not_count():
@@ -138,9 +138,9 @@ def test_tabs_wrong_sheet_name_fails_at_once():
 
 
 def test_tabs_diverged_is_tolerated_for_two_hours_then_fails():
-    div = {"momentum": {"sheet_name": "動能策略", "value": "DIVERGED", "checked_at": iso(NOW), "note": "x"}}
-    assert ow.check_sheet_tab_names(ctx(tabs_remote(trades={"momentum": [trade(1)]}, status=div))).state == ow.WAITING
-    assert ow.check_sheet_tab_names(ctx(tabs_remote(trades={"momentum": [trade(5)]}, status=div))).state == ow.FAILED
+    div = {"mycrypto": {"sheet_name": "加密策略", "value": "DIVERGED", "checked_at": iso(NOW), "note": "x"}}
+    assert ow.check_sheet_tab_names(ctx(tabs_remote(trades={"mycrypto": [trade(1)]}, status=div))).state == ow.WAITING
+    assert ow.check_sheet_tab_names(ctx(tabs_remote(trades={"mycrypto": [trade(5)]}, status=div))).state == ow.FAILED
 
 
 def test_tabs_demo_trades_are_not_real_trades():
@@ -199,11 +199,70 @@ def reminder_remote(reminders, *journal):
 
 def test_reminders_wait_until_one_has_gone_out_then_remember_it_ended():
     assert ow.check_reminders(ctx(reminder_remote({}))).state == ow.WAITING
-    first = ow.check_reminders(ctx(reminder_remote({"momentum:ledger": {"since": "t", "count": 2, "last_at": "t2"}})))
+    first = ow.check_reminders(ctx(reminder_remote({"mycrypto:ledger": {"since": "t", "count": 2, "last_at": "t2"}})))
     assert first.state == ow.OBSERVED and first.needs_human and "還在提醒" in first.evidence[0]
     # the alert recovers: the entry disappears, the watcher still remembers it sent 2
     ended = ow.check_reminders(ow.Context(reminder_remote({}), NOW, first.extra))
     assert ended.state == ow.OBSERVED and "已停止提醒" in ended.evidence[0] and ended.key.endswith(":ended")
+
+
+def _reminded(ended=False, count=2):
+    return {"since": "2026-10-14T00:00:00+00:00", "max_count": count, "last_at": "2026-10-14T01:00:00+00:00", "ended": ended, "value": "STALE"}
+
+
+def test_a_retired_strategys_unresolved_reminder_disappearing_is_not_a_recovery():
+    """審閱 BLOCK-417-01：關掉動能的維運監控後提醒消失，不能判成恢復、不能產生新通知或 f-39 證據。"""
+    result = ow.check_reminders(ow.Context(reminder_remote({}), NOW, {"seen": {"momentum:export": _reminded()}}))
+    assert result.state == ow.WAITING and not result.needs_human
+    assert result.extra["seen"]["momentum:export"]["ended"] is False and result.extra["seen"]["momentum:export"]["stopped"] is True
+    assert "不能當成已恢復" in result.evidence[0] and "已停止提醒" not in result.summary + "".join(result.evidence)
+    again = ow.check_reminders(ow.Context(reminder_remote({}), NOW, result.extra))                # 之後每一輪都一樣
+    assert again.state == ow.WAITING and again.extra["seen"]["momentum:export"]["ended"] is False
+
+
+def test_a_retired_strategys_reminders_are_never_picked_up_even_while_ops_notify_still_sends_them():
+    live = {"momentum:ledger": {"since": "t", "count": 5, "last_at": "t2"}, "seykota:runtime": {"since": "t", "count": 3, "last_at": "t2"}}
+    result = ow.check_reminders(ctx(reminder_remote(live)))
+    assert result.state == ow.WAITING and result.extra["seen"] == {}
+    frozen = ow.check_reminders(ow.Context(reminder_remote(live), NOW, {"seen": {"momentum:ledger": _reminded()}}))
+    assert frozen.extra["seen"]["momentum:ledger"]["max_count"] == 2 and frozen.state == ow.WAITING
+
+
+@pytest.mark.parametrize("active_ended", [False, True])
+def test_stopped_history_next_to_a_running_strategy_keeps_the_acked_key_and_never_decides_recovery(active_ended):
+    previous = {"seen": {"momentum:export": _reminded(), "mycrypto:runtime": _reminded(ended=active_ended)}}
+    current = {} if active_ended else {"mycrypto:runtime": {"since": "2026-10-14T00:00:00+00:00", "count": 2, "last_at": "t"}}
+    result = ow.check_reminders(ow.Context(reminder_remote(current), NOW, previous))
+    assert result.state == ow.OBSERVED
+    assert result.key == "momentum:export,mycrypto:runtime" + (":ended" if active_ended else "")     # 和升級前同一把 key
+    assert ("策略恢復後也停了" in result.summary) is active_ended
+    assert "加密策略" in result.evidence[0] and "不能當成已恢復" in result.evidence[-1]
+    assert not any("動能" in line and "已停止提醒" in line for line in result.evidence)
+
+
+def test_a_retired_reminder_that_ended_while_still_observed_stays_history():
+    result = ow.check_reminders(ow.Context(reminder_remote({}), NOW, {"seen": {"momentum:ledger": _reminded(ended=True)}}))
+    assert result.state == ow.OBSERVED and result.key == "momentum:ledger:ended" and "stopped" not in result.extra["seen"]["momentum:ledger"]
+
+
+def test_upgrading_over_an_old_state_sends_nothing_and_keeps_the_other_memories():
+    """整套升級：舊 state 有已撤掉的 f-38 檢查、動能未結提醒、穩定時間、分頁名沿用記錄、已 ack 的現役結果。"""
+    healthy = iso(B2_NOW - timedelta(hours=100))
+    old = {"items": {
+        "momentum-halt-notice": {"id": "momentum-halt-notice", "state": ow.FAILED, "key": "bad:x"},
+        "reminders": {"state": ow.OBSERVED, "key": "momentum:export", "notified_key": "observed:momentum:export",
+                      "acked_key": "observed:momentum:export", "extra": {"seen": {"momentum:export": _reminded()}}},
+        "a1-stable": {"state": ow.OBSERVED, "key": "stable", "notified_key": "observed:stable", "acked_key": "observed:stable",
+                      "extra": {"healthy_since": healthy, "last_seen": iso(B2_NOW - timedelta(minutes=30))}},
+    }}
+    r = ops_remote()
+    r.journals[("a1", "ops-notify.service")] = ""
+    checks = tuple(c for c in ow.CHECKS if c.id in ("reminders", "a1-stable"))
+    items = ow.run_checks(r, B2_NOW, old, checks)
+    assert set(items) == {"reminders", "a1-stable"}
+    assert [ow.notice_for(entry) for entry in items.values()] == [None, None]
+    assert items["reminders"]["state"] == ow.WAITING and items["reminders"]["acked_key"] == "observed:momentum:export"
+    assert items["a1-stable"]["extra"]["healthy_since"] == healthy and items["a1-stable"]["acked_key"] == "observed:stable"
 
 
 def test_a_reminder_send_failure_is_a_failure():
@@ -220,8 +279,10 @@ def event(code, tier="R3", hours=3, test=False, event_id=None):
     return row
 
 
-def events_remote(delivered=None, ai_pending=None, baseline=None, **by_strategy):
+def events_remote(delivered=None, ai_pending=None, baseline=None, competition=None, **by_strategy):
     r = FakeRemote()
+    if competition is not None:
+        by_strategy["btc-competition"] = competition
     for key in ("seykota", "momentum", "btc-competition"):
         put(r, "a1", key, "fleet_event_log.jsonl", by_strategy.get(key, []), jsonl=True)
     export = {key: {"baseline_at": (baseline or {}).get(key, "2026-09-23T19:10:05+00:00"),
@@ -233,7 +294,7 @@ def events_remote(delivered=None, ai_pending=None, baseline=None, **by_strategy)
 
 
 def test_controlled_test_events_never_count():
-    r = events_remote(momentum=[event("LEDGER_PENDING_EXPIRED", test=True), event("PROTECTION_UNVERIFIED", test=True)])
+    r = events_remote(competition=[event("LEDGER_PENDING_EXPIRED", test=True), event("PROTECTION_UNVERIFIED", test=True)])
     assert ow.check_pending_expired(ctx(r)).state == ow.WAITING
     assert ow.check_safe_halt_notice(ctx(r)).state == ow.WAITING
 
@@ -241,10 +302,10 @@ def test_controlled_test_events_never_count():
 def test_a_logged_event_is_not_a_delivered_notice():
     """Review of #183: an event in the log proves the event, not that ops-notify sent it."""
     e = event("LEDGER_PENDING_EXPIRED", hours=3, event_id="p1")
-    assert ow.check_pending_expired(ctx(events_remote(momentum=[e]))).state == ow.FAILED          # 3 h old, never delivered
+    assert ow.check_pending_expired(ctx(events_remote(competition=[e]))).state == ow.FAILED          # 3 h old, never delivered
     young = event("LEDGER_PENDING_EXPIRED", hours=0, event_id="p2")
-    assert ow.check_pending_expired(ctx(events_remote(momentum=[young]))).state == ow.WAITING     # give ops-notify its poll
-    done = ow.check_pending_expired(ctx(events_remote(momentum=[e], delivered={"momentum": ["p1"]})))
+    assert ow.check_pending_expired(ctx(events_remote(competition=[young]))).state == ow.WAITING     # give ops-notify its poll
+    done = ow.check_pending_expired(ctx(events_remote(competition=[e], delivered={"btc-competition": ["p1"]})))
     assert done.state == ow.OBSERVED and done.needs_human and not done.closable
     assert "第一則已送出" in done.evidence[0] and "送達要你確認" in done.evidence[0]
 
@@ -253,31 +314,31 @@ def test_a_delivered_mark_from_the_first_baseline_is_not_proof_of_a_send():
     """Review round 2 of #183: when ops-notify first sees a target it marks the notices that already exist as 'delivered'
     WITHOUT sending them.  An event older than that baseline must not be reported as 'first message sent'."""
     e = event("LEDGER_PENDING_EXPIRED", hours=3, event_id="old1")
-    after_baseline = events_remote(momentum=[e], delivered={"momentum": ["old1"]},
-                                   baseline={"momentum": iso(NOW - timedelta(hours=1))})        # baseline made AFTER the event
+    after_baseline = events_remote(competition=[e], delivered={"btc-competition": ["old1"]},
+                                   baseline={"btc-competition": iso(NOW - timedelta(hours=1))})        # baseline made AFTER the event
     result = ow.check_pending_expired(ctx(after_baseline))
     assert result.state == ow.OBSERVED and result.needs_human and result.key.startswith("unproven:")
     assert "無法證明有送出" in result.evidence[0] and "第一則已送出" not in result.evidence[0]
     assert "請你確認有沒有收到" in result.summary
     # the same event with the baseline made BEFORE it is a genuine delivery
-    before = events_remote(momentum=[e], delivered={"momentum": ["old1"]}, baseline={"momentum": iso(NOW - timedelta(hours=5))})
+    before = events_remote(competition=[e], delivered={"btc-competition": ["old1"]}, baseline={"btc-competition": iso(NOW - timedelta(hours=5))})
     assert "第一則已送出" in ow.check_pending_expired(ctx(before)).evidence[0]
     # no baseline recorded at all: cannot tell, so it is not claimed either
-    no_baseline = events_remote(momentum=[e], delivered={"momentum": ["old1"]}, baseline={"momentum": None})
+    no_baseline = events_remote(competition=[e], delivered={"btc-competition": ["old1"]}, baseline={"btc-competition": None})
     assert "無法證明有送出" in ow.check_pending_expired(ctx(no_baseline)).evidence[0]
 
 
 def test_a_second_message_that_stays_owed_for_over_70_minutes_is_a_failure():
     e = event("VERIFIED_CLOSE_REPAIR_RECURRING", hours=5, event_id="r1")
-    owed_long = {"momentum": {"r1": hours_ago(3)}}
-    assert ow.check_repair_recurring(ctx(events_remote(momentum=[e], delivered={"momentum": ["r1"]}, ai_pending=owed_long))).state == ow.FAILED
-    owed_now = {"momentum": {"r1": iso(NOW - timedelta(minutes=10))}}
-    still = ow.check_repair_recurring(ctx(events_remote(momentum=[e], delivered={"momentum": ["r1"]}, ai_pending=owed_now)))
+    owed_long = {"btc-competition": {"r1": hours_ago(3)}}
+    assert ow.check_repair_recurring(ctx(events_remote(competition=[e], delivered={"btc-competition": ["r1"]}, ai_pending=owed_long))).state == ow.FAILED
+    owed_now = {"btc-competition": {"r1": iso(NOW - timedelta(minutes=10))}}
+    still = ow.check_repair_recurring(ctx(events_remote(competition=[e], delivered={"btc-competition": ["r1"]}, ai_pending=owed_now)))
     assert still.state == ow.OBSERVED and "第二則還在重試" in still.evidence[0]
 
 
 def test_safe_halt_notice_ignores_the_other_two_codes_and_lower_tiers():
-    r = events_remote(momentum=[event("LEDGER_PENDING_EXPIRED"), event("VERIFIED_CLOSE_REPAIR_RECURRING"), event("X", tier="R2")])
+    r = events_remote(competition=[event("LEDGER_PENDING_EXPIRED"), event("VERIFIED_CLOSE_REPAIR_RECURRING"), event("X", tier="R2")])
     assert ow.check_safe_halt_notice(ctx(r)).state == ow.WAITING
     e = event("ORDER_STATUS_UNKNOWN", event_id="b1")
     r = events_remote(delivered={"btc-competition": ["b1"]}, **{"btc-competition": [e]})
@@ -665,7 +726,7 @@ def test_the_service_has_no_secret_and_the_installer_never_prints_one():
 
 # --- the reconcile must come AFTER the trade's grace period (review of #183, BLOCK-01/02) -------------------------------
 
-def _status(checked_minutes_ago, value="RECONCILED", name="動能策略"):
+def _status(checked_minutes_ago, value="RECONCILED", name="加密策略"):
     return {"sheet_name": name, "value": value, "checked_at": iso(NOW - timedelta(minutes=checked_minutes_ago)), "note": "ok"}
 
 
@@ -674,11 +735,11 @@ def _status(checked_minutes_ago, value="RECONCILED", name="動能策略"):
     (30, 40),     # a RECONCILED from before the trade
 ])
 def test_tabs_a_reconcile_that_predates_the_grace_of_the_trade_is_not_evidence(trade_minutes_ago, checked_minutes_ago):
-    r = tabs_remote(trades={"momentum": [{"event_type": "trade_close", "event_time": iso(NOW - timedelta(minutes=trade_minutes_ago))}]},
-                    status={"momentum": _status(checked_minutes_ago)})
+    r = tabs_remote(trades={"mycrypto": [{"event_type": "trade_close", "event_time": iso(NOW - timedelta(minutes=trade_minutes_ago))}]},
+                    status={"mycrypto": _status(checked_minutes_ago)})
     out = ow.check_sheet_tab_names(ctx(r))
-    assert out.state == ow.WAITING and not out.summary.startswith("已確認：動能策略")
-    assert not any(line.startswith("動能策略") for line in out.evidence)        # no 'confirmed' line was written for it
+    assert out.state == ow.WAITING and not out.summary.startswith("已確認：加密策略")
+    assert not any(line.startswith("加密策略") for line in out.evidence)        # no 'confirmed' line was written for it
 
 
 def test_tabs_the_example_from_the_review_does_not_close():
@@ -696,7 +757,7 @@ def test_tabs_the_example_from_the_review_does_not_close():
 
 def test_tabs_closes_only_after_a_reconcile_that_ran_past_the_grace_of_the_newest_trade():
     t = NOW - timedelta(hours=3)
-    good = {"momentum": _status(30), "seykota": _status(30, name="舊趨勢策略"), "mycrypto": _status(30, name="加密策略"),
+    good = {"mycrypto": _status(30), "seykota": _status(30, name="舊趨勢策略"), "momentum": _status(30, name="動能策略"),
             "btc-competition": _status(30, name="競賽策略")}
     r = tabs_remote(trades={k: [{"event_type": "trade_close", "event_time": iso(t)}] for k in ow.REPOS}, status=good)
     assert ow.check_sheet_tab_names(ctx(r)).closable
@@ -1473,75 +1534,75 @@ def test_only_a_cat_that_says_the_file_is_missing_counts_as_missing(monkeypatch,
 
 # --- f-26: a strategy confirmed earlier is not dropped for a moment the check cannot speak (carry-over) ---------------------
 
-def _covered_before(key="momentum", hours_ago_=1, last_trade_hours_ago=5):
+def _covered_before(key="mycrypto", hours_ago_=1, last_trade_hours_ago=5):
     return {"covered": {key: {"at": iso(NOW - timedelta(hours=hours_ago_)), "last_trade": iso(NOW - timedelta(hours=last_trade_hours_ago))}}}
 
 
-def _tabs_with_momentum(*, status, trade_ago_minutes=300):
-    st = {"momentum": status, "seykota": _status(30, name="舊趨勢策略"), "mycrypto": _status(30, name="加密策略"), "btc-competition": _status(30, name="競賽策略")}
-    trades = {"momentum": [{"event_type": "trade_close", "event_time": iso(NOW - timedelta(minutes=trade_ago_minutes))}],
-              "mycrypto": [trade(5)], "btc-competition": [trade(5)]}
+def _tabs_with_sample(*, status, trade_ago_minutes=300):
+    st = {"mycrypto": status, "seykota": _status(30, name="舊趨勢策略"), "momentum": _status(30, name="動能策略"), "btc-competition": _status(30, name="競賽策略")}
+    trades = {"mycrypto": [{"event_type": "trade_close", "event_time": iso(NOW - timedelta(minutes=trade_ago_minutes))}],
+              "momentum": [trade(5)], "btc-competition": [trade(5)]}
     return tabs_remote(trades=trades, status=st)
 
 
 def test_tabs_a_google_read_that_failed_keeps_a_confirmed_strategy_listed_with_the_reason():
-    r = _tabs_with_momentum(status=_status(5, "UNKNOWN"))
+    r = _tabs_with_sample(status=_status(5, "UNKNOWN"))
     out = ow.check_sheet_tab_names(ctx(r, _covered_before()))
     assert out.state == ow.WAITING and not out.closable
-    assert "動能策略（本輪讀不到 Google 表，沿用" in out.summary and "趨勢策略" not in out.summary          # 舊趨勢策略已下線，不再列為「還在等」
-    assert any(line.startswith("動能策略：這一輪對帳讀不到 Google 表（UNKNOWN）") for line in out.evidence)
-    assert out.extra["covered"]["momentum"]["at"] == iso(NOW - timedelta(hours=1))                    # the bound does not slide
+    assert "加密策略（本輪讀不到 Google 表，沿用" in out.summary and "趨勢策略" not in out.summary          # 舊趨勢策略已下線，不再列為「還在等」
+    assert any(line.startswith("加密策略：這一輪對帳讀不到 Google 表（UNKNOWN）") for line in out.evidence)
+    assert out.extra["covered"]["mycrypto"]["at"] == iso(NOW - timedelta(hours=1))                    # the bound does not slide
 
 
 def test_tabs_a_new_trade_inside_its_grace_does_not_count_as_confirmed_but_the_earlier_confirmation_stays():
     # the 10/14 review example: the old RECONCILED must not count for the NEW trade -- it is listed as carried, never as covered
-    r = _tabs_with_momentum(status=_status(5), trade_ago_minutes=30)
+    r = _tabs_with_sample(status=_status(5), trade_ago_minutes=30)
     out = ow.check_sheet_tab_names(ctx(r, _covered_before()))
     assert out.state == ow.WAITING and not out.closable
-    assert "動能策略（新交易在對帳寬限內，沿用" in out.summary
-    assert any("還不算已確認" in line for line in out.evidence if line.startswith("動能策略"))
-    assert not any("筆新交易（最近" in line and line.startswith("動能策略") for line in out.evidence)   # no 'covered' line for it
+    assert "加密策略（新交易在對帳寬限內，沿用" in out.summary
+    assert any("還不算已確認" in line for line in out.evidence if line.startswith("加密策略"))
+    assert not any("筆新交易（最近" in line and line.startswith("加密策略") for line in out.evidence)   # no 'covered' line for it
 
 
 def test_tabs_the_carry_expires_after_three_hours():
-    r = _tabs_with_momentum(status=_status(5, "UNKNOWN"))
+    r = _tabs_with_sample(status=_status(5, "UNKNOWN"))
     out = ow.check_sheet_tab_names(ctx(r, _covered_before(hours_ago_=ow.F26_CARRY_HOURS + 1)))
-    assert "已確認：動能策略" not in out.summary and "動能策略" in out.summary.split("還在等新交易：")[1]
-    assert "momentum" not in out.extra["covered"]
+    assert "已確認：加密策略" not in out.summary and "加密策略" in out.summary.split("還在等新交易：")[1]
+    assert "mycrypto" not in out.extra["covered"]
 
 
 def test_tabs_nothing_is_carried_for_a_strategy_that_was_never_confirmed_or_whose_reconcile_stopped():
-    r = _tabs_with_momentum(status=_status(5, "UNKNOWN"))
-    assert "動能策略" in ow.check_sheet_tab_names(ctx(r, {})).summary.split("還在等新交易：")[1]            # no memory
-    stale = _tabs_with_momentum(status=_status(300))                                                    # the check itself stopped
+    r = _tabs_with_sample(status=_status(5, "UNKNOWN"))
+    assert "加密策略" in ow.check_sheet_tab_names(ctx(r, {})).summary.split("還在等新交易：")[1]            # no memory
+    stale = _tabs_with_sample(status=_status(300))                                                    # the check itself stopped
     out = ow.check_sheet_tab_names(ctx(stale, _covered_before()))
-    assert "動能策略" in out.summary.split("還在等新交易：")[1] and "momentum" not in out.extra["covered"]
+    assert "加密策略" in out.summary.split("還在等新交易：")[1] and "mycrypto" not in out.extra["covered"]
 
 
 def test_tabs_a_diverged_answer_after_the_grace_or_a_wrong_tab_still_fails_at_once_even_if_confirmed_before():
-    div = {"sheet_name": "動能策略", "value": "DIVERGED", "checked_at": iso(NOW - timedelta(minutes=5)), "note": "x"}
-    assert ow.check_sheet_tab_names(ctx(_tabs_with_momentum(status=div), _covered_before())).state == ow.FAILED
+    div = {"sheet_name": "加密策略", "value": "DIVERGED", "checked_at": iso(NOW - timedelta(minutes=5)), "note": "x"}
+    assert ow.check_sheet_tab_names(ctx(_tabs_with_sample(status=div), _covered_before())).state == ow.FAILED
     wrong = {"sheet_name": "mexc", "value": "RECONCILED", "checked_at": iso(NOW - timedelta(minutes=5))}
-    assert ow.check_sheet_tab_names(ctx(_tabs_with_momentum(status=wrong), _covered_before())).state == ow.FAILED
+    assert ow.check_sheet_tab_names(ctx(_tabs_with_sample(status=wrong), _covered_before())).state == ow.FAILED
 
 
 def test_tabs_a_carried_strategy_never_lets_the_item_close_and_a_fresh_cover_restarts_the_clock():
     allfour = {k: [trade(5)] for k in ow.REPOS}
-    good = {"momentum": _status(5, "UNKNOWN"), "seykota": _status(30, name="舊趨勢策略"), "mycrypto": _status(30, name="加密策略"), "btc-competition": _status(30, name="競賽策略")}
+    good = {"mycrypto": _status(5, "UNKNOWN"), "seykota": _status(30, name="舊趨勢策略"), "momentum": _status(30, name="動能策略"), "btc-competition": _status(30, name="競賽策略")}
     carried = ow.check_sheet_tab_names(ctx(tabs_remote(trades=allfour, status=good), _covered_before()))
     assert carried.state == ow.WAITING and not carried.closable and "沿用的確認要等下一輪對帳重新確認後才能結案" in carried.summary
-    fresh = {**good, "momentum": _status(30)}
+    fresh = {**good, "mycrypto": _status(30)}
     closed = ow.check_sheet_tab_names(ctx(tabs_remote(trades=allfour, status=fresh), _covered_before()))
     assert closed.state == ow.OBSERVED and closed.closable
-    assert closed.extra["covered"]["momentum"]["at"] == iso(NOW)
+    assert closed.extra["covered"]["mycrypto"]["at"] == iso(NOW)
 
 
 def test_tabs_the_memory_survives_through_run_checks():
     only = [c for c in ow.CHECKS if c.id == "sheet-tab-names"]
-    first = ow.run_checks(_tabs_with_momentum(status=_status(30)), NOW - timedelta(hours=1), {}, only)
-    assert "momentum" in first["sheet-tab-names"]["extra"]["covered"]
-    second = ow.run_checks(_tabs_with_momentum(status=_status(5, "UNKNOWN")), NOW, {"items": first}, only)
-    assert "動能策略（本輪讀不到 Google 表" in second["sheet-tab-names"]["summary"]
+    first = ow.run_checks(_tabs_with_sample(status=_status(30)), NOW - timedelta(hours=1), {}, only)
+    assert "mycrypto" in first["sheet-tab-names"]["extra"]["covered"]
+    second = ow.run_checks(_tabs_with_sample(status=_status(5, "UNKNOWN")), NOW, {"items": first}, only)
+    assert "加密策略（本輪讀不到 Google 表" in second["sheet-tab-names"]["summary"]
 
 
 def test_tabs_pending_reason_names_why_the_check_cannot_speak():
@@ -1555,12 +1616,12 @@ def test_tabs_pending_reason_names_why_the_check_cannot_speak():
 # review of #252: the carry needs a confirmation in the PAST, and only an answer the check can read counts as "in the grace"
 
 def test_tabs_a_confirmation_dated_in_the_future_is_never_carried():
-    future = {"covered": {"momentum": {"at": iso(NOW + timedelta(hours=48)), "last_trade": iso(NOW - timedelta(hours=1))}}}
-    r = _tabs_with_momentum(status=_status(5, "UNKNOWN"))
+    future = {"covered": {"mycrypto": {"at": iso(NOW + timedelta(hours=48)), "last_trade": iso(NOW - timedelta(hours=1))}}}
+    r = _tabs_with_sample(status=_status(5, "UNKNOWN"))
     out = ow.check_sheet_tab_names(ctx(r, future))
-    assert "動能策略" in out.summary.split("還在等新交易：")[1] and "momentum" not in out.extra["covered"]
-    just_ahead = {"covered": {"momentum": {"at": iso(NOW + timedelta(seconds=1)), "last_trade": iso(NOW)}}}
-    assert "momentum" not in ow.check_sheet_tab_names(ctx(r, just_ahead)).extra["covered"]
+    assert "加密策略" in out.summary.split("還在等新交易：")[1] and "mycrypto" not in out.extra["covered"]
+    just_ahead = {"covered": {"mycrypto": {"at": iso(NOW + timedelta(seconds=1)), "last_trade": iso(NOW)}}}
+    assert "mycrypto" not in ow.check_sheet_tab_names(ctx(r, just_ahead)).extra["covered"]
 
 
 @pytest.mark.parametrize("answer", [{"value": "ERROR"}, {"value": "something-new"}, {"value": None}, {}])
@@ -1569,8 +1630,8 @@ def test_tabs_an_unreadable_answer_inside_the_grace_is_stale_not_grace(answer):
     if not answer:
         status.pop("value")
     assert ow.reconcile_pending_reason(status, NOW - timedelta(minutes=30), NOW) == "stale"
-    out = ow.check_sheet_tab_names(ctx(_tabs_with_momentum(status=status, trade_ago_minutes=30), _covered_before()))
-    assert "動能策略" in out.summary.split("還在等新交易：")[1] and "momentum" not in out.extra["covered"]
+    out = ow.check_sheet_tab_names(ctx(_tabs_with_sample(status=status, trade_ago_minutes=30), _covered_before()))
+    assert "加密策略" in out.summary.split("還在等新交易：")[1] and "mycrypto" not in out.extra["covered"]
 
 
 def test_tabs_known_answers_inside_the_grace_still_count_as_grace():
@@ -1578,12 +1639,12 @@ def test_tabs_known_answers_inside_the_grace_still_count_as_grace():
         assert ow.reconcile_pending_reason(_status(5, value), NOW - timedelta(minutes=30), NOW) == "grace"
 
 
-@pytest.mark.parametrize("memory", [None, "text", ["a"], 7, {"covered": "x"}, {"covered": ["a"]}, {"covered": {"momentum": "x"}}, {"covered": {"momentum": {"at": "not a time"}}},
-                                    {"covered": {"momentum": {"at": 12345}}}, {"covered": {"momentum": None}}])
+@pytest.mark.parametrize("memory", [None, "text", ["a"], 7, {"covered": "x"}, {"covered": ["a"]}, {"covered": {"mycrypto": "x"}}, {"covered": {"mycrypto": {"at": "not a time"}}},
+                                    {"covered": {"mycrypto": {"at": 12345}}}, {"covered": {"mycrypto": None}}])
 def test_tabs_a_damaged_memory_is_no_memory_and_never_an_error(memory):
     previous = memory if isinstance(memory, dict) else {"covered": memory}
-    out = ow.check_sheet_tab_names(ctx(_tabs_with_momentum(status=_status(5, "UNKNOWN")), previous))
-    assert out.state == ow.WAITING and "動能策略" in out.summary.split("還在等新交易：")[1]
+    out = ow.check_sheet_tab_names(ctx(_tabs_with_sample(status=_status(5, "UNKNOWN")), previous))
+    assert out.state == ow.WAITING and "加密策略" in out.summary.split("還在等新交易：")[1]
 
 
 # --- messages go to LINE first; Telegram only after LINE failed for two runs in a row --------------------------------------
@@ -1954,7 +2015,7 @@ _AXIS_VALUES = {"runtime": "HEALTHY", "ledger": "RECONCILED", "google": "RECONCI
 
 
 def ops_readings(now=B2_NOW, **overrides):
-    """ops-notify's per-axis readings for the three running strategies and the host clock; ``overrides`` maps ``target:axis`` to a dict."""
+    """ops-notify's per-axis readings for the two running strategies and the host clock; ``overrides`` maps ``target:axis`` to a dict."""
     state = {}
     for target in (*ow._ACTIVE_A1_STRATEGIES, "host"):
         for axis, value in (_AXIS_VALUES.items() if target != "host" else [("clock", "OK")]):
@@ -1984,8 +2045,8 @@ def test_a1_stable_starts_a_streak_and_announces_after_72_hours_only():
 
 @pytest.mark.parametrize("override", [
     {"mycrypto__runtime": {"severity": "critical", "value": "STALE"}},
-    {"momentum__ledger": {"severity": "warn", "value": "DIVERGED"}},
-    {"momentum__units": {"severity": "critical", "value": "FAILED"}},
+    {"mycrypto__ledger": {"severity": "warn", "value": "DIVERGED"}},
+    {"mycrypto__units": {"severity": "critical", "value": "FAILED"}},
     {"host__clock": {"value": "UNSYNCED"}},                                                # severity ok but not a healthy value
 ])
 def test_a1_stable_any_unhealthy_reading_restarts_the_streak(override):
@@ -1996,31 +2057,31 @@ def test_a1_stable_any_unhealthy_reading_restarts_the_streak(override):
 
 def test_a1_stable_a_paused_strategy_does_not_restart_the_streak_but_is_named():
     prev = {"healthy_since": iso(B2_NOW - timedelta(hours=100)), "last_seen": iso(B2_NOW - timedelta(minutes=30))}
-    result = ow.check_a1_stable(b2_ctx(ops_remote(momentum__runtime={"severity": "ok", "value": "PAUSED"}), prev))
+    result = ow.check_a1_stable(b2_ctx(ops_remote(mycrypto__runtime={"severity": "ok", "value": "PAUSED"}), prev))
     assert result.state == ow.OBSERVED and result.closable and result.extra["healthy_since"] == prev["healthy_since"]
-    assert any("暫停中" in line and "momentum" in line and "不算穩定證據" in line for line in result.evidence)
+    assert any("暫停中" in line and "mycrypto" in line and "不算穩定證據" in line for line in result.evidence)
     # the headline must not claim four strategies: it names who it speaks for and who it does not
-    assert "四支策略" not in result.summary and "不含暫停中的 momentum" in result.summary and "沒有被驗證" in result.summary
+    assert "四支策略" not in result.summary and "不含暫停中的 mycrypto" in result.summary and "沒有被驗證" in result.summary
     assert "A1 四支策略與主機的讀數已連續正常" not in result.summary
 
 
 def test_a1_stable_a_paused_strategy_under_72_hours_is_also_worded_honestly():
     prev = {"healthy_since": iso(B2_NOW - timedelta(hours=10)), "last_seen": iso(B2_NOW - timedelta(minutes=30))}
-    result = ow.check_a1_stable(b2_ctx(ops_remote(momentum__runtime={"severity": "ok", "value": "PAUSED"}), prev))
+    result = ow.check_a1_stable(b2_ctx(ops_remote(mycrypto__runtime={"severity": "ok", "value": "PAUSED"}), prev))
     assert result.state == ow.WAITING and not result.closable
-    assert "不含暫停中的 momentum" in result.summary and "A1 讀數全部正常" not in result.summary
+    assert "不含暫停中的 mycrypto" in result.summary and "A1 讀數全部正常" not in result.summary
 
 
 def test_a1_stable_without_a_pause_keeps_the_original_wording():
     prev = {"healthy_since": iso(B2_NOW - timedelta(hours=100)), "last_seen": iso(B2_NOW - timedelta(minutes=30))}
     done = ow.check_a1_stable(b2_ctx(ops_remote(), prev))
-    assert done.summary.startswith("A1 三支策略與主機的讀數已連續正常 100 小時。") and "暫停" not in done.summary
+    assert done.summary.startswith("A1 兩支策略與主機的讀數已連續正常 100 小時。") and "暫停" not in done.summary
 
 
 @pytest.mark.parametrize("override", [
-    {"momentum__runtime": {"severity": "warn", "value": "PAUSED"}},          # PAUSED is only fine at severity ok
-    {"momentum__ledger": {"severity": "ok", "value": "PAUSED"}},             # and only on the runtime axis
-    {"momentum__runtime": {"severity": "ok", "value": "STALE"}},
+    {"mycrypto__runtime": {"severity": "warn", "value": "PAUSED"}},          # PAUSED is only fine at severity ok
+    {"mycrypto__ledger": {"severity": "ok", "value": "PAUSED"}},             # and only on the runtime axis
+    {"mycrypto__runtime": {"severity": "ok", "value": "STALE"}},
 ])
 def test_a1_stable_paused_is_accepted_only_as_runtime_with_severity_ok(override):
     prev = {"healthy_since": iso(B2_NOW - timedelta(hours=100)), "last_seen": iso(B2_NOW - timedelta(minutes=30))}
@@ -2172,52 +2233,8 @@ def test_crypto_stop_a_missing_state_file_is_flat_and_an_unreadable_one_is_an_er
         ow.check_crypto_stop(b2_ctx(r))
 
 
-# f-38: momentum safe-halt notice
-
-def halt_remote(*, sent_after_minutes=None, delivered_extra=None, export_severity="ok", recorded_hours=2, baseline="2026-09-23T19:10:05+00:00",
-                ai_pending=None, test=False):
-    ev = event("PROTECTION_UNVERIFIED", hours=recorded_hours, test=test, event_id="E1")
-    r = events_remote(momentum=[ev], baseline={"momentum": baseline}, ai_pending=ai_pending)
-    state = json.loads(r.files[("a1", OPS_STATE)])
-    if sent_after_minutes is not None:
-        state["_export"]["momentum"]["delivered"] = {"E1": iso(NOW_AT(recorded_hours) + timedelta(minutes=sent_after_minutes))}
-    else:
-        state["_export"]["momentum"]["delivered"] = {}
-    state["momentum:export"] = {"severity": export_severity, "value": "OK" if export_severity == "ok" else "STALE"}
-    r.files[("a1", OPS_STATE)] = json.dumps(state)
-    return r
-
-
 def NOW_AT(hours):
     return NOW - timedelta(hours=hours)
-
-
-def test_momentum_halt_waits_without_a_real_event_and_ignores_test_events_and_other_strategies():
-    assert ow.check_momentum_halt_notice(ctx(events_remote())).state == ow.WAITING
-    assert ow.check_momentum_halt_notice(ctx(halt_remote(sent_after_minutes=3, test=True))).state == ow.WAITING
-    other = events_remote(seykota=[event("PROTECTION_UNVERIFIED", event_id="S1")])
-    assert ow.check_momentum_halt_notice(ctx(other)).state == ow.WAITING
-
-
-def test_momentum_halt_delivered_in_time_with_a_healthy_export_is_closable():
-    result = ow.check_momentum_halt_notice(ctx(halt_remote(sent_after_minutes=11)))
-    assert result.state == ow.OBSERVED and result.closable and not result.needs_human and result.key == "E1"
-    assert "沒有直接讀檔案時間" in result.evidence[0]                                         # the proxy is stated
-
-
-def test_momentum_halt_a_late_or_missing_notice_or_a_broken_export_fails():
-    assert ow.check_momentum_halt_notice(ctx(halt_remote(sent_after_minutes=16))).state == ow.FAILED
-    assert ow.check_momentum_halt_notice(ctx(halt_remote(sent_after_minutes=None))).state == ow.FAILED          # 2 h and never sent
-    broken = ow.check_momentum_halt_notice(ctx(halt_remote(sent_after_minutes=3, export_severity="critical")))
-    assert broken.state == ow.FAILED and "匯出檔軸" in broken.summary
-    stuck = ow.check_momentum_halt_notice(ctx(halt_remote(sent_after_minutes=3, ai_pending={"momentum": {"E1": iso(NOW - timedelta(minutes=80))}})))
-    assert stuck.state == ow.FAILED
-
-
-def test_momentum_halt_a_fresh_event_is_waiting_and_a_baseline_mark_is_not_proof():
-    assert ow.check_momentum_halt_notice(ctx(halt_remote(sent_after_minutes=None, recorded_hours=0))).state == ow.WAITING
-    marked = ow.check_momentum_halt_notice(ctx(halt_remote(sent_after_minutes=0, baseline=iso(NOW))))
-    assert marked.state == ow.OBSERVED and marked.needs_human and not marked.closable
 
 
 def aged_ctx(remote, *, past_retention_by_hours, previous=None):
@@ -2225,37 +2242,17 @@ def aged_ctx(remote, *, past_retention_by_hours, previous=None):
     return ow.Context(remote, NOW - timedelta(hours=2) + ow.DELIVERY_RECORD_RETENTION + timedelta(hours=past_retention_by_hours), previous or {})
 
 
-def test_momentum_halt_a_pruned_record_is_not_a_failure_but_only_a_remembered_proof_closes():
-    """2026-11-11: f-38 flipped from closed to failed 14 days after the event because ops-notify prunes delivered ids (verified: no re-send).
-    A missing record on an old event is not a miss -- and not proof either: only a delivery this check saw earlier lets it stay closable."""
-    first = ow.check_momentum_halt_notice(ctx(halt_remote(sent_after_minutes=5)))
-    assert first.closable and "E1" in first.extra["proven"]                                  # the proof is remembered in the check's own state
-    remembered = ow.check_momentum_halt_notice(aged_ctx(halt_remote(sent_after_minutes=None), past_retention_by_hours=1, previous=first.extra))
-    assert remembered.state == ow.OBSERVED and remembered.closable and not remembered.needs_human and remembered.key == "E1"
-    assert "先前已查到送出紀錄" in remembered.evidence[0]
-    never = ow.check_momentum_halt_notice(aged_ctx(halt_remote(sent_after_minutes=None), past_retention_by_hours=1))
-    assert never.state == ow.OBSERVED and never.needs_human and not never.closable and never.key == "unproven:E1"
-    assert "不能證明有送出" in never.evidence[0]
-    inside = ow.check_momentum_halt_notice(aged_ctx(halt_remote(sent_after_minutes=None), past_retention_by_hours=-1, previous=first.extra))
-    assert inside.state == ow.FAILED                                                        # still inside the retention: a missing record is a miss
-    broken = ow.check_momentum_halt_notice(aged_ctx(halt_remote(sent_after_minutes=None, export_severity="critical"), past_retention_by_hours=1, previous=first.extra))
-    assert broken.state == ow.FAILED                                                        # an old event never hides a broken export axis
-    stuck = ow.check_momentum_halt_notice(aged_ctx(halt_remote(sent_after_minutes=None, ai_pending={"momentum": {"E1": iso(NOW - timedelta(days=13))}}),
-                                                   past_retention_by_hours=1, previous=first.extra))
-    assert stuck.state == ow.FAILED                                                         # a second message still owed is its own evidence
-
-
 def test_strategy_event_notice_a_pruned_record_never_hides_an_owed_second_message_or_proves_a_delivery():
     def remote(*extra, delivered=None, ai_pending=None):
-        return events_remote(momentum=[event("PROTECTION_UNVERIFIED", hours=2, event_id="E1"), *extra],
-                             delivered={"momentum": delivered} if delivered else None, ai_pending=ai_pending)
+        return events_remote(competition=[event("PROTECTION_UNVERIFIED", hours=2, event_id="E1"), *extra],
+                             delivered={"btc-competition": delivered} if delivered else None, ai_pending=ai_pending)
     first = ow.check_safe_halt_notice(ctx(remote(delivered=["E1"])))
     assert first.state == ow.OBSERVED and "E1" in first.extra["proven"]
     remembered = ow.check_safe_halt_notice(aged_ctx(remote(), past_retention_by_hours=1, previous=first.extra))
     assert remembered.state == ow.OBSERVED and remembered.key == "E1" and "先前已查到送出紀錄" in remembered.evidence[0]   # same key as the earlier (acked) result
     never = ow.check_safe_halt_notice(aged_ctx(remote(), past_retention_by_hours=1))
     assert never.state == ow.OBSERVED and never.needs_human and not never.closable and never.key == "unproven:E1"
-    owed = ow.check_safe_halt_notice(aged_ctx(remote(ai_pending={"momentum": {"E1": iso(NOW - timedelta(days=13))}}), past_retention_by_hours=1, previous=first.extra))
+    owed = ow.check_safe_halt_notice(aged_ctx(remote(ai_pending={"btc-competition": {"E1": iso(NOW - timedelta(days=13))}}), past_retention_by_hours=1, previous=first.extra))
     assert owed.state == ow.FAILED and owed.key == "overdue:E1"                              # BLOCK-361-01: the owed second message is judged first
     assert ow.check_safe_halt_notice(aged_ctx(remote(), past_retention_by_hours=-1, previous=first.extra)).state == ow.FAILED
     fresh = event("SAFE_HALT_2", hours=-(14 * 24) + 2, event_id="E2")                       # recorded 1 h before the clock, no record: past the 40-minute grace
@@ -2266,7 +2263,7 @@ def test_batch2_checks_are_registered_with_their_items():
     ids = {c.id: c for c in ow.CHECKS}
     assert ids["a1-stable"].covers == ("phase-x8", "f-63", "phase-x5")
     assert ids["crypto-one-entry-a-day"].covers == ("f-63",) and ids["crypto-stop"].covers == ("phase-x5",)
-    assert ids["momentum-halt-notice"].covers == ("f-38",)
+    assert "momentum-halt-notice" not in ids                                     # f-38 結案、動能封存後撤掉
 
 
 # --- review of #306 (BLOCK-306-01 / 02, f-38 export axis) ----------------------------------------------------------------------
@@ -2274,8 +2271,8 @@ def test_batch2_checks_are_registered_with_their_items():
 LONG_STREAK = {"healthy_since": iso(B2_NOW - timedelta(hours=100)), "last_seen": iso(B2_NOW - timedelta(minutes=30))}
 
 
-def test_the_stability_check_needs_exactly_the_16_required_readings():
-    assert len(ow.REQUIRED_READINGS) == 16 and len(set(ow.REQUIRED_READINGS)) == 16
+def test_the_stability_check_needs_exactly_the_11_required_readings():
+    assert len(ow.REQUIRED_READINGS) == 11 and len(set(ow.REQUIRED_READINGS)) == 11
     assert set(ow.REQUIRED_READINGS) == set(ops_readings())
 
 
@@ -2302,7 +2299,7 @@ def test_a1_stable_five_runtime_readings_alone_cannot_close():
     {"checked_at": None}, {"checked_at": ""}, {"checked_at": "garbage"}, {"checked_at": iso(B2_NOW - timedelta(hours=3))},
     {"checked_at": iso(B2_NOW + timedelta(hours=3))}, "not an object", None,
 ])
-@pytest.mark.parametrize("axis", ["mycrypto__runtime", "momentum__ledger", "momentum__google", "btc-competition__export", "host__clock"])
+@pytest.mark.parametrize("axis", ["mycrypto__runtime", "mycrypto__ledger", "mycrypto__google", "btc-competition__export", "host__clock"])
 def test_a1_stable_a_timestamped_axis_without_a_usable_checked_at_is_an_error(axis, reading):
     """BLOCK-306-02: only the units axis may lack ``checked_at``; every other one must have a parseable fresh time."""
     state = ops_readings()
@@ -2320,27 +2317,10 @@ def test_a1_stable_only_the_units_axis_may_lack_a_timestamp_and_a_bad_one_there_
     assert ok.state == ow.OBSERVED and ow._NO_TIMESTAMP_AXES == {"units"}
     for bad in ("garbage", iso(B2_NOW - timedelta(hours=3))):
         with pytest.raises(ow.RemoteError):
-            ow.check_a1_stable(b2_ctx(ops_remote(**{"momentum__units": {"checked_at": bad}}), LONG_STREAK))
-    assert ops_readings()["momentum:units"]["checked_at"] is None                        # the fixture really models the by-design gap
+            ow.check_a1_stable(b2_ctx(ops_remote(**{"mycrypto__units": {"checked_at": bad}}), LONG_STREAK))
+    assert ops_readings()["mycrypto:units"]["checked_at"] is None                        # the fixture really models the by-design gap
 
 
-@pytest.mark.parametrize("reading", [None, {}, {"value": "OK"}, {"severity": None, "value": "OK"}, {"severity": 1}, "ok"])
-def test_momentum_halt_a_missing_or_severity_less_export_reading_is_an_error_not_closable(reading):
-    r = halt_remote(sent_after_minutes=3)
-    state = json.loads(r.files[("a1", OPS_STATE)])
-    if reading is None:
-        del state["momentum:export"]
-    else:
-        state["momentum:export"] = reading
-    r.files[("a1", OPS_STATE)] = json.dumps(state)
-    with pytest.raises(ow.RemoteError):
-        ow.check_momentum_halt_notice(ctx(r))
-
-
-def test_momentum_halt_only_an_ok_export_severity_closes():
-    for severity in ("warn", "critical", "OK", ""):
-        assert ow.check_momentum_halt_notice(ctx(halt_remote(sent_after_minutes=3, export_severity=severity))).state == ow.FAILED, severity
-    assert ow.check_momentum_halt_notice(ctx(halt_remote(sent_after_minutes=3))).closable
 
 
 # --- 5d-5：開發機 V11（競賽策略・流星版）日循環 ---------------------------------------------------------------
@@ -2481,11 +2461,28 @@ def test_tabs_ignores_the_retired_old_trend_strategy_even_with_a_wrong_tab_name_
     assert "seykota" not in ow._ACTIVE_A1_STRATEGIES
 
 
-def test_event_log_checks_do_not_read_the_retired_old_trend_strategys_history():
-    """f-97：舊趨勢策略的歷史事件（送達證據早被清掉）不能讓事件類檢查誤報。"""
-    assert [key for key, _ in ow._a1_event_logs()] == ["momentum", "btc-competition"]
-    stale = events_remote(seykota=[event("PROTECTION_UNVERIFIED", event_id="OLD1")])      # 沒有送達證據、不在 delivered 裡
-    assert ow.check_momentum_halt_notice(ctx(stale)).state == ow.WAITING
+def test_event_log_checks_do_not_read_a_retired_strategys_history():
+    """f-97：停用策略（舊趨勢、動能）的歷史事件（送達證據早被清掉）不能讓事件類檢查誤報。"""
+    assert [key for key, _ in ow._a1_event_logs()] == ["btc-competition"]
+    stale = events_remote(seykota=[event("PROTECTION_UNVERIFIED", event_id="OLD1")],      # 沒有送達證據、不在 delivered 裡
+                          momentum=[event("PROTECTION_UNVERIFIED", event_id="OLD2")])
+    assert ow.check_safe_halt_notice(ctx(stale)).state == ow.WAITING
+
+
+def test_the_retired_momentum_strategy_is_neither_read_nor_required():
+    """動能封存：維運通知的動能目標之後會關掉，穩定檢查不能要求它；殘留的壞讀數、分頁名或缺檔也不影響。"""
+    assert not any(k.startswith("momentum:") for k in ow.REQUIRED_READINGS)
+    assert "momentum" not in ow._ACTIVE_A1_STRATEGIES and "momentum" in ow.REPOS
+    old = iso(B2_NOW - timedelta(days=30))
+    leftovers = {f"momentum:{axis}": {"severity": "critical", "value": "STALE", "checked_at": old}
+                 for axis in ("runtime", "ledger", "google", "export", "units")}
+    r = FakeRemote()
+    r.files[("a1", OPS_STATE)] = json.dumps({**ops_readings(), **leftovers})
+    assert ow.check_a1_stable(b2_ctx(r, LONG_STREAK)).state == ow.OBSERVED
+    r = tabs_remote(trades={k: [trade(5)] for k in ow._ACTIVE_A1_STRATEGIES})
+    del r.files[("a1", ow.audit("momentum", "google_reconcile_status.json"))]
+    result = ow.check_sheet_tab_names(ctx(r))
+    assert result.closable and "動能策略" not in "".join(result.evidence)
 
 
 def test_a1_stable_ignores_stale_leftover_readings_of_the_retired_old_trend_strategy():
