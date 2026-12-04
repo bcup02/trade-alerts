@@ -1,7 +1,7 @@
 {
   "registry_version": "fleet-rollout-registry/v1",
   "catalog_version": "fleet-error-catalog/v2",
-  "updated_at": "2026-12-04",
+  "updated_at": "2026-12-05",
   "note": "Which fleet capability each strategy actually has. A capability or catalog behaviour that a strategy does not have yet must be listed here as pending (with the phase it lands in and why) or n/a (with why) -- CI fails otherwise. Seeded 2026-09-18 from a read of all four repos. 'done' means present on the branch the live host deploys from (sources: operations), not merely merged to development or running on the dev host; file:line evidence refers to the commit recorded in sources. The human page docs/guides/fleet-rollout-register.html is generated from this file. A pending cell that waits for a deployment names the commit it waits for (awaits_commit); the observation watch flags it once A1 runs that commit (docs/observation-watch.md). A done cell's evidence is what the code does with its file:line citations (max 700 characters); verified_at is the date of the last check against A1, limit is one sentence on what the claim does not show; the long A1 verification text lives in docs/registry-a1-checks.json. Retired projects (trade_alerts.rollout_registry.RETIRED_PROJECTS: 舊趨勢策略 and 動能策略) keep their existing cells and own rows as evidence but get no column on the rollout register page, and a new capability or FLEET.* row need not fill their cell.",
   "projects": {
     "momentum": "動能策略（已停用）",
@@ -77,7 +77,7 @@
     "trend-meteor": {
       "repo": "AI-for-column5/ed-seykota-systematic-trend-following",
       "branch": "operations",
-      "commit": "ae29e369346eca778fab2d02c2b429764a45bd6f"
+      "commit": "70a593acb554ba3522eb8468e90ba59c6c7bb511"
     }
   },
   "capabilities": [
@@ -647,7 +647,7 @@
         "trend-meteor": {
           "state": "built",
           "phase": "meteor-unpause",
-          "evidence": "V11 執行器送單結果不明時以自訂單號查單、不重送（src/trend_meteor/executor.py 的 order_by_client_id，PR 4f），在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "evidence": "市價單每步只呼叫一次下單（src/trend_meteor/executor.py:846）；結果不明（src/trend_meteor/executor.py:851）時用同一個自訂單號查最多 60 秒（src/trend_meteor/executor.py:624），查不到就安全暫停、不重送（src/trend_meteor/executor.py:854）；依自訂單號查到任何紀錄就記為交易所收下過，之後不再當沒送出。修正前的版本在結果不明時會重送（f-109）；趨勢 repo #274 於 2026-12-05 台北 00:06 上正式機（operations 70a593a）。開發機測試網 12/04 進出場實單通過；A1 部署後還沒有任何真單，結果不明的路徑只有測試驗證。"
         }
       }
     },
@@ -2306,7 +2306,7 @@
       "behaviour": {
         "trend-meteor": {
           "state": "done",
-          "evidence": "每日流程在動作前先向交易所確認是單向持倉（src/trend_meteor/executor.py:283 verify_ready，雙向就暫停）；2026-11-22 台北 08:10 A1 每日計時器第一次實際執行（LIVE、無單、結果 ok、處理 2026-11-22 一個收盤日，約 83 秒），這一步已走過且沒有觸發暫停。解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "evidence": "每日流程在動作前先向交易所確認是單向持倉（src/trend_meteor/executor.py:369 verify_ready，雙向就暫停）；2026-11-22 台北 08:10 A1 每日計時器第一次實際執行（LIVE、無單、結果 ok、處理 2026-11-22 一個收盤日，約 83 秒），這一步已走過且沒有觸發暫停。解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
           "verified_at": "2026-11-22",
           "limit": "帳戶是雙向持倉的暫停路徑沒有在 A1 發生過，只有測試與開發機驗證。"
         }
@@ -2427,7 +2427,7 @@
       "behaviour": {
         "trend-meteor": {
           "state": "done",
-          "evidence": "每日流程送單前檢查腿簿有沒有未結清的送單，有就暫停（src/trend_meteor/executor.py:487 run_rebalance）；2026-11-22 台北 08:10 A1 每日計時器第一次實際執行（LIVE、無單、結果 ok、處理 2026-11-22 一個收盤日，約 83 秒），這一步已走過且沒有觸發暫停。解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "evidence": "每日流程送單前檢查腿簿有沒有未結清的送單，有就暫停（src/trend_meteor/executor.py:682 run_rebalance）；2026-11-22 台北 08:10 A1 每日計時器第一次實際執行（LIVE、無單、結果 ok、處理 2026-11-22 一個收盤日，約 83 秒），這一步已走過且沒有觸發暫停。解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
           "verified_at": "2026-11-22",
           "limit": "腿簿目前沒有未結清的送單，暫停路徑沒有在 A1 發生過，只有測試與開發機驗證。"
         }
@@ -2783,5 +2783,13 @@
       }
     }
   ],
-  "recent_changes": []
+  "recent_changes": [
+    {
+      "kind": "cap",
+      "id": "orders.single_send",
+      "type": "updated",
+      "project": "trend-meteor",
+      "note": "流星版下單結果不明時改為查單、不重送（f-109），12/05 上正式機；先前登記的敘述與當時程式不符，已更正"
+    }
+  ]
 }
