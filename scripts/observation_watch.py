@@ -957,19 +957,31 @@ def _reminder_times(since: datetime | None, count: int) -> str:
 
 
 def check_reminders(ctx: Context) -> Result:
-    """f-39: an unresolved status alert is re-sent on Telegram (30 min, then 3 h) and stops when it recovers."""
+    """f-39: an unresolved status alert is re-sent on Telegram (30 min, then 3 h) and stops when it recovers.
+
+    A retired strategy (``_RETIRED_A1_STRATEGIES``) is no longer observed: its reminders are not picked up, and one that was still
+    unresolved is kept as history marked ``stopped`` -- its entry disappearing (monitoring switched off) is NOT a recovery.  Such
+    history never produces a result by itself; next to a running strategy's reminder it stays in the key (so an earlier ack still
+    holds) and is worded as unverified."""
     state = load_json(ctx.remote, "a1", "/var/lib/ops-notify/state.json")
     reminders = state.get("_reminders") if isinstance(state.get("_reminders"), Mapping) else {}
     seen: dict[str, Any] = dict(ctx.previous.get("seen") or {})
+
+    def retired(name: str) -> bool:
+        return name.partition(":")[0] in _RETIRED_A1_STRATEGIES
+
     for key, entry in reminders.items():
-        if isinstance(entry, Mapping) and isinstance(entry.get("count"), int):
+        if not retired(key) and isinstance(entry, Mapping) and isinstance(entry.get("count"), int):
             old = seen.get(key, {})
             reading = state.get(key) if isinstance(state.get(key), Mapping) else {}
             value = reading.get("value") if reading.get("severity") not in (None, "ok") else old.get("value")
             seen[key] = {"since": entry.get("since"), "max_count": max(entry["count"], old.get("max_count", 0)),
                          "last_at": entry.get("last_at"), "ended": False, "value": value or old.get("value")}
     for key, old in seen.items():
-        if key not in reminders:
+        if retired(key):
+            if not old.get("ended"):                      # ended while it was still observed stays ended
+                old["stopped"] = True
+        elif key not in reminders:
             old["ended"] = True
     text = ctx.remote.journal("a1", "ops-notify.service", "2026-10-13 02:54:00")
     failures = [l.strip()[:160] for l in text.splitlines() if _NOTIFY_FAILURES.search(l)]
@@ -977,11 +989,18 @@ def check_reminders(ctx: Context) -> Result:
     if failures:
         return Result(FAILED, "A1 的 Telegram 提醒有送不出去的紀錄。", failures[:4], key="failures:" + str(len(failures)), extra=extra)
     sent = {k: v for k, v in seen.items() if v.get("max_count", 0) >= 1}
-    if not sent:
-        return Result(WAITING, "A1 還沒有進入持續提醒的告警。", extra=extra)
-    ended = [k for k, v in sent.items() if v.get("ended")]
-    evidence, codes = [], []
+    watched = {k: v for k, v in sent.items() if not v.get("stopped")}
+    unverified = []
     for key, v in sent.items():
+        if key not in watched:
+            target, _, axis = key.partition(":")
+            unverified.append(f"{_TARGET_NAMES.get(target, target)}的{_AXIS_NAMES.get(axis, axis)}：該策略已停用、觀察區不再看它；"
+                              f"停用時這個告警還沒看到恢復（當時提醒了 {v['max_count']} 次），不能當成已恢復。")
+    if not watched:
+        return Result(WAITING, "A1 還沒有進入持續提醒的告警（運行中的策略與主機）。", unverified, extra=extra)
+    ended = [k for k, v in watched.items() if v.get("ended")]
+    evidence, codes = [], []
+    for key, v in watched.items():
         target, _, axis = key.partition(":")
         name = f"{_TARGET_NAMES.get(target, target)}的{_AXIS_NAMES.get(axis, axis)}"
         errors = _reminder_errors(axis, v.get("value"))
@@ -994,7 +1013,7 @@ def check_reminders(ctx: Context) -> Result:
                         f"N 應該從 1 排到 {count}（A1 的提醒只發 Telegram）。")
         evidence.append("預期的台北時間（維運通知每 10 分鐘輪詢一次，實際可能晚到 10 分鐘內）：" + _reminder_times(since, count) + "。")
     return Result(OBSERVED, "A1 的持續提醒（" + "、".join(sorted(set(codes))) + "）已送出" + ("，策略恢復後也停了。" if ended else "（還沒恢復，等它恢復才能確認會停）。")
-                  + "請對照 Telegram：收到的提醒次數與時間，是否和下面一致。", evidence, needs_human=True,
+                  + "請對照 Telegram：收到的提醒次數與時間，是否和下面一致。", evidence + unverified, needs_human=True,
                   key=",".join(sorted(sent)) + (":ended" if ended else ""), extra=extra)
 
 

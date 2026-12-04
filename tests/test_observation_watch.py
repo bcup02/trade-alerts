@@ -199,11 +199,70 @@ def reminder_remote(reminders, *journal):
 
 def test_reminders_wait_until_one_has_gone_out_then_remember_it_ended():
     assert ow.check_reminders(ctx(reminder_remote({}))).state == ow.WAITING
-    first = ow.check_reminders(ctx(reminder_remote({"momentum:ledger": {"since": "t", "count": 2, "last_at": "t2"}})))
+    first = ow.check_reminders(ctx(reminder_remote({"mycrypto:ledger": {"since": "t", "count": 2, "last_at": "t2"}})))
     assert first.state == ow.OBSERVED and first.needs_human and "還在提醒" in first.evidence[0]
     # the alert recovers: the entry disappears, the watcher still remembers it sent 2
     ended = ow.check_reminders(ow.Context(reminder_remote({}), NOW, first.extra))
     assert ended.state == ow.OBSERVED and "已停止提醒" in ended.evidence[0] and ended.key.endswith(":ended")
+
+
+def _reminded(ended=False, count=2):
+    return {"since": "2026-10-14T00:00:00+00:00", "max_count": count, "last_at": "2026-10-14T01:00:00+00:00", "ended": ended, "value": "STALE"}
+
+
+def test_a_retired_strategys_unresolved_reminder_disappearing_is_not_a_recovery():
+    """審閱 BLOCK-417-01：關掉動能的維運監控後提醒消失，不能判成恢復、不能產生新通知或 f-39 證據。"""
+    result = ow.check_reminders(ow.Context(reminder_remote({}), NOW, {"seen": {"momentum:export": _reminded()}}))
+    assert result.state == ow.WAITING and not result.needs_human
+    assert result.extra["seen"]["momentum:export"]["ended"] is False and result.extra["seen"]["momentum:export"]["stopped"] is True
+    assert "不能當成已恢復" in result.evidence[0] and "已停止提醒" not in result.summary + "".join(result.evidence)
+    again = ow.check_reminders(ow.Context(reminder_remote({}), NOW, result.extra))                # 之後每一輪都一樣
+    assert again.state == ow.WAITING and again.extra["seen"]["momentum:export"]["ended"] is False
+
+
+def test_a_retired_strategys_reminders_are_never_picked_up_even_while_ops_notify_still_sends_them():
+    live = {"momentum:ledger": {"since": "t", "count": 5, "last_at": "t2"}, "seykota:runtime": {"since": "t", "count": 3, "last_at": "t2"}}
+    result = ow.check_reminders(ctx(reminder_remote(live)))
+    assert result.state == ow.WAITING and result.extra["seen"] == {}
+    frozen = ow.check_reminders(ow.Context(reminder_remote(live), NOW, {"seen": {"momentum:ledger": _reminded()}}))
+    assert frozen.extra["seen"]["momentum:ledger"]["max_count"] == 2 and frozen.state == ow.WAITING
+
+
+@pytest.mark.parametrize("active_ended", [False, True])
+def test_stopped_history_next_to_a_running_strategy_keeps_the_acked_key_and_never_decides_recovery(active_ended):
+    previous = {"seen": {"momentum:export": _reminded(), "mycrypto:runtime": _reminded(ended=active_ended)}}
+    current = {} if active_ended else {"mycrypto:runtime": {"since": "2026-10-14T00:00:00+00:00", "count": 2, "last_at": "t"}}
+    result = ow.check_reminders(ow.Context(reminder_remote(current), NOW, previous))
+    assert result.state == ow.OBSERVED
+    assert result.key == "momentum:export,mycrypto:runtime" + (":ended" if active_ended else "")     # 和升級前同一把 key
+    assert ("策略恢復後也停了" in result.summary) is active_ended
+    assert "加密策略" in result.evidence[0] and "不能當成已恢復" in result.evidence[-1]
+    assert not any("動能" in line and "已停止提醒" in line for line in result.evidence)
+
+
+def test_a_retired_reminder_that_ended_while_still_observed_stays_history():
+    result = ow.check_reminders(ow.Context(reminder_remote({}), NOW, {"seen": {"momentum:ledger": _reminded(ended=True)}}))
+    assert result.state == ow.OBSERVED and result.key == "momentum:ledger:ended" and "stopped" not in result.extra["seen"]["momentum:ledger"]
+
+
+def test_upgrading_over_an_old_state_sends_nothing_and_keeps_the_other_memories():
+    """整套升級：舊 state 有已撤掉的 f-38 檢查、動能未結提醒、穩定時間、分頁名沿用記錄、已 ack 的現役結果。"""
+    healthy = iso(B2_NOW - timedelta(hours=100))
+    old = {"items": {
+        "momentum-halt-notice": {"id": "momentum-halt-notice", "state": ow.FAILED, "key": "bad:x"},
+        "reminders": {"state": ow.OBSERVED, "key": "momentum:export", "notified_key": "observed:momentum:export",
+                      "acked_key": "observed:momentum:export", "extra": {"seen": {"momentum:export": _reminded()}}},
+        "a1-stable": {"state": ow.OBSERVED, "key": "stable", "notified_key": "observed:stable", "acked_key": "observed:stable",
+                      "extra": {"healthy_since": healthy, "last_seen": iso(B2_NOW - timedelta(minutes=30))}},
+    }}
+    r = ops_remote()
+    r.journals[("a1", "ops-notify.service")] = ""
+    checks = tuple(c for c in ow.CHECKS if c.id in ("reminders", "a1-stable"))
+    items = ow.run_checks(r, B2_NOW, old, checks)
+    assert set(items) == {"reminders", "a1-stable"}
+    assert [ow.notice_for(entry) for entry in items.values()] == [None, None]
+    assert items["reminders"]["state"] == ow.WAITING and items["reminders"]["acked_key"] == "observed:momentum:export"
+    assert items["a1-stable"]["extra"]["healthy_since"] == healthy and items["a1-stable"]["acked_key"] == "observed:stable"
 
 
 def test_a_reminder_send_failure_is_a_failure():
