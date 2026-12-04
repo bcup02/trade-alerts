@@ -150,28 +150,28 @@ def test_catalog_version_mismatch_is_caught(registry, catalog):
 def test_retired_projects_come_from_the_registry_lifecycle(registry):
     from trade_alerts.rollout_registry import retired_projects
 
-    assert retired_projects(registry) == ("seykota",) == RETIRED_PROJECTS
-    assert ACTIVE_PROJECTS == ("momentum", "mycrypto", "btc-competition", "trend-meteor")
+    assert retired_projects(registry) == ("seykota", "momentum") == RETIRED_PROJECTS
+    assert ACTIVE_PROJECTS == ("mycrypto", "btc-competition", "trend-meteor")
     assert retired_projects({}) == () and retired_projects({"lifecycle": "bogus"}) == ()
     assert retired_projects({"lifecycle": {"momentum": {"state": "retired"}, "nope": {"state": "retired"}}}) == ("momentum",)
 
 
 def test_retiring_a_strategy_is_one_registry_edit(registry, catalog):
-    """The next stopped strategy (e.g. the momentum strategy once a new one replaces it) needs only a lifecycle entry: its cells become optional."""
+    """The next stopped strategy (e.g. the crypto strategy once the new one replaces it) needs only a lifecycle entry: its cells become optional."""
     def retire(r):
-        r["lifecycle"]["momentum"] = {"state": "retired", "since": "2026-12-01", "reason": "被新動能策略取代"}
+        r["lifecycle"]["mycrypto"] = {"state": "retired", "since": "2026-12-01", "reason": "被新加密策略取代"}
         for capability in r["capabilities"]:
-            capability["status"].pop("momentum", None)
+            capability["status"].pop("mycrypto", None)
         for row in r["catalog"]:
             for key in ("behaviour", "emits_event"):
                 if len(row[key]) > 1:
-                    row[key].pop("momentum", None)
+                    row[key].pop("mycrypto", None)
     problems = _problems_after(registry, catalog, retire)
-    assert not [p for p in problems if "momentum" in p and "must list" in p], problems
+    assert not [p for p in problems if "mycrypto" in p and "must list" in p], problems
     # without the lifecycle entry the same removal is an error
     def drop_cells_only(r):
         for capability in r["capabilities"]:
-            capability["status"].pop("momentum", None)
+            capability["status"].pop("mycrypto", None)
     assert any("must list every active strategy" in p for p in _problems_after(registry, catalog, drop_cells_only))
 
 
@@ -500,9 +500,9 @@ def test_rollout_items_recolors_the_dot_for_a_type_completed_change(registry, ca
     render_guides = _render_guides()
     capability = next(
         c for c in registry["capabilities"]
-        if any(s["state"] == "done" for s in c["status"].values())
+        if any(s["state"] == "done" and p in ACTIVE_PROJECTS for p, s in c["status"].items())
     )
-    project = next(p for p, s in capability["status"].items() if s["state"] == "done")
+    project = next(p for p, s in capability["status"].items() if s["state"] == "done" and p in ACTIVE_PROJECTS)
     edited = copy.deepcopy(registry)
     edited["recent_changes"] = [{"kind": "cap", "id": capability["id"], "project": project, "note": "x"}]
     assert registry_problems(edited, catalog) == []  # sanity: this is a legal completed entry
@@ -528,8 +528,8 @@ def test_a_rule_whose_other_aspect_is_still_pending_is_still_flagged_recent(regi
     render_guides = _render_guides()
     edited = copy.deepcopy(registry)
     # No live row is in this shape any more (every emits_event cell is done), so build one: a rule
-    # whose behaviour is done on momentum and whose emits_event cell is turned back into pending.
-    project = "momentum"
+    # whose behaviour is done on the crypto strategy and whose emits_event cell is turned back into pending.
+    project = "mycrypto"
     row = next(r for r in edited["catalog"]
                if r["behaviour"].get(project, {}).get("state") == "done"
                and r["emits_event"].get(project, {}).get("state") == "done")
@@ -561,7 +561,7 @@ def test_rollout_page_highlights_recent_changes_and_lists_them(registry, catalog
         row = next(
             (r, p) for r in registry["catalog"]
             for p, v in (r.get("behaviour") or {}).items()
-            if isinstance(v, dict) and v.get("state") == "done"
+            if p in ACTIVE_PROJECTS and isinstance(v, dict) and v.get("state") == "done"
         )
         registry["recent_changes"] = [
             {"kind": "rule", "id": row[0]["code"], "project": row[1],
@@ -690,7 +690,7 @@ def test_awaits_commit_must_look_like_a_commit(registry, catalog, bad):
 
 def test_awaits_commit_only_belongs_on_pending_cells(registry, catalog):
     reg = copy.deepcopy(registry)
-    capability = next(c for c in reg["capabilities"] if any(s["state"] == "done" for s in c["status"].values()))
+    capability = next(c for c in reg["capabilities"] if any(s["state"] == "done" and p in ACTIVE_PROJECTS for p, s in c["status"].items()))
     status = next(s for s in capability["status"].values() if s["state"] == "done")
     status["awaits_commit"] = "0123456789abcdef0123456789abcdef01234567"
     assert [p for p in registry_problems(reg, catalog) if "only belongs on a pending or built cell" in p]
@@ -1147,7 +1147,8 @@ def test_the_rollout_page_intro_no_longer_says_development_only_code_counts_as_n
 def test_v11_is_called_competition_meteor_and_the_old_one_is_marked_retired(registry):
     assert registry["projects"]["trend-meteor"] == "競賽策略・流星版"
     assert registry["projects"]["seykota"] == "舊趨勢策略（已停用、待封存）"
-    assert RETIRED_PROJECTS == ("seykota",) and "seykota" not in ACTIVE_PROJECTS
+    assert RETIRED_PROJECTS == ("seykota", "momentum") and not set(RETIRED_PROJECTS) & set(ACTIVE_PROJECTS)
+    assert registry["projects"]["momentum"] == "動能策略（已停用）"
     assert set(ACTIVE_PROJECTS) | set(RETIRED_PROJECTS) == set(STRATEGY_PROJECTS)
 
 

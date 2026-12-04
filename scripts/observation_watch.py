@@ -404,7 +404,7 @@ def check_sheet_tab_names(ctx: Context) -> Result:
     if bad:
         return Result(FAILED, "新分頁名有策略不符合預期：" + "、".join(bad), evidence, key="bad:" + ",".join(bad), extra={"covered": covered_now})
     if not waiting and not carried:
-        return Result(OBSERVED, "三支策略的新交易都走新分頁名，帳本對 Google 表一致。", evidence, closable=True, key="all",
+        return Result(OBSERVED, "兩支策略的新交易都走新分頁名，帳本對 Google 表一致。", evidence, closable=True, key="all",
                       extra={"covered": covered_now})
     confirmed = [*ok, *(f"{name}（{'本輪讀不到 Google 表' if reason == 'unknown' else '新交易在對帳寬限內'}，沿用 {taipei(since)} 的確認）"
                         for name, reason, since in carried)]
@@ -731,12 +731,14 @@ CRYPTO_REOPENED = datetime(2026, 10, 23, 8, 22, tzinfo=timezone.utc)
 OPS_READING_FRESH_MINUTES = 90            # ops-notify polls every 10 minutes; the slowest reading (export, google) is a few polls old
 _HEALTHY_VALUES = frozenset({"OK", "RECONCILED", "HEALTHY"})
 #: 舊趨勢策略 2026-11-18 在 A1 下線（進度頁 4.1）：維運通知的 seykota 目標關掉（OPS_NOTIFY_SEYKOTA_AUDIT=off），不再有讀數。
-#: 穩定檢查只看還在運作的三支策略與主機；seykota 留在 REPOS 是因為登記冊 sources 與部署複本比對仍用它的名稱。
-_RETIRED_A1_STRATEGIES = frozenset({"seykota"})
+#: 動能策略 2026-11-06 停主服務、12/04 封存：之後在 A1 關掉維運通知的動能目標（OPS_NOTIFY_MOMENTUM_AUDIT=off）時，這裡不能還要求它的讀數。
+#: 穩定檢查只看還在運作的兩支策略與主機；停用的策略留在 REPOS 是因為登記冊 sources 與部署複本比對仍用它的名稱。
+#: 這個常數要和登記冊的 ``lifecycle`` 一致（測試鎖住）。
+_RETIRED_A1_STRATEGIES = frozenset({"seykota", "momentum"})
 _ACTIVE_A1_STRATEGIES = tuple(k for k in REPOS if k not in _RETIRED_A1_STRATEGIES)
 _STABLE_TARGETS = _ACTIVE_A1_STRATEGIES + ("host",)
 _STRATEGY_AXES = ("runtime", "ledger", "google", "export", "units")
-#: Every reading the stability check needs: five axes per running strategy and the host clock (16 in all).
+#: Every reading the stability check needs: five axes per running strategy and the host clock (11 in all).
 REQUIRED_READINGS = tuple(f"{t}:{a}" for t in _ACTIVE_A1_STRATEGIES for a in _STRATEGY_AXES) + ("host:clock",)
 #: The only axis that has no ``checked_at`` by design (ops-notify's units axis is a systemctl look at the moment of the poll).
 #: Every other required reading must carry a parseable, fresh ``checked_at``; this one is judged by the others being fresh.
@@ -744,7 +746,7 @@ _NO_TIMESTAMP_AXES = frozenset({"units"})
 
 
 def _ops_readings(ctx: Context) -> dict[str, Mapping[str, Any]]:
-    """The 16 ``REQUIRED_READINGS`` from ops-notify's state file on A1.  A missing reading, a reading that is not an object, a
+    """The 11 ``REQUIRED_READINGS`` from ops-notify's state file on A1.  A missing reading, a reading that is not an object, a
     missing / unparseable / stale ``checked_at`` (except on the units axis) is an error: ops-notify itself is then not looking,
     and an unobservable state is never a quiet pass (review of #306)."""
     state = load_json(ctx.remote, "a1", "/var/lib/ops-notify/state.json")
@@ -763,7 +765,7 @@ def _ops_readings(ctx: Context) -> dict[str, Mapping[str, Any]]:
 def check_a1_stable(ctx: Context) -> Result:
     """x8 / f-63 / x5 (third part): A1 has had no unhealthy reading for ``STABLE_STREAK``.
 
-    Reads the readings ops-notify keeps for the three running strategies and the host (runtime HEALTHY, ledger and Google RECONCILED,
+    Reads the readings ops-notify keeps for the two running strategies and the host (runtime HEALTHY, ledger and Google RECONCILED,
     export / units / clock OK, each with ``severity`` ok).  The streak is ``_streak``'s: it restarts on any unhealthy reading and
     after any stretch no run could see.  This is only what ops-notify watches: that the funding-fee sync exits 0 every 4 hours
     and that no stop price or stop order changed are NOT read here -- say so when closing the items."""
@@ -774,12 +776,12 @@ def check_a1_stable(ctx: Context) -> Result:
                     if k.endswith(":runtime") and v.get("value") == "PAUSED" and v.get("severity") == "ok")
     bad = sorted(k for k, v in readings.items()
                  if v.get("severity") != "ok" or (v.get("value") not in _HEALTHY_VALUES and k not in paused))
-    evidence = [f"{len(readings)} 個必要讀數（三支策略各 5 項＋主機時鐘）全部讀到且新鮮"]
+    evidence = [f"{len(readings)} 個必要讀數（兩支策略各 5 項＋主機時鐘）全部讀到且新鮮"]
     paused_names = "、".join(k.partition(":")[0] for k in paused)
     if paused:
         evidence.append(f"暫停中的策略（運行狀態 PAUSED，不算穩定證據）：{paused_names}")
     # Who the wording below speaks for: with a strategy paused on purpose, only the running ones are vouched for.
-    scope = f"A1 運行中的策略與主機（不含暫停中的 {paused_names}）" if paused else "A1 三支策略與主機"
+    scope = f"A1 運行中的策略與主機（不含暫停中的 {paused_names}）" if paused else "A1 兩支策略與主機"
     scope_note = f"；暫停中的 {paused_names} 沒有被驗證，結案只對運行中的策略有效" if paused else ""
     if bad:
         return Result(WAITING, "A1 現在有讀數不正常，穩定時間重新算：" + "、".join(f"{k}={readings[k].get('value')}" for k in bad[:5]) + "。", evidence)
@@ -862,8 +864,6 @@ def check_crypto_stop(ctx: Context) -> Result:
     return Result(OBSERVED, summary, evidence, needs_human=True, key="|".join([*(["move"] if moved else []), *(["stop"] if stop_ok else [])]), extra=extra)
 
 
-#: ops-notify's export timer runs every minute and ops-notify polls every 10 minutes: a notice should be out within ~11.
-EXPORT_NOTICE_LATENCY = timedelta(minutes=15)
 #: ops-notify forgets a delivered id this long after it was sent (export_relay.py: "kept for window_days + 7 days (at least 14)").  An event older than
 #: this with no delivery record is NOT evidence of a missed notice: the record may simply have been pruned (2026-11-11: f-38 and f-35/f-37 flipped
 #: from closed to failed exactly 14 days after the 10-28 event, while ops-notify had sent nothing new).
@@ -880,63 +880,6 @@ def _proven_before(previous: Mapping[str, Any]) -> dict[str, str]:
 def _proven_extra(proven: Mapping[str, str]) -> dict[str, Any]:
     keep = dict(sorted(proven.items(), key=lambda kv: kv[1])[-_PROVEN_KEEP:])
     return {"proven": keep}
-_MOMENTUM_REAL_FROM = datetime(2026, 10, 13, 4, 0, tzinfo=timezone.utc)
-
-
-def check_momentum_halt_notice(ctx: Context) -> Result:
-    """f-38: a real R3 event of the momentum strategy reaches the maintenance channel within the export-and-poll time.
-
-    Measures ``recorded_at`` -> ops-notify's ``delivered`` time (at most ``EXPORT_NOTICE_LATENCY``) and that the momentum export
-    reading (the refresh timer's output going stale is what it reports) is OK.  The export file's own modification time is not
-    read: the delivery latency stands in for "updated within about a minute", and the line says so.  A second message owed and
-    not sent for 70 minutes is ``failed`` like in the other strategies' notice check."""
-    events = [(k, e) for k, e in _real_events(ctx, _MOMENTUM_REAL_FROM, tiers={"R3"}) if k == "momentum"]
-    proven_before = _proven_before(ctx.previous)
-    if not events:
-        return Result(WAITING, "A1 動能策略還沒有真實的 R3 事件（安全暫停）。", extra=_proven_extra(proven_before))
-    state = load_json(ctx.remote, "a1", "/var/lib/ops-notify/state.json")
-    exported = state.get("_export") if isinstance(state.get("_export"), Mapping) else {}
-    target = exported.get("momentum") if isinstance(exported.get("momentum"), Mapping) else {}
-    export_reading = state.get("momentum:export")
-    if not isinstance(export_reading, Mapping) or not isinstance(export_reading.get("severity"), str):
-        raise RemoteError("ops-notify 狀態檔沒有 momentum:export 的讀數（或沒有 severity），判斷不了匯出檔軸是否正常")
-    baseline = parse_time(target.get("baseline_at"))
-    evidence, late, unsent, unproven, unproven_aged = [], [], [], [], []
-    proven = dict(proven_before)
-    for _, event in events[:5]:
-        at, event_id = parse_time(event.get("recorded_at")), event.get("event_id")
-        sent = parse_time((target.get("delivered") or {}).get(event_id))
-        label = f"動能策略 {event.get('code')}（事件 {taipei(at)} 台北）"
-        if sent is not None and baseline is not None and at <= baseline:
-            unproven.append(label)
-            evidence.append(label + "；早於維運通知建立基準，送出紀錄只是略過標記")
-        elif sent is None and ctx.now - at > DELIVERY_RECORD_RETENTION and str(event_id) in proven_before:
-            evidence.append(label + f"；先前已查到送出紀錄（{proven_before[str(event_id)]}），現在紀錄超過維運通知的保留期限（14 天）被清掉")
-        elif sent is None and ctx.now - at > DELIVERY_RECORD_RETENTION:
-            unproven_aged.append(label)
-            evidence.append(label + "；送出紀錄已超過維運通知的保留期限（14 天）被清掉，而且先前沒有查到過送出紀錄，不能證明有送出")
-        elif sent is None:
-            (late if ctx.now - at > EXPORT_NOTICE_LATENCY else unsent).append(label)
-            evidence.append(label + "；維運通知還沒有送出紀錄")
-        elif sent - at > EXPORT_NOTICE_LATENCY:
-            late.append(label)
-            evidence.append(label + f"；事件到送出隔了 {int((sent - at).total_seconds() // 60)} 分鐘（上限 {int(EXPORT_NOTICE_LATENCY.total_seconds() // 60)}）")
-        else:
-            proven[str(event_id)] = (target.get("delivered") or {}).get(event_id)
-            evidence.append(label + f"；事件後 {max(0, int((sent - at).total_seconds() // 60))} 分鐘送出（推定匯出檔約一分鐘內更新，沒有直接讀檔案時間）")
-    extra = _proven_extra(proven)
-    owed = [str(eid) for _, e in events[:5] if (eid := e.get("event_id")) in (target.get("ai_pending") or {})
-            and ctx.now - (parse_time((target.get("ai_pending") or {})[eid]) or ctx.now) > SECOND_MESSAGE_OVERDUE]
-    key = str(events[0][1].get("event_id"))
-    if export_reading["severity"] != "ok" or late or owed:
-        why = "匯出檔軸不正常（刷新計時器可能壞了）" if export_reading["severity"] != "ok" else "維運通知超過預期時間沒送出，或第二則一直送不出去"
-        return Result(FAILED, "A1 動能策略的安全暫停通知不如預期：" + why + "。", evidence, key="bad:" + key, extra=extra)
-    if unsent:
-        return Result(WAITING, "事件已記錄，等維運通知下一輪送出。", evidence, extra=extra)
-    if unproven or unproven_aged:
-        return Result(OBSERVED, "A1 動能策略出現 R3 事件，但無法從紀錄證明維運通知有送出，請你確認有沒有收到。", evidence, needs_human=True,
-                      key="unproven:" + key, extra=extra)
-    return Result(OBSERVED, "A1 動能策略的 R3 事件已在預期時間內送出維運通知，匯出檔軸正常。", evidence, closable=True, key=key, extra=extra)
 
 
 _NOTIFY_FAILURES = re.compile(r"status_ai_send_failed|status_ai_dropped|status_ai_render_failed|reminder_send_failed|reminders_unavailable")
@@ -1056,8 +999,8 @@ def check_reminders(ctx: Context) -> Result:
 
 
 def _a1_event_logs() -> list[tuple[str, str]]:
-    # 舊趨勢策略已在 A1 下線（4.1）：歷史事件檔留在主機不刪，但不再當作觀察對象，免得它的舊事件因送達證據被清掉而誤報（進度頁 f-97）
-    return [(key, audit(key, "fleet_event_log.jsonl")) for key in ("momentum", "btc-competition")]
+    # 停用的策略（舊趨勢、動能）：歷史事件檔留在主機不刪，但不再當作觀察對象，免得舊事件因送達證據被清掉而誤報（進度頁 f-97）
+    return [(key, audit(key, "fleet_event_log.jsonl")) for key in ("btc-competition",)]
 
 
 def _real_events(ctx: Context, after: datetime, *, codes: set[str] | None = None, not_codes: set[str] = frozenset(),
@@ -1429,7 +1372,7 @@ def check_yearly_rebalance(ctx: Context) -> Result:
 
 
 CHECKS: tuple[Check, ...] = (
-    Check("sheet-tab-names", "三支策略的新交易走新分頁名", ("f-26",), check_sheet_tab_names),
+    Check("sheet-tab-names", "兩支策略的新交易走新分頁名", ("f-26",), check_sheet_tab_names),
     Check("competition-fill", "競賽策略現貨成交送上表", ("e-2",), check_competition_fill),
     Check("dev-crypto-x5b", "開發機加密策略依訊號進場、移動停損、停損觸發（x5b）", ("phase-x5b",), check_dev_crypto_x5b),
     Check("dev-v11-cycle", "開發機 V11（競賽策略・流星版）在測試網完整跑一個日循環", ("phase-v10-p3",), check_dev_v11_cycle),
@@ -1437,10 +1380,9 @@ CHECKS: tuple[Check, ...] = (
     Check("dust-convert", "競賽策略第一次真實粉塵轉換", ("f-66",), check_dust_convert),
     Check("yearly-rebalance", "競賽策略與競賽策略・流星版每年各半調回的提醒", ("f-103",), check_yearly_rebalance),
     Check("competition-paxg", "A1 競賽策略第一批 PAXG 成交：帳本、Google 表對帳，請人工看表與幣安 App", ("phase-r033-p4",), check_competition_paxg),
-    Check("a1-stable", "A1 三支策略與主機讀數連續正常（x8、f-63、x5 的穩定天數）", ("phase-x8", "f-63", "phase-x5"), check_a1_stable),
+    Check("a1-stable", "A1 兩支策略與主機讀數連續正常（x8、f-63、x5 的穩定天數）", ("phase-x8", "f-63", "phase-x5"), check_a1_stable),
     Check("crypto-one-entry-a-day", "A1 加密策略同一個 UTC 日只進場一次", ("f-63",), check_crypto_one_entry_a_day),
     Check("crypto-stop", "A1 加密策略停損觸發與移動停損", ("phase-x5",), check_crypto_stop),
-    Check("momentum-halt-notice", "A1 動能策略真實安全暫停通知在預期時間內送出", ("f-38",), check_momentum_halt_notice),
     Check("status-alerts", "A1 第一則真實狀態告警", ("f-23", "f-40", "f-41"), check_status_alerts),
     Check("reminders", "A1 持續提醒", ("f-39",), check_reminders),
     Check("pending-expired", "對帳標記逾時通知", ("f-30",), check_pending_expired),
