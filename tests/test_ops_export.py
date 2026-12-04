@@ -33,7 +33,7 @@ def paths(tmp_path):
     return tmp_path / "fleet_event_log.jsonl", tmp_path / "error_requests.jsonl"
 
 
-def _event(log, *, code, risk_tier, age=timedelta(hours=1), project="momentum", **extra):
+def _event(log, *, code, risk_tier, age=timedelta(hours=1), project="trend-meteor", **extra):
     return append_fleet_event(
         log, project=project, code=code, risk_tier=risk_tier, recorded_at=_iso(NOW - age), **extra,
     )
@@ -45,12 +45,12 @@ def _escalated(**details):
 
 def _build(paths, **kwargs):
     log, queue = paths
-    return build_ops_export(log, queue, project="momentum", catalog=CATALOG, now=NOW, **kwargs)
+    return build_ops_export(log, queue, project="trend-meteor", catalog=CATALOG, now=NOW, **kwargs)
 
 
 def test_missing_files_give_an_empty_export(paths):
     assert _build(paths) == {
-        "export_version": OPS_EXPORT_VERSION, "project": "momentum", "generated_at": "2026-09-18T12:00:00Z",
+        "export_version": OPS_EXPORT_VERSION, "project": "trend-meteor", "generated_at": "2026-09-18T12:00:00Z",
         "window_days": 7, "notices": [], "open_requests": [],
     }
     assert OPS_EXPORT_VERSION == "fleet-ops-export/v2"
@@ -103,10 +103,10 @@ def test_r3_notice_carries_header_plain_language_technical_detail_and_ai_block(p
     [notice] = _build(paths)["notices"]
 
     assert notice["event_id"] == event["event_id"]
-    assert notice["code"] == "MOM.VERIFIED_CLOSE_REPAIR_BLOCKED"
+    assert notice["code"] == "MET.VERIFIED_CLOSE_REPAIR_BLOCKED"
     assert notice["risk_tier"] == "R3" and notice["critical"] is True
     text = notice["text"]
-    entry = BY_CODE["MOM.VERIFIED_CLOSE_REPAIR_BLOCKED"]
+    entry = BY_CODE["MET.VERIFIED_CLOSE_REPAIR_BLOCKED"]
     assert text.split("\n")[:2] == [f"【{entry['error_id']}】{entry['title']}", "🔴 需要人工處理"]
     assert entry["operator_message"]["ai_prompt"] not in text and "事件資料：" not in text  # the prompt is message two
     assert "發生什麼事：" in text and "解決方向：" in text and "處理步驟：\n1. " in text
@@ -116,7 +116,7 @@ def test_r3_notice_carries_header_plain_language_technical_detail_and_ai_block(p
     ai_prompt = entry["operator_message"]["ai_prompt"]
     assert notice["ai_text"].split("\n") == [
         f"【{entry['error_id']}】給 AI 的追查指令（整段貼給 Claude）", ai_prompt,
-        f"錯誤碼：momentum/VERIFIED_CLOSE_REPAIR_BLOCKED　事件編號：{event['event_id']}",
+        f"錯誤碼：trend-meteor/VERIFIED_CLOSE_REPAIR_BLOCKED　事件編號：{event['event_id']}",
         '事件資料：{"incident_id": "inc-1", "trade_id": "T1"}',
     ]
 
@@ -175,19 +175,19 @@ def test_other_projects_events_are_ignored(paths):
 # --------------------------------------------------------------------------- #
 def test_open_requests_carry_the_operator_message_and_closed_ones_are_gone(paths):
     _log, queue = paths
-    blocked = open_error_request(queue, project="momentum", code="VERIFIED_CLOSE_REPAIR_BLOCKED", risk_tier="R3",
+    blocked = open_error_request(queue, project="trend-meteor", code="VERIFIED_CLOSE_REPAIR_BLOCKED", risk_tier="R3",
                                  summary="ledger write failed", evidence={"trade_id": "t-1"},
                                  opened_at="2026-09-18T11:00:00Z")
-    closed = open_error_request(queue, project="momentum", code="VERIFIED_CLOSE_PROPOSED", risk_tier="R2",
+    closed = open_error_request(queue, project="trend-meteor", code="VERIFIED_CLOSE_PROPOSED", risk_tier="R2",
                                 evidence={"trade_id": "t-2"})
     record_request_outcome(queue, request_id=closed["request_id"], status="RESOLVED_HUMAN")
 
     [request] = _build(paths)["open_requests"]
 
-    message = BY_CODE["MOM.VERIFIED_CLOSE_REPAIR_BLOCKED"]["operator_message"]
+    message = BY_CODE["MET.VERIFIED_CLOSE_REPAIR_BLOCKED"]["operator_message"]
     assert request == {
         "request_id": blocked["request_id"], "fingerprint": blocked["fingerprint"],
-        "code": "MOM.VERIFIED_CLOSE_REPAIR_BLOCKED", "risk_tier": "R3", "opened_at": "2026-09-18T11:00:00Z",
+        "code": "MET.VERIFIED_CLOSE_REPAIR_BLOCKED", "risk_tier": "R3", "opened_at": "2026-09-18T11:00:00Z",
         "summary": "ledger write failed", "what": message["what"], "direction": message["direction"],
         "steps": message["steps"], "ai_prompt": message["ai_prompt"], "handling_started_at": None,
     }
@@ -195,7 +195,7 @@ def test_open_requests_carry_the_operator_message_and_closed_ones_are_gone(paths
 
 def test_open_request_for_an_uncatalogued_code_has_nulls(paths):
     _log, queue = paths
-    open_error_request(queue, project="momentum", code="SOMETHING_NEW", risk_tier="R3", evidence={"x": 1})
+    open_error_request(queue, project="trend-meteor", code="SOMETHING_NEW", risk_tier="R3", evidence={"x": 1})
     [request] = _build(paths)["open_requests"]
     assert request["what"] is None and request["direction"] is None
     assert request["steps"] == [] and request["ai_prompt"] is None
@@ -207,7 +207,7 @@ def test_open_request_for_an_uncatalogued_code_has_nulls(paths):
 def test_defaults_to_the_packaged_catalog(paths):
     log, queue = paths
     _event(log, code="VERIFIED_CLOSE_REPAIR_BLOCKED", risk_tier="R3")
-    [notice] = build_ops_export(log, queue, project="momentum", now=NOW)["notices"]
+    [notice] = build_ops_export(log, queue, project="trend-meteor", now=NOW)["notices"]
     assert "發生什麼事：" in notice["text"] and "給 AI 的追查指令" in notice["text"]
 
 
@@ -247,7 +247,7 @@ def test_export_matches_its_json_schema(paths):
     _event(log, code="VERIFIED_CLOSE_REPAIR_BLOCKED", risk_tier="R3", details={"notice_text": "x"})
     _event(log, code="VERIFIED_CLOSE_PROPOSED", risk_tier="R2", details=_escalated())
     _event(log, code="VERIFIED_CLOSE_AUTO_REPAIRED", risk_tier="R1")
-    open_error_request(queue, project="momentum", code="VERIFIED_CLOSE_REPAIR_BLOCKED", risk_tier="R3",
+    open_error_request(queue, project="trend-meteor", code="VERIFIED_CLOSE_REPAIR_BLOCKED", risk_tier="R3",
                        evidence={"trade_id": "t-1"})
     export = _build(paths)
     assert sorted(n["risk_tier"] for n in export["notices"]) == ["R2", "R3"]
@@ -273,8 +273,8 @@ def test_every_catalogued_notice_starts_with_its_error_id_and_the_exact_catalog_
 
 def test_the_ai_message_is_absent_when_the_catalog_has_no_prompt():
     entry = {"error_id": "ERR-999", "title": "x", "operator_message": {"what": "a", "direction": "b", "steps": ["c"]}}
-    assert render_ai_text({"code": "X", "project": "momentum", "event_id": "e"}, entry, "X") is None
-    assert render_ai_text({"code": "X", "project": "momentum", "event_id": "e"}, None, "X") is None
+    assert render_ai_text({"code": "X", "project": "trend-meteor", "event_id": "e"}, entry, "X") is None
+    assert render_ai_text({"code": "X", "project": "trend-meteor", "event_id": "e"}, None, "X") is None
 
 
 # --------------------------------------------------------------------------- #

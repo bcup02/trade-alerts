@@ -101,12 +101,15 @@ def test_project_rows_covers_every_claim_about_one_strategy(registry):
     for capability in registry["capabilities"]:
         assert rows[f"capability:{capability['id']}"] == capability["status"]["seykota"]
     assert not any(key.startswith("SEY.") for key in rows)          # 舊趨勢的 SEY.* 條目 2026-11-18 退役，只剩能力與 FLEET.* 的格子
-    mom = project_rows(registry, "momentum")
-    mom_codes = [row["code"] for row in registry["catalog"] if row["code"].startswith("MOM.")]
-    assert mom_codes
-    for code in mom_codes:
-        assert f"{code}:behaviour" in mom and f"{code}:emits_event" in mom
-    assert not any(key.startswith("MOM.") for key in rows)
+    mom = project_rows(registry, "momentum")                        # 動能的 MOM.* 條目 2026-12-04 退役，同樣只剩能力與 FLEET.*
+    assert not any(key.startswith("MOM.") for key in mom) and any(key.startswith("FLEET.") for key in mom)
+    assert not any(row["code"].startswith("MOM.") for row in registry["catalog"])
+    myc = project_rows(registry, "mycrypto")
+    myc_codes = [row["code"] for row in registry["catalog"] if row["code"].startswith("MYC.")]
+    assert myc_codes
+    for code in myc_codes:
+        assert f"{code}:behaviour" in myc and f"{code}:emits_event" in myc
+    assert not any(key.startswith("MYC.") for key in rows)
 
 
 def test_project_rows_returns_copies(registry):
@@ -254,11 +257,11 @@ def test_row_for_an_unknown_code_is_caught(registry, catalog):
 
 def test_row_claiming_another_strategy_is_caught(registry, catalog):
     def add_foreign(r):
-        row = next(row for row in r["catalog"] if row["code"].startswith("MOM."))
+        row = next(row for row in r["catalog"] if row["code"].startswith("MYC."))
         row["behaviour"]["btc-competition"] = {"state": "n/a", "reason": "not mine"}
 
     problems = _problems_after(registry, catalog, add_foreign)
-    assert any("behaviour: must list exactly ['momentum']" in p for p in problems)
+    assert any("behaviour: must list exactly ['mycrypto']" in p for p in problems)
 
 
 def test_retired_code_marked_done_is_caught(registry, catalog):
@@ -268,7 +271,8 @@ def test_retired_code_marked_done_is_caught(registry, catalog):
     build one: put a retired code back into the catalog with a done row."""
     retired = [item["code"] for item in catalog.get("retired_codes") or []]
     assert retired, "the v2 catalog retires codes; this test needs one"
-    code = retired[0]
+    live = {entry["code"].split(".")[0] for entry in catalog["entries"]}
+    code = next(item for item in retired if item.split(".")[0] in live)   # 整支策略退役的前綴（SEY、MOM）沒有範本可抄
     template = next(entry for entry in catalog["entries"] if entry["code"].split(".")[0] == code.split(".")[0])
     catalog = copy.deepcopy(catalog)
     catalog["entries"].append({**copy.deepcopy(template), "code": code})
@@ -1190,11 +1194,11 @@ def test_a_new_capability_or_fleet_row_need_not_fill_the_retired_cell(registry, 
 
 
 def test_a_single_owner_rule_still_needs_its_own_cell(registry, catalog):
-    mom = next(row["code"] for row in registry["catalog"] if row["code"].startswith("MOM."))
+    myc = next(row["code"] for row in registry["catalog"] if row["code"].startswith("MYC."))
 
     def drop(reg):
-        next(r for r in reg["catalog"] if r["code"] == mom)["behaviour"].pop("momentum")
-    assert any(mom in p and "behaviour" in p for p in _problems_after(registry, catalog, drop))
+        next(r for r in reg["catalog"] if r["code"] == myc)["behaviour"].pop("mycrypto")
+    assert any(myc in p and "behaviour" in p for p in _problems_after(registry, catalog, drop))
 
 
 def test_the_ledger_write_stuck_entry_notifies_once_and_never_halts(catalog, registry):

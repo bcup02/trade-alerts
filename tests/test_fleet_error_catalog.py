@@ -560,8 +560,7 @@ def test_the_auto_repair_entry_keeps_the_missing_realized_pnl_exception(catalog)
 
 
 # --- f-88：四支舊策略的「已照交易所自動更正」條目不能說 Google 表／LINE 查詢已一致 ----------------------------
-_CORRECTED_CODES = ("MOM.UNRECORDED_FILL_CORRECTED",
-                    "MYC.UNRECORDED_FILL_CORRECTED", "BTC.UNRECORDED_FILL_CORRECTED")
+_CORRECTED_CODES = ("MYC.UNRECORDED_FILL_CORRECTED", "BTC.UNRECORDED_FILL_CORRECTED")
 
 
 def test_the_four_older_corrected_entries_do_not_claim_google_or_line_are_already_consistent(catalog):
@@ -573,6 +572,5 @@ def test_the_four_older_corrected_entries_do_not_claim_google_or_line_are_alread
         assert "Google 表、LINE 查詢的數字已" not in shown and "排入 Google 表更正" not in shown and "更新 LINE 查詢" not in shown, code
         assert "待派送佇列" in message["what"] and "排隊也可能失敗" in message["direction"], code
         assert "google_intent_error" in " ".join(message["steps"]) and "只入隊" in entry["auto_action"], code
-    # 動能、加密沒有推送，只說快照下次由帳本重算（舊趨勢退役前曾是唯一另發 LINE 查詢事件的）
-    for code in ("MOM.UNRECORDED_FILL_CORRECTED", "MYC.UNRECORDED_FILL_CORRECTED"):
-        assert "沒有另外推送 LINE 查詢" in _met(catalog, code)["auto_action"], code
+    # 加密沒有推送，只說快照下次由帳本重算（舊趨勢、動能退役前的同一組條目已移出目錄）
+    assert "沒有另外推送 LINE 查詢" in _met(catalog, "MYC.UNRECORDED_FILL_CORRECTED")["auto_action"]
