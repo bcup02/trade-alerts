@@ -430,13 +430,12 @@ def test_a_quoted_placeholder_reaches_the_tool_as_one_argument():
 # decided the commands belong in the SECOND message (the paste-to-AI one), so they live in `ai_prompt`.
 
 _STATUS_AI_CODES = ("ERR-043", "ERR-044", "ERR-046", "ERR-047", "ERR-048", "ERR-049")
-_FLEET_REPOS = {"ed-seykota-systematic-trend-following", "mexc-4h-momentum-trailing-stop", "my-crypto-bot",
-                "btc-bull-market-competition"}
+_FLEET_REPOS = {"trend-meteor", "mexc-4h-momentum-trailing-stop", "my-crypto-bot", "btc-bull-market-competition"}
 # Anything not on this list is not a read-only command we vouch for: only look, never change.
 _READ_ONLY_SPAN = re.compile(
     r"^sudo (?:"
-    r"cat /opt/(?P<cat_repo>[a-z0-9-]+)/audit/(?:ledger_status|google_reconcile_status)\.json"
-    r"|ls -l --time-style=full-iso /opt/(?P<ls_repo>[a-z0-9-]+)/audit/ops_export\.json"
+    r"cat /opt/(?P<cat_repo>(?!trend-meteor/)[a-z0-9-]+(?=/audit/)|trend-meteor(?=/meteor-audit/))/(?:meteor-)?audit/(?:ledger_status|google_reconcile_status)\.json"
+    r"|ls -l --time-style=full-iso /opt/(?P<ls_repo>(?!trend-meteor/)[a-z0-9-]+(?=/audit/)|trend-meteor(?=/meteor-audit/))/(?:meteor-)?audit/ops_export\.json"
     r"|cat /var/lib/clock-health/clock_status\.json"
     r"|journalctl (?:-u [a-z0-9-]+\.service -n \d{1,3}|-p err -n \d{1,3}) --no-pager"
     r"|systemctl (?:status [a-z0-9-]+(?:\.(?:service|timer))?|list-timers|list-units --state=failed) --no-pager"
@@ -575,3 +574,106 @@ def test_the_four_older_corrected_entries_do_not_claim_google_or_line_are_alread
         assert "google_intent_error" in " ".join(message["steps"]) and "只入隊" in entry["auto_action"], code
     # 加密沒有推送，只說快照下次由帳本重算（舊趨勢、動能退役前的同一組條目已移出目錄）
     assert "沒有另外推送 LINE 查詢" in _met(catalog, "MYC.UNRECORDED_FILL_CORRECTED")["auto_action"]
+
+
+# --- f-109 follow-up: generic fleet steps cover the strategies on A1 today -----------------------------------------
+
+_GENERIC_STATUS_ENTRIES = ("ERR-043", "ERR-044", "ERR-045", "ERR-047", "ERR-048")
+
+
+def test_generic_status_entries_name_the_meteor_strategy_and_not_the_decommissioned_one(catalog):
+    entries = {e["error_id"]: e for e in catalog["entries"]}
+    for error_id in _GENERIC_STATUS_ENTRIES:
+        text = json.dumps(entries[error_id]["operator_message"], ensure_ascii=False)
+        assert "/opt/trend-meteor" in text or "trend-meteor-daily.timer" in text, error_id
+        assert "seykota" not in text and "趨勢 `" not in text, error_id
+
+
+@pytest.mark.parametrize("error_id", ["ERR-045", "ERR-088"])
+def test_meteor_halt_steps_carry_a_pasteable_preview(catalog, error_id):
+    entry = next(e for e in catalog["entries"] if e["error_id"] == error_id)
+    spans = [span for _, span in _command_spans(entry)]
+    assert any(span.endswith(".venv/bin/trend-meteor-resume preview'") for span in spans), spans
+
+
+def test_meteor_pending_unresolved_steps_resume_and_settle(catalog):
+    entry = next(e for e in catalog["entries"] if e["code"] == "MET.PENDING_UNRESOLVED")
+    spans = [span for _, span in _command_spans(entry)]
+    assert any('trend-meteor-resume resume --confirm "<確認碼>" --exchange-verified' in s for s in spans)
+    assert "sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json" in spans
+    assert "sudo systemctl start trend-meteor-bot.service" in spans
+
+
+@pytest.mark.parametrize("span, allowed", [
+    ("sudo cat /opt/trend-meteor/meteor-audit/ledger_status.json", True),
+    ("sudo cat /opt/my-crypto-bot/audit/ledger_status.json", True),
+    ("sudo cat /opt/trend-meteor/audit/ledger_status.json", False),
+    ("sudo cat /opt/my-crypto-bot/meteor-audit/ledger_status.json", False),
+])
+def test_only_the_meteor_strategy_uses_the_meteor_audit_directory(span, allowed):
+    assert bool(_read_only_match(span)) is allowed
+
+
+# --- #423 review: what an operator must know before clearing a meteor halt with unsettled orders -------------------
+
+def _steps(catalog, error_id):
+    return next(e for e in catalog["entries"] if e["error_id"] == error_id)["operator_message"]["steps"]
+
+
+@pytest.mark.parametrize("error_id", ["ERR-086", "ERR-087", "ERR-088", "ERR-090", "ERR-098"])
+def test_meteor_resume_steps_stop_when_the_clear_fails_and_before_starting_the_daily_unit(catalog, error_id):
+    steps = _steps(catalog, error_id)
+    resume = next(i for i, s in enumerate(steps) if "trend-meteor-resume resume --confirm" in s)
+    start = next(i for i, s in enumerate(steps) if "sudo systemctl start trend-meteor-bot.service" in s)
+    assert resume < start and "只有解除指令成功" in steps[resume] and "不要啟動每日單元" in steps[resume]
+    text = "".join(steps)
+    assert "手動補掛的條件單系統不追蹤" in text and "下真單" in text and "沒有不明的持倉或掛單" in text
+
+
+@pytest.mark.parametrize("error_id", ["ERR-086", "ERR-088", "ERR-098"])
+def test_meteor_steps_say_a_dropped_order_can_be_planned_again(catalog, error_id):
+    assert "可能送出一張等價的新單" in "".join(_steps(catalog, error_id))
+
+
+def test_meteor_pending_steps_cover_every_recover_outcome(catalog):
+    text = "".join(_steps(catalog, "ERR-088"))
+    for needed in ("仍未終結", "查詢失敗", "查無", "收下過的市價單永遠不放掉", "滿 30 分鐘", "活單清單", "沒有不明的持倉或掛單", "原單狀態不明不要補掛", "撤掉被取代的舊條件單"):
+        assert needed in text, needed
+
+
+def test_runtime_alert_does_not_conclude_error_from_a_missing_halt_and_leaves_momentum_alone(catalog):
+    steps = _steps(catalog, "ERR-045")
+    text = "".join(steps)
+    assert "不要執行解除" in text and "已經恢復或是舊通知" in text and "代表是出錯" not in text
+    assert "safe_halt_resume.py" not in text and "動能策略已封存停用" in text
+
+
+def test_every_meteor_entry_with_a_resume_command_is_covered_above(catalog):
+    found = {e["error_id"] for e in catalog["entries"]
+             if e["project"] == "trend-meteor" and any("trend-meteor-resume resume" in s for s in e["operator_message"]["steps"])}
+    assert found == {"ERR-086", "ERR-087", "ERR-088", "ERR-090", "ERR-098"}
+
+
+_METEOR_RESUME_ENTRIES = ["ERR-086", "ERR-087", "ERR-088", "ERR-090", "ERR-098"]
+
+
+@pytest.mark.parametrize("error_id", _METEOR_RESUME_ENTRIES)
+def test_meteor_resume_steps_check_every_pending_order_before_the_clear(catalog, error_id):
+    steps = _steps(catalog, error_id)
+    resume = next(i for i, s in enumerate(steps) if "trend-meteor-resume resume --confirm" in s)
+    listing = next(i for i, s in enumerate(steps) if "sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json" in s)
+    assert listing < resume
+    before = "".join(steps[listing:resume])
+    for needed in ("逐張查", "仍未終結", "查詢失敗", "資料互相矛盾", "查不清楚", "不要解除"):
+        assert needed in before, needed
+    if error_id != "ERR-088":
+        assert "全部待處理單都查清" in steps[resume]
+
+
+def test_meteor_resume_entries_share_one_pending_gate_and_one_start_warning(catalog):
+    gates = {next(s for s in _steps(catalog, i) if "列出全部待處理" in s) for i in _METEOR_RESUME_ENTRIES if i != "ERR-088"}
+    assert len(gates) == 1
+    shared = next(s for s in _steps(catalog, "ERR-088") if "sudo systemctl start trend-meteor-bot.service" in s)
+    for error_id in _METEOR_RESUME_ENTRIES:
+        start = next(s for s in _steps(catalog, error_id) if "sudo systemctl start trend-meteor-bot.service" in s)
+        assert start.startswith(shared), error_id
