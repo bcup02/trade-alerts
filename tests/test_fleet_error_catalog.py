@@ -652,3 +652,28 @@ def test_every_meteor_entry_with_a_resume_command_is_covered_above(catalog):
     found = {e["error_id"] for e in catalog["entries"]
              if e["project"] == "trend-meteor" and any("trend-meteor-resume resume" in s for s in e["operator_message"]["steps"])}
     assert found == {"ERR-086", "ERR-087", "ERR-088", "ERR-090", "ERR-098"}
+
+
+_METEOR_RESUME_ENTRIES = ["ERR-086", "ERR-087", "ERR-088", "ERR-090", "ERR-098"]
+
+
+@pytest.mark.parametrize("error_id", _METEOR_RESUME_ENTRIES)
+def test_meteor_resume_steps_check_every_pending_order_before_the_clear(catalog, error_id):
+    steps = _steps(catalog, error_id)
+    resume = next(i for i, s in enumerate(steps) if "trend-meteor-resume resume --confirm" in s)
+    listing = next(i for i, s in enumerate(steps) if "sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json" in s)
+    assert listing < resume
+    before = "".join(steps[listing:resume])
+    for needed in ("逐張查", "仍未終結", "查詢失敗", "資料互相矛盾", "查不清楚", "不要解除"):
+        assert needed in before, needed
+    if error_id != "ERR-088":
+        assert "全部待處理單都查清" in steps[resume]
+
+
+def test_meteor_resume_entries_share_one_pending_gate_and_one_start_warning(catalog):
+    gates = {next(s for s in _steps(catalog, i) if "列出全部待處理" in s) for i in _METEOR_RESUME_ENTRIES if i != "ERR-088"}
+    assert len(gates) == 1
+    shared = next(s for s in _steps(catalog, "ERR-088") if "sudo systemctl start trend-meteor-bot.service" in s)
+    for error_id in _METEOR_RESUME_ENTRIES:
+        start = next(s for s in _steps(catalog, error_id) if "sudo systemctl start trend-meteor-bot.service" in s)
+        assert start.startswith(shared), error_id
