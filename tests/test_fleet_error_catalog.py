@@ -612,3 +612,43 @@ def test_meteor_pending_unresolved_steps_resume_and_settle(catalog):
 ])
 def test_only_the_meteor_strategy_uses_the_meteor_audit_directory(span, allowed):
     assert bool(_read_only_match(span)) is allowed
+
+
+# --- #423 review: what an operator must know before clearing a meteor halt with unsettled orders -------------------
+
+def _steps(catalog, error_id):
+    return next(e for e in catalog["entries"] if e["error_id"] == error_id)["operator_message"]["steps"]
+
+
+@pytest.mark.parametrize("error_id", ["ERR-086", "ERR-087", "ERR-088", "ERR-090", "ERR-098"])
+def test_meteor_resume_steps_stop_when_the_clear_fails_and_before_starting_the_daily_unit(catalog, error_id):
+    steps = _steps(catalog, error_id)
+    resume = next(i for i, s in enumerate(steps) if "trend-meteor-resume resume --confirm" in s)
+    start = next(i for i, s in enumerate(steps) if "sudo systemctl start trend-meteor-bot.service" in s)
+    assert resume < start and "只有解除指令成功" in steps[resume] and "不要啟動每日單元" in steps[resume]
+    text = "".join(steps)
+    assert "手動補掛的條件單系統不追蹤" in text and "下真單" in text and "沒有不明的持倉或掛單" in text
+
+
+@pytest.mark.parametrize("error_id", ["ERR-086", "ERR-088", "ERR-098"])
+def test_meteor_steps_say_a_dropped_order_can_be_planned_again(catalog, error_id):
+    assert "可能送出一張等價的新單" in "".join(_steps(catalog, error_id))
+
+
+def test_meteor_pending_steps_cover_every_recover_outcome(catalog):
+    text = "".join(_steps(catalog, "ERR-088"))
+    for needed in ("仍未終結", "查詢失敗", "查無", "收下過的市價單永遠不放掉", "滿 30 分鐘", "活單清單", "沒有不明的持倉或掛單", "原單狀態不明不要補掛", "撤掉被取代的舊條件單"):
+        assert needed in text, needed
+
+
+def test_runtime_alert_does_not_conclude_error_from_a_missing_halt_and_leaves_momentum_alone(catalog):
+    steps = _steps(catalog, "ERR-045")
+    text = "".join(steps)
+    assert "不要執行解除" in text and "已經恢復或是舊通知" in text and "代表是出錯" not in text
+    assert "safe_halt_resume.py" not in text and "動能策略已封存停用" in text
+
+
+def test_every_meteor_entry_with_a_resume_command_is_covered_above(catalog):
+    found = {e["error_id"] for e in catalog["entries"]
+             if e["project"] == "trend-meteor" and any("trend-meteor-resume resume" in s for s in e["operator_message"]["steps"])}
+    assert found == {"ERR-086", "ERR-087", "ERR-088", "ERR-090", "ERR-098"}
