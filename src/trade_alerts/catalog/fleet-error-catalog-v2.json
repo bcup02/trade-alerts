@@ -569,11 +569,11 @@
         "direction": "交易所是標準答案。修復機器人能對應的漏記平倉會自己補；補不了、或是多出來的成交，要人確認並讓帳本跟交易所一致。 如果訊息的狀態是 UNKNOWN，代表對帳已經連續達到設定的輪數（預設 3 輪）都無法判斷（通常是交易所讀取一直不完整），先確認交易所連線與金鑰。",
         "steps": [
           "看訊息裡是哪支策略，到交易所 App 核對這支策略的持倉與最近成交。",
-          "只有競賽策略會比對現貨餘額：如果這次是你手動把錢轉進來、轉出去，或理財收益回到現貨，到 A1 正式機（新）先預覽 `cd /opt/btc-bull-market-competition && sudo -u btc-competition .venv/bin/btc-competition-capital-flow preview --kind \"<種類>\" --asset USDT --amount \"<金額>\" --at \"<這筆轉入、轉出或收益實際發生的時間，帶 +08:00>\" --note \"<備註>\"`（種類填 transfer_in 轉入、transfer_out 轉出、earn_income 理財收益；時間例如 2026-10-23T09:55:00+08:00），再把印出的 record 指令整行貼上登記；預覽不會寫任何東西。其他三支策略只比持倉與成交，不用這個工具。",
+          "只有競賽策略會比對現貨餘額：如果這次是你手動把錢轉進來、轉出去，或理財收益回到現貨，到 A1 正式機（新）先預覽 `cd /opt/btc-bull-market-competition && sudo -u btc-competition .venv/bin/btc-competition-capital-flow preview --kind \"<種類>\" --asset USDT --amount \"<金額>\" --at \"<這筆轉入、轉出或收益實際發生的時間，帶 +08:00>\" --note \"<備註>\"`（種類填 transfer_in 轉入、transfer_out 轉出、earn_income 理財收益；時間例如 2026-10-23T09:55:00+08:00），再把印出的 record 指令整行貼上登記；預覽不會寫任何東西。其他策略只比持倉與成交，不用這個工具。",
           "等下一輪對帳（約 15 分鐘）；若修復機器人已自動補好，會收到「已恢復」。",
           "仍然對不上：把下方「給 AI 的追查指令」整段貼給 Claude，列出差異並提出以交易所為準的更正步驟（先給你確認再執行）。"
         ],
-        "ai_prompt": "請追查這支策略為什麼帳本跟交易所對不上：讀該策略 audit/ledger_status.json 的 position_diffs 與 unmatched_exchange_fills，對照 audit/trading_ledger.jsonl 與交易所成交（唯讀查詢），判斷是漏記平倉、重複送單、手動下單、（競賽策略的現貨餘額差異）手動轉入轉出或理財收益未登記，還是記錄錯誤，提出以交易所為準、只追加的更正步驟（先給我確認再執行），並追查根本原因。\n\n你也可以直接執行下面的唯讀指令取得證據（只看、不改任何東西；在 A1 正式機（新）用 ubuntu 帳號貼上，看訊息裡是哪支策略就用那一支）：\n趨勢 `sudo cat /opt/ed-seykota-systematic-trend-following/audit/ledger_status.json`\n動能 `sudo cat /opt/mexc-4h-momentum-trailing-stop/audit/ledger_status.json`\n加密 `sudo cat /opt/my-crypto-bot/audit/ledger_status.json`\n競賽 `sudo cat /opt/btc-bull-market-competition/audit/ledger_status.json`"
+        "ai_prompt": "請追查這支策略為什麼帳本跟交易所對不上：讀該策略 audit/ledger_status.json（競賽策略・流星版的資料夾是 meteor-audit/）的 position_diffs 與 unmatched_exchange_fills，對照 audit/trading_ledger.jsonl 與交易所成交（唯讀查詢），判斷是漏記平倉、重複送單、手動下單、（競賽策略的現貨餘額差異）手動轉入轉出或理財收益未登記，還是記錄錯誤，提出以交易所為準、只追加的更正步驟（先給我確認再執行），並追查根本原因。\n\n你也可以直接執行下面的唯讀指令取得證據（只看、不改任何東西；在 A1 正式機（新）用 ubuntu 帳號貼上，看訊息裡是哪支策略就用那一支）：\n競賽策略・流星版 `sudo cat /opt/trend-meteor/meteor-audit/ledger_status.json`\n動能 `sudo cat /opt/mexc-4h-momentum-trailing-stop/audit/ledger_status.json`\n加密 `sudo cat /opt/my-crypto-bot/audit/ledger_status.json`\n競賽 `sudo cat /opt/btc-bull-market-competition/audit/ledger_status.json`"
       }
     },
     {
@@ -606,7 +606,7 @@
           "等下一兩輪對帳，若自動恢復會收到「已恢復」。",
           "一直沒恢復：把下方「給 AI 的追查指令」整段貼給 Claude，追查 Google 表同步為什麼卡住。"
         ],
-        "ai_prompt": "請追查這支策略的帳本為什麼跟 Google 表對不上：讀 audit/google_reconcile_status.json 的差異清單、Google 表同步佇列與 google-projection 背景工作的日誌，判斷是送出失敗、接收端錯誤還是資料格式問題，並提出讓兩邊一致的做法與治本修正。\n\n你也可以直接執行下面的唯讀指令取得證據（只看、不改任何東西；在 A1 正式機（新）用 ubuntu 帳號貼上，看訊息裡是哪支策略就用那一支）：\n趨勢 `sudo cat /opt/ed-seykota-systematic-trend-following/audit/google_reconcile_status.json`\n動能 `sudo cat /opt/mexc-4h-momentum-trailing-stop/audit/google_reconcile_status.json`\n加密 `sudo cat /opt/my-crypto-bot/audit/google_reconcile_status.json`\n競賽 `sudo cat /opt/btc-bull-market-competition/audit/google_reconcile_status.json`\n同步佇列的背景工作日誌：趨勢 `sudo journalctl -u seykota-google-projection.service -n 30 --no-pager`；動能 `sudo journalctl -u mexc-momentum-google-projection.service -n 30 --no-pager`；競賽 `sudo journalctl -u btc-competition-google-projection.service -n 30 --no-pager`。"
+        "ai_prompt": "請追查這支策略的帳本為什麼跟 Google 表對不上：讀 audit/google_reconcile_status.json（競賽策略・流星版的資料夾是 meteor-audit/）的差異清單、Google 表同步佇列與 google-projection 背景工作的日誌，判斷是送出失敗、接收端錯誤還是資料格式問題，並提出讓兩邊一致的做法與治本修正。\n\n你也可以直接執行下面的唯讀指令取得證據（只看、不改任何東西；在 A1 正式機（新）用 ubuntu 帳號貼上，看訊息裡是哪支策略就用那一支）：\n競賽策略・流星版 `sudo cat /opt/trend-meteor/meteor-audit/google_reconcile_status.json`\n動能 `sudo cat /opt/mexc-4h-momentum-trailing-stop/audit/google_reconcile_status.json`\n加密 `sudo cat /opt/my-crypto-bot/audit/google_reconcile_status.json`\n競賽 `sudo cat /opt/btc-bull-market-competition/audit/google_reconcile_status.json`\n同步佇列的背景工作日誌：競賽策略・流星版 `sudo journalctl -u trend-meteor-google-projection.service -n 30 --no-pager`；動能 `sudo journalctl -u mexc-momentum-google-projection.service -n 30 --no-pager`；加密 `sudo journalctl -u my-crypto-google-projection.service -n 30 --no-pager`；競賽 `sudo journalctl -u btc-competition-google-projection.service -n 30 --no-pager`。"
       }
     },
     {
@@ -636,11 +636,12 @@
         "what": "某支策略回報自己出錯（ERROR）或已安全暫停（SAFE_HALT）。",
         "direction": "策略已經停下或跑不動，不會自己恢復交易。先看策略自己的暫停原因，照那條錯誤的處理步驟做。（剛啟用每日計時器、第一輪還沒跑時，維運通知讀作「等待第一輪」，不會發這則；超過 26 小時還沒跑、或第一輪失敗沒寫心跳，仍會照常警示。）",
         "steps": [
-          "看訊息裡是哪支策略；在 A1 正式機（新）用服務帳號預覽暫停原因與證據：趨勢 `cd /opt/ed-seykota-systematic-trend-following && sudo -u seykota .venv/bin/seykota-resume preview`；動能 `cd /opt/mexc-4h-momentum-trailing-stop && sudo -u mexc-momentum .venv/bin/python src/safe_halt_resume.py --state state/state.json --ledger audit/trading_ledger.jsonl`；競賽 `cd /opt/btc-bull-market-competition && sudo -u btc-competition .venv/bin/btc-competition-resume preview`。",
-          "照風險登記冊裡那個原因的處理步驟處理。",
-          "確認後用同一個工具解除（解除指令見該策略自己的暫停通知，例如 ERR-002、ERR-015、ERR-023）；恢復後會收到「已恢復」。"
+          "看訊息裡是哪支策略；有安全暫停的策略在 A1 正式機（新）用服務帳號預覽暫停原因與證據：競賽策略・流星版 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'`；競賽策略 `cd /opt/btc-bull-market-competition && sudo -u btc-competition .venv/bin/btc-competition-resume preview`；動能策略（已停用）`cd /opt/mexc-4h-momentum-trailing-stop && sudo -u mexc-momentum .venv/bin/python src/safe_halt_resume.py --state state/state.json --ledger audit/trading_ledger.jsonl`。加密策略沒有安全暫停與解除工具。",
+          "加密策略回報出錯，或預覽顯示目前沒有安全暫停（代表是出錯、不是暫停）：不用解除，把下方「給 AI 的追查指令」整段貼給 Claude。",
+          "是安全暫停：照風險登記冊裡那個原因的處理步驟處理。",
+          "確認後用同一個工具解除（解除指令與解除後要做的事見該策略那個暫停原因的處理步驟，例如 ERR-023、ERR-086）；恢復後會收到「已恢復」。"
         ],
-        "ai_prompt": "請追查這支策略為什麼回報出錯或安全暫停：讀 /var/lib/portfolio-query/<策略>/current.json 的 strategy.runtime_status 與策略狀態檔的暫停原因與證據，對照該策略主程式的 journal，說明原因、該照風險登記冊哪一條處理，並提出治本修正。"
+        "ai_prompt": "請追查這支策略為什麼回報出錯或安全暫停：讀 /var/lib/portfolio-query/<策略>/current.json 的 strategy.runtime_status 與策略狀態檔的暫停原因與證據，對照該策略主程式的 journal（競賽策略・流星版的狀態檔是 meteor-state/state.json、主程式單元是 trend-meteor-bot.service），說明原因、該照風險登記冊哪一條處理，並提出治本修正。"
       }
     },
     {
@@ -703,7 +704,7 @@
           "等下一輪；恢復會收到「已恢復」。",
           "一直沒恢復：把下方「給 AI 的追查指令」整段貼給 Claude，查寫匯出檔的背景工作。"
         ],
-        "ai_prompt": "請追查這支策略的 audit/ops_export.json 為什麼讀不到或沒更新：看寫它的背景工作（修復機器人或帳本少記成交計時器）的 journal、檔案權限與 generated_at，判斷是背景工作沒跑、失敗還是權限問題，並提出治本修正。\n\n你也可以直接執行下面的唯讀指令取得證據（只看、不改任何東西；在 A1 正式機（新）用 ubuntu 帳號貼上，看訊息裡是哪支策略就用那一支）：\n趨勢 `sudo ls -l --time-style=full-iso /opt/ed-seykota-systematic-trend-following/audit/ops_export.json`\n動能 `sudo ls -l --time-style=full-iso /opt/mexc-4h-momentum-trailing-stop/audit/ops_export.json`\n競賽 `sudo ls -l --time-style=full-iso /opt/btc-bull-market-competition/audit/ops_export.json`\n寫它的背景工作日誌：趨勢 `sudo journalctl -u seykota-repair-shadow.service -n 20 --no-pager`；動能 `sudo journalctl -u mexc-momentum-ops-export-refresh.service -n 20 --no-pager`；競賽 `sudo journalctl -u btc-competition-unrecorded-fill.service -n 20 --no-pager`。"
+        "ai_prompt": "請追查這支策略的 audit/ops_export.json（競賽策略・流星版的資料夾是 meteor-audit/）為什麼讀不到或沒更新：看寫它的背景工作（修復機器人或帳本少記成交計時器）的 journal、檔案權限與 generated_at，判斷是背景工作沒跑、失敗還是權限問題，並提出治本修正。\n\n你也可以直接執行下面的唯讀指令取得證據（只看、不改任何東西；在 A1 正式機（新）用 ubuntu 帳號貼上，看訊息裡是哪支策略就用那一支）：\n競賽策略・流星版 `sudo ls -l --time-style=full-iso /opt/trend-meteor/meteor-audit/ops_export.json`\n加密 `sudo ls -l --time-style=full-iso /opt/my-crypto-bot/audit/ops_export.json`\n動能 `sudo ls -l --time-style=full-iso /opt/mexc-4h-momentum-trailing-stop/audit/ops_export.json`\n競賽 `sudo ls -l --time-style=full-iso /opt/btc-bull-market-competition/audit/ops_export.json`\n寫它的背景工作日誌：競賽策略・流星版 `sudo journalctl -u trend-meteor-repair.service -n 20 --no-pager`；加密 `sudo journalctl -u my-crypto-ops-export-refresh.service -n 20 --no-pager`；動能 `sudo journalctl -u mexc-momentum-ops-export-refresh.service -n 20 --no-pager`；競賽 `sudo journalctl -u btc-competition-unrecorded-fill.service -n 20 --no-pager`。"
       }
     },
     {
@@ -737,7 +738,7 @@
           "確認這支策略是不是被刻意停用（例如搬家期間凍結）；是的話可忽略。",
           "不是的話，把下方「給 AI 的追查指令」整段貼給 Claude，查服務為什麼沒在回報。"
         ],
-        "ai_prompt": "請追查這支策略為什麼停止回報：確認主程式與對帳、快照背景工作的 systemctl 狀態與最近 journal，看狀態檔（audit/ledger_status.json、google_reconcile_status.json、/var/lib/portfolio-query/<策略>/current.json）的 checked_at，判斷是服務停了、卡住還是權限問題，並提出治本修正。\n\n你也可以直接執行下面的唯讀指令取得證據（只看、不改任何東西；在 A1 正式機（新）用 ubuntu 帳號貼上，看訊息裡是哪支策略就用那一支）：\n趨勢 `sudo systemctl status seykota-bot.service --no-pager`\n動能 `sudo systemctl status mexc-momentum-bot.service --no-pager`\n加密 `sudo systemctl status my-crypto-bot.service --no-pager`\n競賽（每日調整，不是常駐程式）`sudo systemctl status btc-competition-daily.timer --no-pager`\n各背景工作最近一次執行 `sudo systemctl list-timers --no-pager`"
+        "ai_prompt": "請追查這支策略為什麼停止回報：確認主程式與對帳、快照背景工作的 systemctl 狀態與最近 journal，看狀態檔（audit/ledger_status.json、google_reconcile_status.json（競賽策略・流星版在 meteor-audit/）、/var/lib/portfolio-query/<策略>/current.json）的 checked_at，判斷是服務停了、卡住還是權限問題，並提出治本修正。\n\n你也可以直接執行下面的唯讀指令取得證據（只看、不改任何東西；在 A1 正式機（新）用 ubuntu 帳號貼上，看訊息裡是哪支策略就用那一支）：\n競賽策略・流星版（每日執行，不是常駐程式）`sudo systemctl status trend-meteor-daily.timer --no-pager`\n動能 `sudo systemctl status mexc-momentum-bot.service --no-pager`\n加密 `sudo systemctl status my-crypto-bot.service --no-pager`\n競賽（每日調整，不是常駐程式）`sudo systemctl status btc-competition-daily.timer --no-pager`\n各背景工作最近一次執行 `sudo systemctl list-timers --no-pager`"
       }
     },
     {
@@ -1718,7 +1719,7 @@
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
       "auto_action": "安全暫停（latch 碼 PENDING_UNRESOLVED）：策略記一筆事件日誌（R3）、寫安全暫停心跳，之後每一輪都只報告暫停、不送任何新單，也不取消任何已掛的單，直到人用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
-      "human_action": "確認這些單的結果後解除；系統重新啟動時會先結清待處理，結清前不會送新單。",
+      "human_action": "到交易所確認每張待處理單與各腿保護後解除，再啟動一次每日單元讓系統結清；結清前不會送新單。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
       "rationale": "這個狀況代表策略對交易所上的部位、保護單或自己的記錄失去把握；繼續送單可能讓真倉曝險加倍或沒有保護，所以停下來等人看交易所現況，交易所是標準答案。",
@@ -1726,9 +1727,11 @@
         "what": "上次留下的待處理送單還沒結清，系統不在這個狀態下送新單。",
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
-          "看事件的 summary：有幾筆待處理。",
-          "到交易所 App 對照這些單的狀態。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "看事件的 summary：有幾筆待處理。在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出每一筆的自訂單號（市價單 tm-o-、強平條件單 tm-s- 開頭）與內容（唯讀）。",
+          "到交易所 App 的訂單紀錄與條件單委託清單，用自訂單號逐張確認狀態與成交量，並確認每個持倉都有強平條件單；缺的自己在交易所掛，或請 Claude 協助。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "到交易所確認沒有未受保護的持倉後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。",
+          "執行 `sudo systemctl start trend-meteor-bot.service`：每日單元會先逐筆結清待處理，之後照常跑當天流程（需要換倉就會下單）。結清不了會用更具體的原因再次暫停（例如送出的市價單或強平條件單結果不明），照那一則通知處理。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 PENDING_UNRESOLVED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查腿簿裡待處理的每一張單，判斷這些待處理為什麼沒被結清（結清時查詢失敗、還是被打斷），提出修正與回歸測試；不要自己解除暫停。"
       }

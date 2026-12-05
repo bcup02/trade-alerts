@@ -430,13 +430,12 @@ def test_a_quoted_placeholder_reaches_the_tool_as_one_argument():
 # decided the commands belong in the SECOND message (the paste-to-AI one), so they live in `ai_prompt`.
 
 _STATUS_AI_CODES = ("ERR-043", "ERR-044", "ERR-046", "ERR-047", "ERR-048", "ERR-049")
-_FLEET_REPOS = {"ed-seykota-systematic-trend-following", "mexc-4h-momentum-trailing-stop", "my-crypto-bot",
-                "btc-bull-market-competition"}
+_FLEET_REPOS = {"trend-meteor", "mexc-4h-momentum-trailing-stop", "my-crypto-bot", "btc-bull-market-competition"}
 # Anything not on this list is not a read-only command we vouch for: only look, never change.
 _READ_ONLY_SPAN = re.compile(
     r"^sudo (?:"
-    r"cat /opt/(?P<cat_repo>[a-z0-9-]+)/audit/(?:ledger_status|google_reconcile_status)\.json"
-    r"|ls -l --time-style=full-iso /opt/(?P<ls_repo>[a-z0-9-]+)/audit/ops_export\.json"
+    r"cat /opt/(?P<cat_repo>(?!trend-meteor/)[a-z0-9-]+(?=/audit/)|trend-meteor(?=/meteor-audit/))/(?:meteor-)?audit/(?:ledger_status|google_reconcile_status)\.json"
+    r"|ls -l --time-style=full-iso /opt/(?P<ls_repo>(?!trend-meteor/)[a-z0-9-]+(?=/audit/)|trend-meteor(?=/meteor-audit/))/(?:meteor-)?audit/ops_export\.json"
     r"|cat /var/lib/clock-health/clock_status\.json"
     r"|journalctl (?:-u [a-z0-9-]+\.service -n \d{1,3}|-p err -n \d{1,3}) --no-pager"
     r"|systemctl (?:status [a-z0-9-]+(?:\.(?:service|timer))?|list-timers|list-units --state=failed) --no-pager"
@@ -575,3 +574,41 @@ def test_the_four_older_corrected_entries_do_not_claim_google_or_line_are_alread
         assert "google_intent_error" in " ".join(message["steps"]) and "只入隊" in entry["auto_action"], code
     # 加密沒有推送，只說快照下次由帳本重算（舊趨勢、動能退役前的同一組條目已移出目錄）
     assert "沒有另外推送 LINE 查詢" in _met(catalog, "MYC.UNRECORDED_FILL_CORRECTED")["auto_action"]
+
+
+# --- f-109 follow-up: generic fleet steps cover the strategies on A1 today -----------------------------------------
+
+_GENERIC_STATUS_ENTRIES = ("ERR-043", "ERR-044", "ERR-045", "ERR-047", "ERR-048")
+
+
+def test_generic_status_entries_name_the_meteor_strategy_and_not_the_decommissioned_one(catalog):
+    entries = {e["error_id"]: e for e in catalog["entries"]}
+    for error_id in _GENERIC_STATUS_ENTRIES:
+        text = json.dumps(entries[error_id]["operator_message"], ensure_ascii=False)
+        assert "/opt/trend-meteor" in text or "trend-meteor-daily.timer" in text, error_id
+        assert "seykota" not in text and "趨勢 `" not in text, error_id
+
+
+@pytest.mark.parametrize("error_id", ["ERR-045", "ERR-088"])
+def test_meteor_halt_steps_carry_a_pasteable_preview(catalog, error_id):
+    entry = next(e for e in catalog["entries"] if e["error_id"] == error_id)
+    spans = [span for _, span in _command_spans(entry)]
+    assert any(span.endswith(".venv/bin/trend-meteor-resume preview'") for span in spans), spans
+
+
+def test_meteor_pending_unresolved_steps_resume_and_settle(catalog):
+    entry = next(e for e in catalog["entries"] if e["code"] == "MET.PENDING_UNRESOLVED")
+    spans = [span for _, span in _command_spans(entry)]
+    assert any('trend-meteor-resume resume --confirm "<確認碼>" --exchange-verified' in s for s in spans)
+    assert "sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json" in spans
+    assert "sudo systemctl start trend-meteor-bot.service" in spans
+
+
+@pytest.mark.parametrize("span, allowed", [
+    ("sudo cat /opt/trend-meteor/meteor-audit/ledger_status.json", True),
+    ("sudo cat /opt/my-crypto-bot/audit/ledger_status.json", True),
+    ("sudo cat /opt/trend-meteor/audit/ledger_status.json", False),
+    ("sudo cat /opt/my-crypto-bot/meteor-audit/ledger_status.json", False),
+])
+def test_only_the_meteor_strategy_uses_the_meteor_audit_directory(span, allowed):
+    assert bool(_read_only_match(span)) is allowed
