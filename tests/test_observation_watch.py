@@ -1129,6 +1129,7 @@ def test_a_registry_with_only_retired_cited_files_is_not_an_error(repos):
 def test_the_meteor_strategy_is_compared_through_the_shared_repo_and_a1_clone(repos):
     """競賽策略・流星版 shares the repo and the A1 deploy clone with the retired 舊趨勢策略; its cells need a way to be compared."""
     assert ow.REGISTRY_REPOS["trend-meteor"] == ow.REPOS["seykota"]
+    assert ow.REGISTRY_REPOS["eth-dual-ema"] == ow.REPOS["mycrypto"] and ow.A1_CLONES["eth-dual-ema"] == ow.A1_CLONES["mycrypto"]
     assert ow.A1_CLONES["trend-meteor"] == ow.A1_CLONES["seykota"]
     assert "trend-meteor" not in ow.REPOS                         # the A1 audit/state readers still only know the strategies they read
     sey = repos / ow.REPOS["seykota"]

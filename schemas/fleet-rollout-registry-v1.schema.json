@@ -132,7 +132,8 @@
           "seykota",
           "mycrypto",
           "btc-competition",
-          "trend-meteor"
+          "trend-meteor",
+          "eth-dual-ema"
         ]
       },
       "additionalProperties": {
@@ -162,11 +163,12 @@
         "seykota",
         "mycrypto",
         "btc-competition",
-        "trend-meteor"
+        "trend-meteor",
+        "eth-dual-ema"
       ],
       "additionalProperties": false,
       "patternProperties": {
-        "^(momentum|seykota|mycrypto|btc-competition|trend-meteor)$": {
+        "^(momentum|seykota|mycrypto|btc-competition|trend-meteor|eth-dual-ema)$": {
           "type": "object",
           "required": [
             "repo",
@@ -197,7 +199,8 @@
         "seykota",
         "mycrypto",
         "btc-competition",
-        "trend-meteor"
+        "trend-meteor",
+        "eth-dual-ema"
       ],
       "additionalProperties": false,
       "patternProperties": {
@@ -289,7 +292,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "pattern": "^(SEY|MOM|MYC|BTC|MET|FLEET)\\.[A-Z][A-Z0-9_]*$"
+            "pattern": "^(SEY|MOM|MYC|BTC|MET|ETH|FLEET)\\.[A-Z][A-Z0-9_]*$"
           },
           "behaviour": {
             "$ref": "#/definitions/per_project",
@@ -340,7 +343,8 @@
               "seykota",
               "mycrypto",
               "btc-competition",
-              "trend-meteor"
+              "trend-meteor",
+              "eth-dual-ema"
             ],
             "description": "Which strategy's cell/row this is about. Required for type=completed; optional for type=added/updated."
           },

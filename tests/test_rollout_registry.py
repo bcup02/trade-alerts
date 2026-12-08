@@ -70,9 +70,9 @@ def test_packaged_copy_is_the_repo_file(registry):
     assert load_rollout_registry(REGISTRY_PATH) == registry
 
 
-def test_strategy_projects_are_the_five_strategies():
-    """v0.30.25：競賽策略・流星版（V11）有了自己的欄位，登記冊是五個專案欄。"""
-    assert set(STRATEGY_PROJECTS) == {"seykota", "momentum", "mycrypto", "btc-competition", "trend-meteor"}
+def test_strategy_projects_are_the_six_strategies():
+    """v0.30.58：ETH雙均線組合有了自己的欄位（流星版是 v0.30.25）。"""
+    assert set(STRATEGY_PROJECTS) == {"seykota", "momentum", "mycrypto", "btc-competition", "trend-meteor", "eth-dual-ema"}
 
 
 def test_load_rejects_another_document(tmp_path):
@@ -154,7 +154,7 @@ def test_retired_projects_come_from_the_registry_lifecycle(registry):
     from trade_alerts.rollout_registry import retired_projects
 
     assert retired_projects(registry) == ("seykota", "momentum") == RETIRED_PROJECTS
-    assert ACTIVE_PROJECTS == ("mycrypto", "btc-competition", "trend-meteor")
+    assert ACTIVE_PROJECTS == ("mycrypto", "btc-competition", "trend-meteor", "eth-dual-ema")
     assert retired_projects({}) == () and retired_projects({"lifecycle": "bogus"}) == ()
     assert retired_projects({"lifecycle": {"momentum": {"state": "retired"}, "nope": {"state": "retired"}}}) == ("momentum",)
 
@@ -956,7 +956,7 @@ def test_every_verified_at_in_the_registry_is_the_check_date_its_archived_paragr
 def test_trend_meteor_has_its_column_and_the_pending_mechanism_still_guards_the_next_project(registry, catalog, monkeypatch):
     """v0.30.25：V11 的欄位與目錄條目一起補上（進度頁 1.6a）。`REGISTRY_PENDING_PROJECTS` 這個機制留著：之後有專案先寫事件、還沒有欄位時，它的代碼不能先進目錄。"""
     import trade_alerts.rollout_registry as rr
-    assert rr.REGISTRY_PENDING_PROJECTS == ("eth-dual-ema",)        # v0.30.57：ETH雙均線組合先註冊事件，欄位與條目之後一起補
+    assert rr.REGISTRY_PENDING_PROJECTS == ()                       # v0.30.58：ETH雙均線組合的欄位與條目已補上
     assert "trend-meteor" in STRATEGY_PROJECTS
     assert owners("FLEET.ANYTHING") == STRATEGY_PROJECTS and "trend-meteor" in owners("FLEET.ANYTHING")      # 跨 repo 的條件現在也含流星池
     assert owners("MET.LEDGER_DATA_QUALITY") == ("trend-meteor",)
@@ -1212,7 +1212,7 @@ def test_a_single_owner_rule_still_needs_its_own_cell(registry, catalog):
 def test_the_ledger_write_stuck_entry_notifies_once_and_never_halts(catalog, registry):
     entry = next(e for e in catalog["entries"] if e["code"] == "MET.LEDGER_WRITE_STUCK")
     assert (entry["error_id"], entry["risk_tier"], entry["resume"]) == ("ERR-108", "R2", "n/a")
-    assert entry["current"]["latch"] is None and catalog["error_ids_issued"] == 108
+    assert entry["current"]["latch"] is None and catalog["error_ids_issued"] == 147
     assert "不暫停" in entry["auto_action"] and "3 天" in entry["auto_action"] and "不同的 UTC 日" in entry["auto_action"]
     assert "MET.LEDGER_ITEM_DROPPED" in entry["auto_action"]                                       # 丟棄是另一條（R3），這條不取代它
     # BLOCK-355-01：自動補記只適用於仍留在待記帳清單的項目；已被丟棄的（MET.LEDGER_ITEM_DROPPED）不會自動補回，文字不可無條件承諾「不需要手動補記」
@@ -1260,11 +1260,133 @@ def test_every_ops_notify_status_rule_is_not_applicable_for_emits_event_in_every
         assert {p: c["state"] for p, c in row["emits_event"].items()} == {p: "n/a" for p in row["emits_event"]}, row["code"]
 
 
-def test_eth_dual_ema_writes_events_but_its_codes_wait_for_its_column(registry, catalog):
-    """v0.30.57（進度頁 3.6）：有事件前綴、還沒有登記冊欄位——不算策略欄、FLEET 條件不含它，ETH. 條目不能先進目錄。"""
-    assert "eth-dual-ema" not in STRATEGY_PROJECTS and "eth-dual-ema" not in owners("FLEET.ANYTHING")
-    assert "eth-dual-ema" not in registry["projects"] and "eth-dual-ema" not in registry["sources"]
+def test_eth_dual_ema_has_its_column_and_nothing_in_it_is_live(registry, catalog):
+    """v0.30.58（進度頁 3.6b）：欄位、sources、39 條 ETH. 條目一起補上。程式只在開發分支，所以沒有任何一格是已做；
+    策略還沒寫事件與匯出檔，所以每條 ETH. 條目的事件格都是未做。"""
     assert registry_problems(registry, catalog) == []
-    early = {**catalog["entries"][0], "code": "ETH.STATE_LOST", "project": "eth-dual-ema", "error_id": "ERR-999"}
-    problems = registry_problems(registry, {**catalog, "entries": [*catalog["entries"], early]})
-    assert any("ETH.STATE_LOST" in p and "no registry column yet" in p for p in problems)
+    assert registry["projects"]["eth-dual-ema"] == "ETH雙均線組合"
+    assert registry["sources"]["eth-dual-ema"]["repo"] == "AI-for-column5/my-crypto-bot"
+    entries = [e for e in catalog["entries"] if e["project"] == "eth-dual-ema"]
+    assert [e["error_id"] for e in entries] == [f"ERR-{n}" for n in range(109, 148)]
+    rows = project_rows(registry, "eth-dual-ema")
+    assert len(rows) == 36 + 2 * (9 + 39) and "done" not in {r["state"] for r in rows.values()}
+    for entry in entries:
+        assert rows[f"{entry['code']}:behaviour"]["state"] == "built", entry["code"]
+        assert rows[f"{entry['code']}:emits_event"]["state"] == "pending", entry["code"]
+    for key in ("capability:ops_export.writer", "capability:ops_notify.export_relay_enabled", "capability:notify.line_first_notice",
+                "capability:repair_bot.verified_close", "capability:runtime.status_snapshot", "capability:reconcile.ledger_status"):
+        assert rows[key]["state"] == "pending", key
+
+
+def test_every_safety_pause_the_eth_strategy_publishes_has_an_entry(catalog):
+    """策略快照公開的暫停代碼（my-crypto-bot eth_dual_ema/snapshot.py HALT_CODES）加上 STATE_LOST，每一個都有自己的 R3 條目、用 resume 或 init 解除。"""
+    codes = ("BAD_EXCHANGE_DATA CLOSE_FAILED DATA_MISSING FILL_UNKNOWN FOREIGN_ORDER FOREIGN_POSITION HEDGE_MODE LATE_ORDER "
+             "ORDER_NOT_TERMINAL ORDER_OUTCOME_UNKNOWN POSITION_MISMATCH STOP_MISSING STOP_OUTCOME_UNCLEAR STOP_UNRESOLVED WRONG_MARGIN "
+             "STATE_LOST").split()
+    latched = {e["current"]["latch"]: e for e in catalog["entries"] if e["project"] == "eth-dual-ema" and e["current"]["latch"]}
+    assert set(latched) == {*codes, "REBALANCE_HALTED"}
+    for code in codes:
+        assert latched[code]["code"] == f"ETH.{code}" and latched[code]["risk_tier"] == "R3" and latched[code]["resume"] == "two_stage_fingerprint"
+
+
+def _eth(catalog, code):
+    return next(e for e in catalog["entries"] if e["code"] == f"ETH.{code}")
+
+
+def test_eth_state_lost_is_not_recovered_until_the_ledger_agrees(catalog):
+    """#427 BLOCK-01：init 只要子帳戶空手就成功，下一輪就照訊號進場；步驟要先下線、對帳一致才切回上線。"""
+    steps = _eth(catalog, "STATE_LOST")["operator_message"]["steps"]
+    order = [next(i for i, step in enumerate(steps) if mark in step)
+             for mark in ("切到下線（OFFLINE）", "用 init 指令重新初始化", "backfill 指令", "（RECONCILED）才切回上線")]
+    assert order == sorted(order) and len(set(order)) == 4
+
+
+def test_eth_settle_entries_give_one_and_the_same_manual_handling(catalog):
+    """#427 BLOCK-02：settle 接受「0，或同方向且不超過紀錄」；兩條條目用同一句，不一條說平到 0、一條說只平多出的。"""
+    sentences = [next(step for step in _eth(catalog, code)["operator_message"]["steps"] if "settle 指令只接受" in step)
+                 for code in ("POSITION_MISMATCH", "LATE_ORDER")]
+    assert sentences[1].endswith(sentences[0])
+    assert "平掉多出來的部分" in sentences[0] and "平到 0 也可以" in sentences[0]
+
+
+def test_eth_manual_close_waits_for_the_present_state_and_only_reduces(catalog):
+    """#427 BLOCK-03：暫停中程式仍會掛停損或買回，人要先看現況、只減倉，並分清楚程式認不認得這個空單。"""
+    for code in ("STOP_MISSING", "UNPROTECTED_POSITION"):
+        steps = "".join(_eth(catalog, code)["operator_message"]["steps"])
+        for needed in ("「現在」的部位與條件單", "只減倉", "不要下一般買單", "settle"):
+            assert needed in steps, (code, needed)
+
+def test_eth_pause_code_does_not_say_whose_the_short_is(catalog):
+    """#427 BLOCK-04：安全暫停只保留第一個原因（executor._halt），不能用 STOP_MISSING 判斷程式認不認得空單。"""
+    entry = _eth(catalog, "UNPROTECTED_POSITION")
+    steps = "".join(entry["operator_message"]["steps"])
+    assert "不要用暫停代碼判斷" in steps and "有沒有在途的單" in steps
+    assert "不論目前的暫停代碼是什麼" in entry["auto_action"]
+    assert "STOP_MISSING＝" not in steps and "STOP_MISSING 暫停" not in entry["auto_action"]
+
+
+def test_eth_every_entry_that_settles_says_what_else_settle_needs(catalog):
+    """#427 BLOCK-05：部位範圍只是 settle 的一項條件；凡是叫人跑 settle 的條目都要寫其餘條件與被拒後維持暫停。"""
+    found = []
+    for entry in catalog["entries"]:
+        if entry["project"] != "eth-dual-ema":
+            continue
+        steps = "".join(entry["operator_message"]["steps"])
+        if "settle 指令" in steps:
+            found.append(entry["code"])
+            for needed in ("不代表 settle 一定成功", "都已經結束", "成交明細讀得齊", "被拒絕就維持安全暫停"):
+                assert needed in steps, (entry["code"], needed)
+    assert {"ETH.POSITION_MISMATCH", "ETH.LATE_ORDER"} <= set(found)
+
+
+def test_eth_failures_that_would_never_repeat_escalate_at_once(catalog):
+    """R2 預設連續 3 次才升格；只失敗一次（收益紀錄缺口）、不會自己好（表被退回）或有曝險（空單的輪次失敗）要寫明立刻升格。"""
+    assert "那一次就直接升格" in _eth(catalog, "INCOME_SYNC_FAILED")["auto_action"]
+    for code in ("ROUND_FAILED", "SHEET_SYNC_FAILED", "FUNDING_SHEET_WRITE_FAILED"):
+        assert "第一次" in _eth(catalog, code)["auto_action"], code
+    assert _eth(catalog, "REBALANCE_NO_FUNDS")["risk_tier"] == "R3"
+
+
+def _eth_steps(catalog, code):
+    return "".join(_eth(catalog, code)["operator_message"]["steps"])
+
+
+def test_eth_no_step_tells_to_cancel_the_stop_that_protects_a_short(catalog):
+    """#427 BLOCK-06：撤單只能針對確認安全的單；空單還在時不撤有效停損，清空帳戶一律先平部位再撤單。"""
+    for entry in catalog["entries"]:
+        if entry["project"] != "eth-dual-ema":
+            continue
+        text = "".join(entry["operator_message"]["steps"])
+        assert "撤掉還掛著的單" not in text, entry["code"]
+        if "settle 指令" in text:
+            assert "仍有效的停損單不要撤" in text, entry["code"]
+    for code in ("STATE_LOST", "HEDGE_MODE", "WRONG_MARGIN"):
+        assert "先把部位平到 0（只減倉），確認是 0 之後才撤" in _eth_steps(catalog, code), code
+    assert "先把空單平掉（只減倉）再撤" in _eth_steps(catalog, "FOREIGN_ORDER")
+    assert "那張是停損單時不要自己撤" in _eth_steps(catalog, "LATE_ORDER")
+    assert "有空單就不要撤任何停損" in _eth_steps(catalog, "STOP_UNRESOLVED")
+
+
+def test_eth_every_release_gives_all_of_its_conditions(catalog):
+    """#427 BLOCK-07：release（exits._release／_require_gone）的條件，提供它的三條寫同一段、寫齊。"""
+    offered = {e["code"][4:] for e in catalog["entries"] if e["project"] == "eth-dual-ema"
+               and " release 指令" in "".join(e["operator_message"]["steps"])}
+    assert offered == {"ORDER_OUTCOME_UNKNOWN", "STOP_OUTCOME_UNCLEAR", "STOP_UNRESOLVED"}
+    for code in offered:
+        for needed in ("超過 1 小時", "不在掛單與條件單清單上", "查不到有效中的狀態", "沒有任何實際訂單", "沒有未入帳成交",
+                       "交易所部位等於紀錄", "被拒絕就維持安全暫停"):
+            assert needed in _eth_steps(catalog, code), (code, needed)
+
+
+def test_eth_entry_texts_promise_no_delivery_and_paste_no_commands(catalog):
+    """目前沒有任何通知會送出、主機上也還沒有部署：條目文字不承諾提醒或送達，不放可貼的終端機指令（部署時才定案），追查指令一律要求只讀。"""
+    for entry in catalog["entries"]:
+        if entry["project"] != "eth-dual-ema":
+            continue
+        text = json.dumps(entry["operator_message"], ensure_ascii=False) + entry["auto_action"]
+        for banned in ("會通知", "持續提醒", "已通知", "LINE 通知你", "`"):
+            assert banned not in text, (entry["code"], banned)
+        prompt = entry["operator_message"].get("ai_prompt")
+        if prompt is not None:
+            assert "只查不改" in prompt, entry["code"]
+

@@ -49,6 +49,19 @@
       "note": "中文句子裡提到它時用「加密策略」，不要直接寫 my-crypto。2026-12-03 使用者定：新加密策略上線時，這支程式（my-crypto-bot、MYC.）改稱「舊加密策略（已停用、待封存）」，新策略接手「加密策略」這個名稱；在那之前，舊文字裡的「加密策略」仍指這支舊版，上線時再逐步改。"
     },
     {
+      "id": "strategy.eth-dual-ema",
+      "category": "策略",
+      "zh": "ETH雙均線組合",
+      "en": [
+        "eth-dual-ema",
+        "eth_dual_ema",
+        "ETH."
+      ],
+      "definition": "在 Binance 做 ETHUSDT 永續合約的新加密策略：兩條線（28／55、12／20）各用一個子帳戶，全倉 1 倍，每年可能做一次兩邊資金再平衡。程式在 my-crypto-bot 的 eth_dual_ema/（只在開發分支，尚未上任何主機）。",
+      "retired": [],
+      "note": "上線前也常叫「新加密策略」。2026-12-03 使用者定：上線時由它接手「加密策略」這個名稱，現在的 my-crypto-bot BTC 版改稱「舊加密策略（已停用、待封存）」。"
+    },
+    {
       "id": "strategy.btc-competition",
       "category": "策略",
       "zh": "競賽策略",

@@ -38,7 +38,7 @@
     "eth-dual-ema": "my-crypto-bot (ETH雙均線組合，eth_dual_ema/)",
     "fleet": "(cross-repo: same condition implemented in every strategy)"
   },
-  "error_ids_issued": 108,
+  "error_ids_issued": 147,
   "entries": [
     {
       "error_id": "ERR-021",
@@ -2375,6 +2375,1232 @@
           "把下方「給 AI 的追查指令」整段貼給 Claude，追查帳本為什麼寫不進去。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查待記帳項目為什麼累計 3 個 UTC 日沒能寫進帳本：讀 meteor-audit/fleet_event_log.jsonl 的 LEDGER_WRITE_STUCK 事件（evidence 有 days、backlog、oldest_key）與 meteor-state 狀態檔裡 book.unledgered 的項目，對照 src/trend_meteor/runner.py 的 _drain_ledger 與 trade_ledger.py 的寫入程式，再看每日單元最近幾次的 journal 與主機的磁碟、權限、帳本鎖（meteor-audit/trading_ledger.jsonl.lock）狀況，判斷是磁碟、權限、鎖還是帳本內容問題，提出治本修正與回歸測試；不要手動改帳本或狀態檔。 另外檢查這段期間的事件日誌有沒有 LEDGER_ITEM_DROPPED（待記帳積壓超過上限時丟棄最舊的項目）：單筆壞項目被丟棄時事件 evidence 有 key 與 kind，可以逐筆對照；積壓超過上限而丟棄時事件 evidence 只有 dropped 數量、沒有逐筆身分，被丟棄的項目也已經不在狀態檔的 book.unledgered 裡。先找可以交叉比對的歷史證據（舊的狀態檔副本、journal、帳本與交易所成交的差異）；能識別的才逐筆列出，不能識別就明講『無法直接識別被丟棄的是哪幾筆』，改用本機帳本與交易所成交的差異找出可能缺漏的成交，提出待確認的補記方案（先給我確認再執行，不要手動改帳本或狀態檔）。"
+      }
+    },
+    {
+      "error_id": "ERR-109",
+      "code": "ETH.STATE_LOST",
+      "title": "線的狀態檔不見或不能採信",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:131"
+      ],
+      "current": {
+        "latch": "STATE_LOST",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "這條線本輪完全不碰交易所、不下單、不改任何掛單；每一輪都回報同一件事，不會自己重建狀態。已掛在交易所的停損單留著但不會再跟著移動，多單本來就沒有停損單。",
+      "human_action": "子帳戶完全空手後重新初始化，並把帳本接回去；帳本對帳判一致（RECONCILED）才算處理完。",
+      "resume": "two_stage_fingerprint",
+      "lands_in_phase": 8,
+      "rationale": "沒有可信的狀態就不知道自己持有什麼，任何自動下單都是猜。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線的狀態檔不見、讀不出來、內容不可能，或屬於另一條線／另一種帳戶（STATE_LOST）。",
+        "direction": "這條線現在沒有任何自動處理在跑，持倉沒有人做每日判斷。先到交易所看部位。重新初始化成功不等於恢復：帳本還要接回去。",
+        "steps": [
+          "打開幣安看這個子帳戶的 ETHUSDT 部位與掛單。重新初始化要求整個子帳戶單向持倉模式、任何合約都沒有部位、沒有任何掛單與條件單（含策略掛的停損單）。要清空時先把部位平到 0（只減倉），確認是 0 之後才撤停損單與其他掛單；順序反了空單會有一段時間沒有保護。",
+          "請 Claude 追查狀態檔為什麼壞掉（下面的追查指令）。",
+          "初始化之前先把策略切到下線（OFFLINE）：新狀態一建立，下一輪（約 15 分鐘內）就會照當前訊號進場。下線期間兩條線都不跑，另一條線已掛的停損單留在交易所但不會移動，先確認它的持倉與停損，並盡量一次做完。",
+          "用 init 指令重新初始化；舊檔讀不出來時要另外加 --replace-unreadable（原內容會另存）；讀得出來但屬於另一條線或另一種帳戶的檔，init 不會取代，要請 Claude 協助移開。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。",
+          "跑 reconcile。判 DIVERGED（帳本停在未平倉）時，用 backfill 指令把狀態遺失期間的成交（含你手動平倉的單）補記到前一次初始化，再跑一次 reconcile。",
+          "reconcile 判這條線一致（RECONCILED）才切回上線。不是一致、或 backfill 拒絕：維持下線，請 Claude 查，不要手改帳本或狀態檔。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查狀態檔不能採信（STATE_LOST）：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，說明狀態檔壞在哪裡、子帳戶現在有什麼、帳本停在哪一筆。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-110",
+      "code": "ETH.HEDGE_MODE",
+      "title": "子帳戶是雙向持倉模式",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:171"
+      ],
+      "current": {
+        "latch": "HEDGE_MODE",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "這條線安全暫停，而且本輪不對交易所做任何寫入（連停損單也不動）。解除要人下 resume 指令。",
+      "human_action": "把子帳戶改回單向持倉模式。",
+      "resume": "two_stage_fingerprint",
+      "lands_in_phase": 8,
+      "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線安全暫停（HEDGE_MODE）：子帳戶被設成雙向持倉模式，策略只支援單向。",
+        "direction": "雙向模式下策略完全不碰這個帳戶，包括停損單。先到幣安處理。",
+        "steps": [
+          "到幣安把這個子帳戶改回單向持倉模式。有部位或掛單時幣安不讓改。要清空時先把部位平到 0（只減倉），確認是 0 之後才撤停損單與其他掛單；順序反了空單會有一段時間沒有保護。",
+          "如果為此平掉了策略的部位：再用 settle 指令列出交易所有、帳本沒有的全部訂單（包括你手動平倉那張），少一個多一個都會拒絕。部位在上述範圍內不代表 settle 一定成功。它還要求：在途的市價單、觸發過的停損單和清單上的訂單都已經結束，成交明細讀得齊；查不到的單要超過 1 小時而且不在掛單清單上；清單訂單的成交加起來剛好解釋交易所現在的部位。被拒絕就維持安全暫停，照它列出的原因處理（多半是等單結束再試），不要改狀態檔或帳本。只有拒絕原因點名、而且確認可以安全撤掉的單才撤；還有空單時，仍有效的停損單不要撤。分不清楚先請 Claude 唯讀查。settle 成功後仍要 resume。",
+          "原因排除後下 resume 指令（會先顯示現況、要你照樣輸入確認字樣，任何一項不符就拒絕並列出原因）。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查安全暫停 HEDGE_MODE：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，確認帳戶模式與目前部位。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-111",
+      "code": "ETH.BAD_EXCHANGE_DATA",
+      "title": "交易所回應看不懂",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:175",
+        "eth_dual_ema/executor.py:225",
+        "eth_dual_ema/executor.py:269",
+        "eth_dual_ema/executor.py:346",
+        "eth_dual_ema/executor.py:782",
+        "eth_dual_ema/executor.py:892",
+        "eth_dual_ema/executor.py:912",
+        "eth_dual_ema/executor.py:992",
+        "eth_dual_ema/executor.py:997",
+        "eth_dual_ema/resize.py:119"
+      ],
+      "current": {
+        "latch": "BAD_EXCHANGE_DATA",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "只暫停這一條線（另一條照跑），第一個原因保留。暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。解除要人下 resume 指令，每一項現場重驗。例外：讀不懂帳戶（持倉、掛單清單）的那一輪不對交易所做任何寫入。",
+      "human_action": "到幣安確認部位與停損單都正常；持續發生就請 Claude 查是不是交易所改了格式。",
+      "resume": "two_stage_fingerprint",
+      "lands_in_phase": 8,
+      "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線安全暫停（BAD_EXCHANGE_DATA）：交易所（或日線資料）回了程式看不懂的內容。",
+        "direction": "這條線不會開新倉或翻面，另一條線不受影響。交易所上的實際狀況是標準答案：先看清楚，再解除。",
+        "steps": [
+          "打開幣安，確認這個子帳戶的部位，以及空單有沒有停損單。",
+          "原因排除後下 resume 指令（會先顯示現況、要你照樣輸入確認字樣，任何一項不符就拒絕並列出原因）。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查安全暫停 BAD_EXCHANGE_DATA：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，找出是哪一個回應、哪一個欄位看不懂。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-112",
+      "code": "ETH.FOREIGN_POSITION",
+      "title": "子帳戶有 ETHUSDT 以外的持倉",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:183"
+      ],
+      "current": {
+        "latch": "FOREIGN_POSITION",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "只暫停這一條線（另一條照跑），第一個原因保留。暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。解除要人下 resume 指令，每一項現場重驗。",
+      "human_action": "把不是策略的部位平掉。",
+      "resume": "two_stage_fingerprint",
+      "lands_in_phase": 8,
+      "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線安全暫停（FOREIGN_POSITION）：子帳戶裡有別的合約的部位，和本策略共用保證金。",
+        "direction": "這條線不會開新倉或翻面，另一條線不受影響。交易所上的實際狀況是標準答案：先看清楚，再解除。",
+        "steps": [
+          "到幣安找出 ETHUSDT 以外的部位，確認是誰開的，平掉它。",
+          "原因排除後下 resume 指令（會先顯示現況、要你照樣輸入確認字樣，任何一項不符就拒絕並列出原因）。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查安全暫停 FOREIGN_POSITION：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，列出子帳戶所有部位與最近成交。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-113",
+      "code": "ETH.FOREIGN_ORDER",
+      "title": "ETHUSDT 有策略不認得的掛單",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:185"
+      ],
+      "current": {
+        "latch": "FOREIGN_ORDER",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "只暫停這一條線（另一條照跑），第一個原因保留。暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。解除要人下 resume 指令，每一項現場重驗。",
+      "human_action": "查清那張單是誰掛的，確認撤掉不會讓空單失去保護後撤掉。",
+      "resume": "two_stage_fingerprint",
+      "lands_in_phase": 8,
+      "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線安全暫停（FOREIGN_ORDER）：ETHUSDT 上有一張這條線沒有紀錄的掛單或條件單。",
+        "direction": "這條線不會開新倉或翻面，另一條線不受影響。交易所上的實際狀況是標準答案：先看清楚，再解除。",
+        "steps": [
+          "到幣安看掛單與條件單清單，找出策略不認得的那張（策略自己的自訂編號是 eda- 或 edb- 開頭），確認是誰掛的。",
+          "撤之前看這條線有沒有空單：那張如果是用來保護空單的停損（例如你自己掛的），而清單上沒有策略自己的停損，先把空單平掉（只減倉）再撤；有策略自己的有效停損才可以直接撤。",
+          "原因排除後下 resume 指令（會先顯示現況、要你照樣輸入確認字樣，任何一項不符就拒絕並列出原因）。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查安全暫停 FOREIGN_ORDER：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，比對交易所掛單清單與狀態檔裡的紀錄。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-114",
+      "code": "ETH.ORDER_OUTCOME_UNKNOWN",
+      "title": "送出的市價單查不到結果",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:373"
+      ],
+      "current": {
+        "latch": "ORDER_OUTCOME_UNKNOWN",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "只暫停這一條線（另一條照跑），第一個原因保留。暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。解除要人下 resume 指令，每一項現場重驗。",
+      "human_action": "到幣安確認那張單有沒有成交；確定不存在時才用 release 指令不再等它。",
+      "resume": "two_stage_fingerprint",
+      "lands_in_phase": 8,
+      "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線安全暫停（ORDER_OUTCOME_UNKNOWN）：一張市價單送出後查不到任何紀錄，程式不丟掉它也不重送。",
+        "direction": "這條線不會開新倉或翻面，另一條線不受影響。交易所上的實際狀況是標準答案：先看清楚，再解除。",
+        "steps": [
+          "到幣安的訂單與成交紀錄找這張單（用 query 指令看自訂編號）。之後的每一輪仍會自己查，查得到就照常入帳。",
+          "仍查不到、確定要不再等它時用 release 指令。release 指令要全部成立才接受：這條線安全暫停中；那張單超過 1 小時；不在掛單與條件單清單上；市價單要完全查不到；停損單要查不到有效中的狀態、也沒有任何實際訂單，而且沒觸發過的要完全查不到；之後沒有未入帳成交；交易所部位等於紀錄。被拒絕就維持安全暫停，照原因處理，不要改狀態檔。解除不代表那張單不存在，之後仍可能出現或成交。兩輪之間（最長 15 分鐘）它可能自行成交。",
+          "原因排除後下 resume 指令（會先顯示現況、要你照樣輸入確認字樣，任何一項不符就拒絕並列出原因）。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查安全暫停 ORDER_OUTCOME_UNKNOWN：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，確認那張市價單在交易所到底有沒有成交。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-115",
+      "code": "ETH.ORDER_NOT_TERMINAL",
+      "title": "市價單遲遲沒有結束",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:377"
+      ],
+      "current": {
+        "latch": "ORDER_NOT_TERMINAL",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "只暫停這一條線（另一條照跑），第一個原因保留。暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。解除要人下 resume 指令，每一項現場重驗。",
+      "human_action": "到幣安看那張單的狀態。",
+      "resume": "two_stage_fingerprint",
+      "lands_in_phase": 8,
+      "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線安全暫停（ORDER_NOT_TERMINAL）：一張市價單查得到，但交易所一直沒把它標成結束。",
+        "direction": "這條線不會開新倉或翻面，另一條線不受影響。交易所上的實際狀況是標準答案：先看清楚，再解除。",
+        "steps": [
+          "到幣安看那張單；之後的每一輪仍會自己查，結束後照常入帳。",
+          "原因排除後下 resume 指令（會先顯示現況、要你照樣輸入確認字樣，任何一項不符就拒絕並列出原因）。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查安全暫停 ORDER_NOT_TERMINAL：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，查那張單目前的狀態與已成交量。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-116",
+      "code": "ETH.FILL_UNKNOWN",
+      "title": "市價單的成交明細不完整",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:425",
+        "eth_dual_ema/executor.py:471",
+        "eth_dual_ema/executor.py:508"
+      ],
+      "current": {
+        "latch": "FILL_UNKNOWN",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "只暫停這一條線（另一條照跑），第一個原因保留。暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。解除要人下 resume 指令，每一項現場重驗。",
+      "human_action": "確認幣安的成交明細；通常等下一輪就會補齊。",
+      "resume": "two_stage_fingerprint",
+      "lands_in_phase": 8,
+      "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線安全暫停（FILL_UNKNOWN）：市價單已結束，但成交明細讀不齊，無法入帳。",
+        "direction": "這條線不會開新倉或翻面，另一條線不受影響。交易所上的實際狀況是標準答案：先看清楚，再解除。",
+        "steps": [
+          "到幣安看那張單的成交明細；之後的每一輪仍會自己查，讀齊就入帳。",
+          "原因排除後下 resume 指令（會先顯示現況、要你照樣輸入確認字樣，任何一項不符就拒絕並列出原因）。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查安全暫停 FILL_UNKNOWN：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，比對訂單成交量與成交明細的合計。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-117",
+      "code": "ETH.POSITION_MISMATCH",
+      "title": "帳面持倉和交易所不一致",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:312",
+        "eth_dual_ema/executor.py:375",
+        "eth_dual_ema/executor.py:429",
+        "eth_dual_ema/executor.py:689",
+        "eth_dual_ema/executor.py:1133"
+      ],
+      "current": {
+        "latch": "POSITION_MISMATCH",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "只暫停這一條線（另一條照跑），第一個原因保留。暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。解除要人下 resume 指令，每一項現場重驗。",
+      "human_action": "把交易所部位調到 settle 接受的範圍，再用 settle 指令把解釋差異的訂單入帳。",
+      "resume": "two_stage_fingerprint",
+      "lands_in_phase": 8,
+      "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線安全暫停（POSITION_MISMATCH）：交易所的部位或訂單和程式的紀錄對不起來（例如有人在 App 下單）。",
+        "direction": "這條線不會開新倉或翻面，另一條線不受影響。交易所上的實際狀況是標準答案：先看清楚，再解除。",
+        "steps": [
+          "打開幣安看部位、條件單與最近成交。部位和紀錄對不上時程式通常不會替它掛新停損，空單先確認有沒有停損保護。",
+          "settle 指令只接受兩種現況：交易所部位是 0，或和紀錄同方向且數量不超過紀錄。比紀錄多：用幣安的「平倉」功能（只減倉）平掉多出來的部分，平到 0 也可以；方向相反、或紀錄是空手但交易所有部位：平到 0。",
+          "再用 settle 指令列出交易所有、帳本沒有的全部訂單（包括你手動平倉那張），少一個多一個都會拒絕。",
+          "部位在上述範圍內不代表 settle 一定成功。它還要求：在途的市價單、觸發過的停損單和清單上的訂單都已經結束，成交明細讀得齊；查不到的單要超過 1 小時而且不在掛單清單上；清單訂單的成交加起來剛好解釋交易所現在的部位。被拒絕就維持安全暫停，照它列出的原因處理（多半是等單結束再試），不要改狀態檔或帳本。只有拒絕原因點名、而且確認可以安全撤掉的單才撤；還有空單時，仍有效的停損單不要撤。分不清楚先請 Claude 唯讀查。settle 成功後仍要 resume。",
+          "沒有任何未入帳的訂單、部位又和紀錄一致時，不用 settle，直接做最後的 resume 步驟。",
+          "原因排除後下 resume 指令（會先顯示現況、要你照樣輸入確認字樣，任何一項不符就拒絕並列出原因）。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查安全暫停 POSITION_MISMATCH：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，找出是哪幾張訂單造成差異。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-118",
+      "code": "ETH.WRONG_MARGIN",
+      "title": "不是全倉 1 倍",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:691",
+        "eth_dual_ema/executor.py:1156"
+      ],
+      "current": {
+        "latch": "WRONG_MARGIN",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "只暫停這一條線（另一條照跑），第一個原因保留。暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。解除要人下 resume 指令，每一項現場重驗。",
+      "human_action": "把子帳戶的 ETHUSDT 改回全倉、槓桿 1。",
+      "resume": "two_stage_fingerprint",
+      "lands_in_phase": 8,
+      "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線安全暫停（WRONG_MARGIN）：持倉或帳戶設定不是全倉、槓桿 1 倍。",
+        "direction": "這條線不會開新倉或翻面，另一條線不受影響。交易所上的實際狀況是標準答案：先看清楚，再解除。",
+        "steps": [
+          "到幣安確認 ETHUSDT 的保證金模式與槓桿，改回全倉、1 倍。",
+          "有部位或掛單時幣安不讓改保證金模式。要清空時先把部位平到 0（只減倉），確認是 0 之後才撤停損單與其他掛單；順序反了空單會有一段時間沒有保護。平掉了策略的部位：再用 settle 指令列出交易所有、帳本沒有的全部訂單（包括你手動平倉那張），少一個多一個都會拒絕。部位在上述範圍內不代表 settle 一定成功。它還要求：在途的市價單、觸發過的停損單和清單上的訂單都已經結束，成交明細讀得齊；查不到的單要超過 1 小時而且不在掛單清單上；清單訂單的成交加起來剛好解釋交易所現在的部位。被拒絕就維持安全暫停，照它列出的原因處理（多半是等單結束再試），不要改狀態檔或帳本。只有拒絕原因點名、而且確認可以安全撤掉的單才撤；還有空單時，仍有效的停損單不要撤。分不清楚先請 Claude 唯讀查。settle 成功後仍要 resume。",
+          "原因排除後下 resume 指令（會先顯示現況、要你照樣輸入確認字樣，任何一項不符就拒絕並列出原因）。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查安全暫停 WRONG_MARGIN：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，確認目前的保證金模式與槓桿。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-119",
+      "code": "ETH.STOP_MISSING",
+      "title": "空單沒有可以依賴的停損單",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:922"
+      ],
+      "current": {
+        "latch": "STOP_MISSING",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "只暫停這一條線（另一條照跑），第一個原因保留。暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。解除要人下 resume 指令，每一項現場重驗。",
+      "human_action": "立刻到幣安看現況；仍沒有停損才自己平掉空單。",
+      "resume": "two_stage_fingerprint",
+      "lands_in_phase": 8,
+      "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線安全暫停（STOP_MISSING）：程式認得的空單掛不上或確認不到停損單。",
+        "direction": "這條線不會開新倉或翻面，另一條線不受影響。交易所上的實際狀況是標準答案：先看清楚，再解除。",
+        "steps": [
+          "先看幣安「現在」的部位與條件單清單，不要照通知當時的狀況下單：通知之後程式可能已經掛上停損，或已經買回。暫停中程式每一輪（約 15 分鐘）仍會嘗試補掛，價格已越過停損價時會自己買回，但都不保證成功。",
+          "已經有涵蓋整個空單的停損單，或部位已由程式買回：不用下單，直接做最後的 resume 步驟。",
+          "仍沒有停損單：要自己平時一定用幣安的「平倉」功能（只減倉），不要下一般買單：程式同時買回或舊停損觸發時，一般買單會讓你反手變成多單。不要自己另外掛停損單：程式不認得，會當成不認得的掛單。",
+          "自己平掉之後：再用 settle 指令列出交易所有、帳本沒有的全部訂單（包括你手動平倉那張），少一個多一個都會拒絕。",
+          "部位在上述範圍內不代表 settle 一定成功。它還要求：在途的市價單、觸發過的停損單和清單上的訂單都已經結束，成交明細讀得齊；查不到的單要超過 1 小時而且不在掛單清單上；清單訂單的成交加起來剛好解釋交易所現在的部位。被拒絕就維持安全暫停，照它列出的原因處理（多半是等單結束再試），不要改狀態檔或帳本。只有拒絕原因點名、而且確認可以安全撤掉的單才撤；還有空單時，仍有效的停損單不要撤。分不清楚先請 Claude 唯讀查。settle 成功後仍要 resume。",
+          "原因排除後下 resume 指令（會先顯示現況、要你照樣輸入確認字樣，任何一項不符就拒絕並列出原因）。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查安全暫停 STOP_MISSING：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，查停損單為什麼掛不上。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-120",
+      "code": "ETH.STOP_OUTCOME_UNCLEAR",
+      "title": "停損觸發後的結果還不清楚",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:407",
+        "eth_dual_ema/executor.py:462",
+        "eth_dual_ema/executor.py:516",
+        "eth_dual_ema/executor.py:522",
+        "eth_dual_ema/executor.py:545"
+      ],
+      "current": {
+        "latch": "STOP_OUTCOME_UNCLEAR",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "只暫停這一條線（另一條照跑），第一個原因保留。暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。解除要人下 resume 指令，每一項現場重驗。",
+      "human_action": "到幣安確認空單是否已買回。",
+      "resume": "two_stage_fingerprint",
+      "lands_in_phase": 8,
+      "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線安全暫停（STOP_OUTCOME_UNCLEAR）：停損單觸發了，但衍生的訂單或成交還讀不完整。",
+        "direction": "這條線不會開新倉或翻面，另一條線不受影響。交易所上的實際狀況是標準答案：先看清楚，再解除。",
+        "steps": [
+          "到幣安確認空單是否已被停損買回；之後的每一輪仍會自己查，讀齊就入帳。",
+          "停損單沒有任何實際訂單、要不再等它時用 release 指令；有訂單編號的只能用 settle 指令結清。release 指令要全部成立才接受：這條線安全暫停中；那張單超過 1 小時；不在掛單與條件單清單上；市價單要完全查不到；停損單要查不到有效中的狀態、也沒有任何實際訂單，而且沒觸發過的要完全查不到；之後沒有未入帳成交；交易所部位等於紀錄。被拒絕就維持安全暫停，照原因處理，不要改狀態檔。解除不代表那張單不存在，之後仍可能出現或成交。",
+          "空單還在而且沒有停損時：要自己平時一定用幣安的「平倉」功能（只減倉），不要下一般買單：程式同時買回或舊停損觸發時，一般買單會讓你反手變成多單。",
+          "要用 settle 時：settle 指令只接受兩種現況：交易所部位是 0，或和紀錄同方向且數量不超過紀錄。比紀錄多：用幣安的「平倉」功能（只減倉）平掉多出來的部分，平到 0 也可以；方向相反、或紀錄是空手但交易所有部位：平到 0。部位在上述範圍內不代表 settle 一定成功。它還要求：在途的市價單、觸發過的停損單和清單上的訂單都已經結束，成交明細讀得齊；查不到的單要超過 1 小時而且不在掛單清單上；清單訂單的成交加起來剛好解釋交易所現在的部位。被拒絕就維持安全暫停，照它列出的原因處理（多半是等單結束再試），不要改狀態檔或帳本。只有拒絕原因點名、而且確認可以安全撤掉的單才撤；還有空單時，仍有效的停損單不要撤。分不清楚先請 Claude 唯讀查。settle 成功後仍要 resume。",
+          "原因排除後下 resume 指令（會先顯示現況、要你照樣輸入確認字樣，任何一項不符就拒絕並列出原因）。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查安全暫停 STOP_OUTCOME_UNCLEAR：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，確認停損衍生的訂單與成交。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-121",
+      "code": "ETH.STOP_UNRESOLVED",
+      "title": "舊的停損單撤不掉，不開新倉",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:1127"
+      ],
+      "current": {
+        "latch": "STOP_UNRESOLVED",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "只暫停這一條線（另一條照跑），第一個原因保留。暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。解除要人下 resume 指令，每一項現場重驗。",
+      "human_action": "確認沒有空單後，到幣安確認舊停損單已撤掉。",
+      "resume": "two_stage_fingerprint",
+      "lands_in_phase": 8,
+      "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線安全暫停（STOP_UNRESOLVED）：上一次持倉的停損單還沒確定結束，所以沒有開新倉。",
+        "direction": "這條線不會開新倉或翻面，另一條線不受影響。交易所上的實際狀況是標準答案：先看清楚，再解除。",
+        "steps": [
+          "先確認這個子帳戶沒有部位（這個暫停發生在開新倉之前，應該是空手）。有空單就不要撤任何停損，改請 Claude 唯讀查。",
+          "沒有部位時，到幣安的條件單清單把舊的停損單撤掉。",
+          "清單上已經沒有、程式仍在等它時可以用 release 指令。release 指令要全部成立才接受：這條線安全暫停中；那張單超過 1 小時；不在掛單與條件單清單上；市價單要完全查不到；停損單要查不到有效中的狀態、也沒有任何實際訂單，而且沒觸發過的要完全查不到；之後沒有未入帳成交；交易所部位等於紀錄。被拒絕就維持安全暫停，照原因處理，不要改狀態檔。解除不代表那張單不存在，之後仍可能出現或成交。",
+          "原因排除後下 resume 指令（會先顯示現況、要你照樣輸入確認字樣，任何一項不符就拒絕並列出原因）。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查安全暫停 STOP_UNRESOLVED：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，查舊停損單目前的狀態。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-122",
+      "code": "ETH.LATE_ORDER",
+      "title": "放棄等待的單又出現了",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:306",
+        "eth_dual_ema/executor.py:321",
+        "eth_dual_ema/executor.py:333",
+        "eth_dual_ema/executor.py:677"
+      ],
+      "current": {
+        "latch": "LATE_ORDER",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "只暫停這一條線（另一條照跑），第一個原因保留。暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。解除要人下 resume 指令，每一項現場重驗。",
+      "human_action": "確認它造成什麼影響；有成交就調到 settle 接受的範圍再用 settle 指令入帳。",
+      "resume": "two_stage_fingerprint",
+      "lands_in_phase": 8,
+      "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線安全暫停（LATE_ORDER）：之前解除不等的單（或舊停損單）後來出現或有成交。",
+        "direction": "這條線不會開新倉或翻面，另一條線不受影響。交易所上的實際狀況是標準答案：先看清楚，再解除。",
+        "steps": [
+          "打開幣安看那張單與目前部位；程式不會自己把解除過的市價單成交入帳。那張是停損單時不要自己撤，舊停損程式會自己處理；是還掛著的市價單才撤。",
+          "有成交時：settle 指令只接受兩種現況：交易所部位是 0，或和紀錄同方向且數量不超過紀錄。比紀錄多：用幣安的「平倉」功能（只減倉）平掉多出來的部分，平到 0 也可以；方向相反、或紀錄是空手但交易所有部位：平到 0。",
+          "再用 settle 指令列出交易所有、帳本沒有的全部訂單（包括你手動平倉那張），少一個多一個都會拒絕。",
+          "部位在上述範圍內不代表 settle 一定成功。它還要求：在途的市價單、觸發過的停損單和清單上的訂單都已經結束，成交明細讀得齊；查不到的單要超過 1 小時而且不在掛單清單上；清單訂單的成交加起來剛好解釋交易所現在的部位。被拒絕就維持安全暫停，照它列出的原因處理（多半是等單結束再試），不要改狀態檔或帳本。只有拒絕原因點名、而且確認可以安全撤掉的單才撤；還有空單時，仍有效的停損單不要撤。分不清楚先請 Claude 唯讀查。settle 成功後仍要 resume。",
+          "原因排除後下 resume 指令（會先顯示現況、要你照樣輸入確認字樣，任何一項不符就拒絕並列出原因）。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查安全暫停 LATE_ORDER：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，查那張單何時成交、影響多少部位。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-123",
+      "code": "ETH.CLOSE_FAILED",
+      "title": "翻面時平倉連續失敗",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:1068",
+        "eth_dual_ema/executor.py:1109"
+      ],
+      "current": {
+        "latch": "CLOSE_FAILED",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "只暫停這一條線（另一條照跑），第一個原因保留。暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。解除要人下 resume 指令，每一項現場重驗。",
+      "human_action": "到幣安確認部位與停損，查平倉為什麼被拒。",
+      "resume": "two_stage_fingerprint",
+      "lands_in_phase": 8,
+      "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線安全暫停（CLOSE_FAILED）：同一個訊號的平倉試了 4 次仍沒平完；部位還有剩。",
+        "direction": "這條線不會開新倉或翻面，另一條線不受影響。交易所上的實際狀況是標準答案：先看清楚，再解除。",
+        "steps": [
+          "打開幣安確認部位還在，空單有停損單。",
+          "resume 通過後次數歸零，下一輪會再試平倉。",
+          "原因排除後下 resume 指令（會先顯示現況、要你照樣輸入確認字樣，任何一項不符就拒絕並列出原因）。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查安全暫停 CLOSE_FAILED：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，查平倉單為什麼被拒或停損為什麼撤不掉。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-124",
+      "code": "ETH.DATA_MISSING",
+      "title": "連續多天抓不到完整日線",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:1011"
+      ],
+      "current": {
+        "latch": "DATA_MISSING",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "只暫停這一條線（另一條照跑），第一個原因保留。暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。解除要人下 resume 指令，每一項現場重驗。",
+      "human_action": "查資料來源或主機網路。",
+      "resume": "two_stage_fingerprint",
+      "lands_in_phase": 8,
+      "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線安全暫停（DATA_MISSING）：累計 3 個交易所日期抓不到完整日線，策略沒有訊號可用。",
+        "direction": "這條線不會開新倉或翻面，另一條線不受影響。交易所上的實際狀況是標準答案：先看清楚，再解除。",
+        "steps": [
+          "確認主機網路與幣安公開日線是否正常；resume 會要求日線抓得到才解除。",
+          "原因排除後下 resume 指令（會先顯示現況、要你照樣輸入確認字樣，任何一項不符就拒絕並列出原因）。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查安全暫停 DATA_MISSING：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，查日線為什麼抓不到。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-125",
+      "code": "ETH.OWNERSHIP_DISPUTE",
+      "title": "一張成交訂單的歸屬有爭議（要查帳）",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:621",
+        "eth_dual_ema/notices.py:29"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "不暫停交易。成交先暫記在一次持倉上、停損數量跟著實際部位；爭議記在狀態檔，帳本加一列備註。程式不自己判定歸屬。",
+      "human_action": "查清那張訂單屬於哪一次持倉，查完用 reviewed 指令移出清單。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "歸屬要看交易所的訂單與成交才能判斷，只有人能決定帳要不要改。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一張幣安訂單被兩份以上的紀錄認領，歸屬有爭議。成交已暫記在其中一次持倉，不是定論。",
+        "direction": "策略照跑，不需要停下來。查清楚之後用 reviewed 指令結掉。",
+        "steps": [
+          "把下面的追查指令貼給 Claude，唯讀查那張訂單。",
+          "確認查完之後執行 reviewed 指令（只把它移出清單，不改帳）。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀查一筆成交歸屬爭議：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl找出爭議的訂單編號與認領它的紀錄，用 query 指令帶 --order 看幣安的訂單與成交，說明它屬於哪一次持倉。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-126",
+      "code": "ETH.UNPROTECTED_POSITION",
+      "title": "交易所上有沒受停損保護的空單",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:775",
+        "eth_dual_ema/executor.py:921"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "記一筆事件。程式能認定這個空單是自己的時，不論目前的暫停代碼是什麼，之後每一輪仍可能嘗試掛停損或買回（不保證成功）；認定不了時不替它掛停損、也不買回，只回報。",
+      "human_action": "立刻到幣安看現況；沒有停損就自己平掉（只減倉）。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "沒有停損的空單虧損沒有上限，只能由人立刻決定。",
+      "operator_message": {
+        "what": "ETH雙均線組合的子帳戶上有一個空單，回報當時沒有可以依賴的停損單。",
+        "direction": "這是真實曝險，請立刻到幣安看。",
+        "steps": [
+          "先看幣安「現在」的部位與條件單清單，不要照通知當時的狀況下單：通知之後程式可能已經掛上停損，或已經買回。",
+          "不要用暫停代碼判斷這個空單程式認不認得：安全暫停只保留第一個原因，別的代碼下程式仍可能在保護它；是 STOP_MISSING 也不代表補掛或買回一定成功。",
+          "要知道程式認不認得，用 query 指令核對紀錄的持倉數量、有沒有在途的單、交易所部位與停損（沒有在途的單且數量相同＝認得；有在途的單請 Claude 查）。不要為了判斷而延後處理空單。",
+          "現在仍沒有停損單：要自己平時一定用幣安的「平倉」功能（只減倉），不要下一般買單：程式同時買回或舊停損觸發時，一般買單會讓你反手變成多單。不要自己另外掛停損單：程式不認得，會當成不認得的掛單。",
+          "自己平掉之後：再用 settle 指令列出交易所有、帳本沒有的全部訂單（包括你手動平倉那張），少一個多一個都會拒絕。settle 只能在這條線安全暫停時用；還沒暫停就等下一輪出現安全暫停。",
+          "部位在上述範圍內不代表 settle 一定成功。它還要求：在途的市價單、觸發過的停損單和清單上的訂單都已經結束，成交明細讀得齊；查不到的單要超過 1 小時而且不在掛單清單上；清單訂單的成交加起來剛好解釋交易所現在的部位。被拒絕就維持安全暫停，照它列出的原因處理（多半是等單結束再試），不要改狀態檔或帳本。只有拒絕原因點名、而且確認可以安全撤掉的單才撤；還有空單時，仍有效的停損單不要撤。分不清楚先請 Claude 唯讀查。settle 成功後仍要 resume。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查沒有停損保護的空單：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，說明這個空單從哪裡來、程式認不認得它、現在有沒有停損。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-127",
+      "code": "ETH.STATE_WRITE_FAILED",
+      "title": "狀態檔寫不進去，本輪中止",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/runner.py:153"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": 1
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "沒存下來的動作不會送出；本輪結束，指令列結束碼 1，下一輪再試。另一條線照跑。",
+      "human_action": "查主機磁碟空間、權限與檔案。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "磁碟或權限問題程式修不了。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線寫不進自己的狀態檔，這一輪中止了。",
+        "direction": "寫不進去就不下單。持續發生代表這條線沒有在運作，要查主機。",
+        "steps": [
+          "打開幣安看部位與停損單。寫不進狀態檔時程式也掛不了新停損；空單沒有停損就自己平掉（只減倉）。",
+          "請 Claude 查主機的磁碟空間、目錄權限與錯誤訊息。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查狀態檔寫入失敗：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，看主機磁碟、權限與單元日誌，找出寫不進去的原因。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-128",
+      "code": "ETH.ROUND_FAILED",
+      "title": "一條線這一輪沒跑完",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/runner.py:156",
+        "eth_dual_ema/runner.py:159"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": 1
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R2",
+      "auto_action": "本輪中止、結束碼 1，下一輪自己再跑；另一條線不受影響。錯誤只留類型與位置，不留原始訊息。沒跑完的輪次可能還沒掛上停損：這條線的紀錄是空單、或有未結的市價單時，第一次失敗就升格通知；其他情況連續 3 次才升格。",
+      "human_action": "先確認部位與停損，再請 Claude 依類型與位置查程式。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "偶發錯誤下一輪會自己好；有空單或在途的單時不能等。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線沒跑完（程式出現沒預期的錯誤，或算出來的狀態不可能而拒絕存檔）。",
+        "direction": "沒跑完的輪次可能沒有更新訊號與停損。先確認部位，再查原因。",
+        "steps": [
+          "打開幣安確認部位與停損單；空單沒有停損就自己平掉（只減倉）。",
+          "把追查指令貼給 Claude。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查輪次失敗：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，從單元日誌找出例外類型與呼叫位置，判斷原因並提出修正。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-129",
+      "code": "ETH.LEDGER_WRITE_FAILED",
+      "title": "成交帳本沒有跟上",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/runner.py:119"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": 1
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R2",
+      "auto_action": "不影響下單與停損；成交留在狀態檔，下一輪再寫。結束碼 1。帳本和狀態加不起來時一筆都不寫，不自動修。",
+      "human_action": "查帳本為什麼寫不進去或對不起來。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "暫時性寫入失敗會自己好；帳本內容有問題只能由人查。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線的成交帳本連續寫不進去。成交仍留在狀態檔裡，沒有遺失。",
+        "direction": "交易照常。要查帳本為什麼寫不進去。",
+        "steps": [
+          "把追查指令貼給 Claude。不要手動改帳本檔。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查成交帳本沒有跟上：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，看帳本是檔案問題還是內容和狀態對不起來，列出差異。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-130",
+      "code": "ETH.OPEN_FAILED",
+      "title": "開倉被交易所拒絕",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:421",
+        "eth_dual_ema/executor.py:1168"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R2",
+      "auto_action": "這一天不再重試，維持空手；下一天照當天訊號重新決定。",
+      "human_action": "連續被拒時查原因（保證金、最小量、帳戶限制）。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "偶發拒絕隔天再試就好，連續發生才需要人。",
+      "operator_message": {
+        "what": "ETH雙均線組合的開倉單連續被拒絕或零成交，這條線維持空手。",
+        "direction": "沒有部位風險，但策略沒有照訊號進場。",
+        "steps": [
+          "把追查指令貼給 Claude 查拒絕原因。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查開倉被拒絕：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，從事件找出拒絕代碼，說明原因。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-131",
+      "code": "ETH.FLAT_INSUFFICIENT",
+      "title": "資金不足最小下單量，沒有開倉",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/executor.py:1143"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "維持空手，這一天不再試；下一天重新計算。待轉出的再平衡款項會先扣掉。",
+      "human_action": "看子帳戶餘額，決定要不要補資金。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "程式不能自己補資金。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線的可用資金不夠最小下單量，沒有照訊號開倉。",
+        "direction": "沒有部位風險。要不要補資金由你決定。",
+        "steps": [
+          "打開幣安看這個子帳戶的 USDT 餘額；正在做年度再平衡時，部分資金是刻意保留的。",
+          "要補資金就轉入，下一天會重新計算。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查資金不足沒有開倉：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，算出這次的可用資金、保留款與最小下單量。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-132",
+      "code": "ETH.REBALANCE_TRANSFER_REQUEST",
+      "title": "年度再平衡：請你在兩個子帳戶之間轉帳",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/rebalance.py:601",
+        "eth_dual_ema/rebalance.py:444"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "程式已先把轉出方的部位減下來，並讀到實際可轉出金額；期限 7 天，轉出方開新倉時扣住這筆錢。之後從兩邊收益紀錄找轉帳。",
+      "human_action": "照通知的金額，從指定的子帳戶轉到另一個子帳戶。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "子帳戶互轉由使用者操作，程式不轉帳。",
+      "operator_message": {
+        "what": "ETH雙均線組合的年度再平衡需要你轉帳：程式已減好倉，等你把錢從一個子帳戶轉到另一個。",
+        "direction": "照通知裡的金額與方向轉 USDT，期限 7 天。沒轉的話程式會把部位加回去，今年不再做。",
+        "steps": [
+          "在幣安把通知裡的金額，從轉出的子帳戶轉到收款的子帳戶。",
+          "轉完不用回覆，程式下一輪自己找到；也可以請 Claude 唯讀確認。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查年度再平衡的轉帳進度：看帳戶目錄的 rebalance.json、兩條線目錄的 state.json、events.jsonl 與 income.jsonl，用 status 指令看再平衡現況，說明要轉多少、從哪到哪、期限、目前看到多少。只查不改：不要下單、不要轉帳、不要改任何檔案、不要執行 rebalance-release 或 rebalance-create，查完先把結論告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-133",
+      "code": "ETH.REBALANCE_TRANSFER_MISMATCH",
+      "title": "年度再平衡：轉帳金額和通知的不一樣",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/rebalance.py:637"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "照收款方實際收到的金額加倉，另記一則金額不符。",
+      "human_action": "確認是不是轉錯，需要的話自己補轉或轉回。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "轉錯金額只有轉帳的人知道是不是故意的。",
+      "operator_message": {
+        "what": "ETH雙均線組合的年度再平衡：實際轉帳金額和通知的不同（太少、太多或兩邊不一致）。程式照收款方實際收到的處理。",
+        "direction": "程式已照實際金額往下做。你只需要確認這是不是你要的。",
+        "steps": [
+          "到幣安看兩個子帳戶的轉帳紀錄。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查年度再平衡的金額不符：看帳戶目錄的 rebalance.json、兩條線目錄的 state.json、events.jsonl 與 income.jsonl，用 status 指令看再平衡現況，列出預期金額、轉出與收到的金額。只查不改：不要下單、不要轉帳、不要改任何檔案、不要執行 rebalance-release 或 rebalance-create，查完先把結論告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-134",
+      "code": "ETH.REBALANCE_TRANSFER_ONE_SIDED",
+      "title": "年度再平衡：期限過了只看到一邊的轉帳",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/rebalance.py:643"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "不猜、不加回，繼續等另一邊出現；每天記一則。",
+      "human_action": "查另一邊的錢在哪裡。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "錢到哪裡只有人能到交易所確認。",
+      "operator_message": {
+        "what": "ETH雙均線組合的年度再平衡：期限已過，只在一個子帳戶看到轉帳。",
+        "direction": "程式會一直等。請查錢轉到哪裡去了。",
+        "steps": [
+          "到幣安看兩個子帳戶的轉帳紀錄，確認收款的子帳戶有沒有收到。",
+          "確定不會到了，才用 rebalance-release 指令選 close 結束今年。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查年度再平衡只看到一邊的轉帳：看帳戶目錄的 rebalance.json、兩條線目錄的 state.json、events.jsonl 與 income.jsonl，用 status 指令看再平衡現況，說明哪一邊有、哪一邊沒有。只查不改：不要下單、不要轉帳、不要改任何檔案、不要執行 rebalance-release 或 rebalance-create，查完先把結論告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-135",
+      "code": "ETH.REBALANCE_TRANSFER_UNOBSERVED",
+      "title": "年度再平衡：期限過後讀不到轉帳紀錄",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/rebalance.py:441"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "不憑舊資料決定，繼續等；每天記一則。",
+      "human_action": "查主機能不能讀交易所的收益紀錄。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "讀取一直失敗代表金鑰、網路或交易所有問題。",
+      "operator_message": {
+        "what": "ETH雙均線組合的年度再平衡：期限過了超過 2 天，程式一直讀不到兩邊完整的轉帳紀錄。",
+        "direction": "程式不會在看不到的情況下加回部位。請查為什麼讀不到。",
+        "steps": [
+          "把追查指令貼給 Claude。",
+          "超過 85 天就不可能再讀完整，只能用 rebalance-release 指令選 close 結束今年。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查年度再平衡讀不到轉帳紀錄：看帳戶目錄的 rebalance.json、兩條線目錄的 state.json、events.jsonl 與 income.jsonl，用 status 指令看再平衡現況，找出是哪一個子帳戶、什麼錯誤。只查不改：不要下單、不要轉帳、不要改任何檔案、不要執行 rebalance-release 或 rebalance-create，查完先把結論告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-136",
+      "code": "ETH.REBALANCE_HALTED",
+      "title": "年度再平衡停住（結果不明或線被重新初始化）",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/rebalance.py:376",
+        "eth_dual_ema/rebalance.py:662"
+      ],
+      "current": {
+        "latch": "REBALANCE_HALTED",
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "停住的隔天起每天向該線查一次，查得清楚就自己接著做，有紀錄的動作絕不重送；線被重新初始化過的只能由人結束今年。兩條線的每日交易照常。",
+      "human_action": "看停住原因；線自己在安全暫停就先處理那個暫停。",
+      "resume": "automatic",
+      "lands_in_phase": 8,
+      "rationale": "不明的下單結果不能重做，否則會重複減倉。",
+      "operator_message": {
+        "what": "ETH雙均線組合的年度再平衡停住了：某個減倉或加倉的結果不明，或有一條線在計畫之後被重新初始化。",
+        "direction": "每日交易照常。多數情況程式隔天自己查清楚；你只要處理它自己解決不了的部分。",
+        "steps": [
+          "用 status 指令看再平衡停住的原因。",
+          "未結動作那條線在安全暫停：先處理那個暫停。",
+          "原因是線被重新初始化、或那張單被人工解除／結清：只能用 rebalance-release 指令選 close 結束今年（它不撤單、不改線的狀態）。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查年度再平衡停住的原因：看帳戶目錄的 rebalance.json、兩條線目錄的 state.json、events.jsonl 與 income.jsonl，用 status 指令看再平衡現況，說明停在哪一步、那張單在該線的紀錄是什麼。只查不改：不要下單、不要轉帳、不要改任何檔案、不要執行 rebalance-release 或 rebalance-create，查完先把結論告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-137",
+      "code": "ETH.REBALANCE_REFUSED",
+      "title": "年度再平衡的下單被拒絕",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/rebalance.py:541"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R2",
+      "auto_action": "隔天、兩條線都就緒時再要一次，沒有次數上限；減倉重試時用當下權益重新判定。每次被拒記一則（一天一則），連續 3 天被拒才升格通知。",
+      "human_action": "連續被拒時查原因。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "偶發拒絕隔天重試即可。",
+      "operator_message": {
+        "what": "ETH雙均線組合的年度再平衡下單連續被拒絕。",
+        "direction": "程式會繼續每天再試。連續失敗請查原因。",
+        "steps": [
+          "把追查指令貼給 Claude。",
+          "不想做了用 rebalance-release 指令選 close。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查年度再平衡下單被拒：看帳戶目錄的 rebalance.json、兩條線目錄的 state.json、events.jsonl 與 income.jsonl，用 status 指令看再平衡現況，找出拒絕代碼與該線狀況。只查不改：不要下單、不要轉帳、不要改任何檔案、不要執行 rebalance-release 或 rebalance-create，查完先把結論告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-138",
+      "code": "ETH.REBALANCE_ABANDONED",
+      "title": "年度再平衡：期限內沒有轉帳，部位加回去",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/rebalance.py:648"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "要求把轉出方的部位加回減倉前的大小（只掛要求，結果之後才知道）；完成後今年以逾時結束。",
+      "human_action": "確認部位有加回來；要不要自己調整兩邊資金由你決定。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "使用者要知道今年沒做成，並能決定要不要自己調整。",
+      "operator_message": {
+        "what": "ETH雙均線組合的年度再平衡：7 天內沒看到轉帳，程式要把轉出方的部位加回去，今年不再做。",
+        "direction": "不需要轉帳了。確認部位有沒有加回來。",
+        "steps": [
+          "過一天後到幣安看轉出方的部位大小。",
+          "有疑問把追查指令貼給 Claude。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查年度再平衡逾時加回：看帳戶目錄的 rebalance.json、兩條線目錄的 state.json、events.jsonl 與 income.jsonl，用 status 指令看再平衡現況，確認加回的單有沒有成交。只查不改：不要下單、不要轉帳、不要改任何檔案、不要執行 rebalance-release 或 rebalance-create，查完先把結論告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-139",
+      "code": "ETH.REBALANCE_NOT_JUDGED",
+      "title": "年度再平衡：判定期間內沒能比較兩邊權益",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/rebalance.py:471"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "1/1～1/7（UTC）過了仍沒能判定，今年以 no_reading 結束，不下任何單。整段期間完全沒有任何一次執行時不會留下這筆紀錄（靠排程監看發現）。",
+      "human_action": "查那幾天為什麼兩條線沒有就緒或讀不到權益。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "沒做成需要人知道，否則兩邊差距會一直累積。",
+      "operator_message": {
+        "what": "ETH雙均線組合今年的再平衡沒有做：1 月 1～7 日（UTC）一直沒能在兩條線都就緒時讀到兩邊權益。",
+        "direction": "今年不會再自動做。要不要手動調整兩邊資金由你決定。",
+        "steps": [
+          "把追查指令貼給 Claude 查那幾天的狀況。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查年度再平衡沒有判定：看帳戶目錄的 rebalance.json、兩條線目錄的 state.json、events.jsonl 與 income.jsonl，用 status 指令看再平衡現況，查那幾天兩條線的狀態與事件。只查不改：不要下單、不要轉帳、不要改任何檔案、不要執行 rebalance-release 或 rebalance-create，查完先把結論告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-140",
+      "code": "ETH.REBALANCE_NO_FUNDS",
+      "title": "年度再平衡：減倉後沒有可轉出的錢，今年做不成",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/rebalance.py:594",
+        "eth_dual_ema/rebalance.py:596"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "不要求轉帳。部位已減小就先加回去（加回完成後的結束原因目前記成逾時）；部位本來就沒變小就直接以沒有可轉資金結束今年。",
+      "human_action": "確認部位大小正常；兩邊資金要不要自己調整由你決定。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "今年沒做成要讓人知道，和逾時、沒能判定一樣。",
+      "operator_message": {
+        "what": "ETH雙均線組合的年度再平衡：沒有可以轉出的金額，今年做不成。",
+        "direction": "不需要轉帳。兩邊資金的差距還在，要不要自己調整由你決定。",
+        "steps": [
+          "到幣安看兩個子帳戶的部位大小與可轉出金額。",
+          "有疑問把追查指令貼給 Claude。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查年度再平衡沒有可轉出的錢：看帳戶目錄的 rebalance.json、兩條線目錄的 state.json、events.jsonl 與 income.jsonl，用 status 指令看再平衡現況，說明減倉前後的部位、可轉出金額、部位有沒有加回。只查不改：不要下單、不要轉帳、不要改任何檔案、不要執行 rebalance-release 或 rebalance-create，查完先把結論告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-141",
+      "code": "ETH.REBALANCE_CLOSED",
+      "title": "年度再平衡本年度結束",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/rebalance.py:382"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "MECHANICAL",
+      "risk_tier": "R1",
+      "auto_action": "記下結束原因（差距在門檻內、完成、逾時、沒有可轉資金、沒能判定、人工結束），明年再判定。其中逾時、沒有可轉資金、沒能判定由各自的條目通知。",
+      "human_action": "不需要動作。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "這一筆只是結束紀錄；需要人知道的原因有自己的條目，人工結束是你自己做的。",
+      "operator_message": {
+        "what": "ETH雙均線組合今年的再平衡已結束。",
+        "direction": "不需要你做任何事；結束原因記在再平衡紀錄裡。",
+        "steps": [
+          "不需要任何動作。"
+        ]
+      }
+    },
+    {
+      "error_id": "ERR-142",
+      "code": "ETH.REBALANCE_STATE_LOST",
+      "title": "年度再平衡的紀錄檔遺失或損壞",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/yearly.py:139",
+        "eth_dual_ema/rebalance.py:81"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": 1
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "不重新開始（否則可能重複減倉）；每一輪回報、結束碼 1。兩條線照常交易，開倉不再扣待轉出金額。",
+      "human_action": "查紀錄檔為什麼壞掉，再用 rebalance-create 指令重建。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "重建的時機與今年做過沒有，需要人確認。",
+      "operator_message": {
+        "what": "ETH雙均線組合的年度再平衡紀錄檔不見或讀不出來。",
+        "direction": "每日交易照常，但年度再平衡不會進行。",
+        "steps": [
+          "如果當時正在等你轉帳，先不要轉，問 Claude 目前狀況。",
+          "查清後用 rebalance-create 指令重建（讀不出來的舊檔要加 --replace-unreadable）；無法排除今年做過時，重建後今年直接算結束。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查年度再平衡紀錄檔遺失或損壞：看帳戶目錄的 rebalance.json、兩條線目錄的 state.json、events.jsonl 與 income.jsonl，用 status 指令看再平衡現況，說明檔案狀況、兩條線今年有沒有再平衡的紀錄。只查不改：不要下單、不要轉帳、不要改任何檔案、不要執行 rebalance-release 或 rebalance-create，查完先把結論告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-143",
+      "code": "ETH.WALLET_DIVERGED",
+      "title": "錢包餘額和收益紀錄對不起來",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/wallet.py:220"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": 1
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "只寫核對報告與收益紀錄、指令結束碼 1；不改狀態與帳本、不下單、不移動基準。",
+      "human_action": "查差額從哪裡來；確認無誤後才重設基準。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "差額的來源只能由人判斷是否正常。",
+      "operator_message": {
+        "what": "ETH雙均線組合的錢包核對不一致：子帳戶 USDT 的變動，收益紀錄解釋不了。",
+        "direction": "錢可能有沒被記到的進出。先查清楚，不要急著重設基準。",
+        "steps": [
+          "把追查指令貼給 Claude。",
+          "查清楚之後，用 wallet-check 指令加 --rebaseline（只能指定一條線）重設基準。指令是這支策略的指令列（python3 -m eth_dual_ema），要用策略的服務帳號、在跑它的主機執行；不確定怎麼打就請 Claude 給完整指令。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查錢包核對不一致：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，看 wallet_status.json 的差額與分類，對照交易所收益紀錄找出缺的那一筆。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-144",
+      "code": "ETH.WALLET_UNKNOWN",
+      "title": "錢包核對一直沒有結論",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/wallet.py:225"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": 1
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R2",
+      "auto_action": "寫無法確認的報告或不寫報告、結束碼 1（第一次設基準不算失敗），下次再核對；要人重設基準的原因每次都一樣，連續 3 次就升格。年度再平衡直接讀交易所的轉帳紀錄，不靠這個核對。",
+      "human_action": "連續沒結論時查原因（收益紀錄缺口、基準沒設定完成）。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "暫時讀不到下次會好；持續就要人處理。",
+      "operator_message": {
+        "what": "ETH雙均線組合的錢包核對連續沒有結論。",
+        "direction": "不代表錢有問題，但目前沒有在把關。",
+        "steps": [
+          "把追查指令貼給 Claude。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查錢包核對無法確認：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，看 wallet_status.json 的原因與有沒有 wallet_baseline.intent。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-145",
+      "code": "ETH.INCOME_SYNC_FAILED",
+      "title": "收益紀錄同步失敗或留下缺口",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/income.py:179",
+        "eth_dual_ema/wallet.py:296"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": 1
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R2",
+      "auto_action": "失敗時原檔不動、結束碼 1，下次從上次讀到的地方再讀，連續 3 次才升格。停超過 85 天才讀會記一個無法確認的缺口（永久留著）：寫下缺口的那一次就直接升格，不能等累計：同步指令只失敗那一次，錢包核對順便同步時寫下的缺口也一樣算。不影響下單。",
+      "human_action": "查讀取為什麼失敗。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "暫時性失敗會自己好；缺口要人知道。",
+      "operator_message": {
+        "what": "ETH雙均線組合的收益紀錄（資金費、轉帳）同步有問題。",
+        "direction": "交易不受影響；資金費合計與錢包核對會跟著受影響。",
+        "steps": [
+          "把追查指令貼給 Claude。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查收益紀錄同步失敗：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，看 income.jsonl 與指令輸出，找出失敗原因或缺口範圍。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-146",
+      "code": "ETH.SHEET_SYNC_FAILED",
+      "title": "成交送不上 Google 表",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/sheets.py:310",
+        "eth_dual_ema/sheets.py:312",
+        "eth_dual_ema/sheets.py:314"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": 1
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R2",
+      "auto_action": "帳本是依據、不受影響。沒送到的留在佇列下次再送，一天內不算失敗。被接收端退回（不會自動重送，每次執行都列出）、設定或認證問題、超過一天沒送到：第一次就升格、結束碼 1；帳本或佇列讀不出來連續 3 次才升格。",
+      "human_action": "修正原因。被退回的列目前沒有重新排入的指令，請 Claude 處理。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "退回或設定問題只能由人修。",
+      "operator_message": {
+        "what": "ETH雙均線組合的成交有列送不上 Google 表。",
+        "direction": "帳本沒有問題，交易不受影響，表上可能少列。",
+        "steps": [
+          "把追查指令貼給 Claude，查是接收端設定、網路，還是某一列被退回。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查成交送不上 Google 表：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，看線目錄的 google-projection-outbox.jsonl 與指令輸出的錯誤代碼。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-147",
+      "code": "ETH.FUNDING_SHEET_WRITE_FAILED",
+      "title": "資金費合計寫不進 Google 表的『帳戶餘額總表』分頁",
+      "project": "eth-dual-ema",
+      "sources": [
+        "eth_dual_ema/funding_sheet.py:220"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": 1
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R2",
+      "auto_action": "只有正式帳戶才寫。可能少算時不寫、結束碼 1，連續 3 次才升格。接收端明確拒絕、同名列超過一列，或超過一天沒收到回覆：第一次就升格、結束碼 1；一天內沒收到回覆下次再寫、不算失敗。不影響交易。",
+      "human_action": "看原因：表上那一列、收益紀錄或帳本。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "表上的文字與接收端設定只有人能改。",
+      "operator_message": {
+        "what": "ETH雙均線組合的資金費合計沒有寫進 Google 表的『帳戶餘額總表』分頁。",
+        "direction": "交易不受影響；表上可能是舊數字。",
+        "steps": [
+          "到 Google 表的『帳戶餘額總表』分頁確認 B 欄恰好一列是 ETH雙均線組合。",
+          "把追查指令貼給 Claude。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查資金費合計沒有寫入：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，看帳戶目錄的 funding_sheet_status.json 與指令輸出的原因。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
       }
     }
   ],
