@@ -34,10 +34,9 @@ from .fleet_event_log import PROJECT_CODE_PREFIXES
 REGISTRY_VERSION = "fleet-rollout-registry/v1"
 PACKAGED_REGISTRY_NAME = "fleet-rollout-registry.json"
 #: Projects that already write fleet events (so ``PROJECT_CODE_PREFIXES`` knows them) but have no column in the rollout
-#: registry yet: until they do, no catalog entry may use their prefix (``registry_problems`` reports it).
-#: ``eth-dual-ema`` (ETH雙均線組合, v0.30.57) is registered for events first; its column, ``sources`` entry and ``ETH.``
-#: catalog entries land together (progress item 3.6).  ``trend-meteor`` went the same way in v0.30.24 / v0.30.25.
-REGISTRY_PENDING_PROJECTS: tuple[str, ...] = ("eth-dual-ema",)
+#: registry yet: until they do, no catalog entry may use their prefix (``registry_problems`` reports it).  Empty now --
+#: ``trend-meteor`` (v0.30.24 / v0.30.25) and ``eth-dual-ema`` (v0.30.57 / v0.30.58) each went through it.
+REGISTRY_PENDING_PROJECTS: tuple[str, ...] = ()
 #: The four strategies; ``fleet`` is a catalog prefix for cross-repo
 #: conditions, not a strategy that can have a capability.
 STRATEGY_PROJECTS = tuple(project for project in PROJECT_CODE_PREFIXES if project != "fleet" and project not in REGISTRY_PENDING_PROJECTS)

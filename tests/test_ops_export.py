@@ -327,15 +327,17 @@ def test_every_schema_code_pattern_accepts_every_registered_project_prefix():
     assert seen >= 4
 
 
-def test_eth_dual_ema_events_are_exported_unnumbered_until_its_entries_exist(paths):
-    """v0.30.57：條目還沒進目錄時，事件照樣匯出（標未編號、保留事件自己的風險級別與說明），不丟棄，也通過匯出契約。"""
+def test_eth_dual_ema_events_are_numbered_and_unknown_codes_still_get_through(paths):
+    """v0.30.58：有條目的代碼帶錯誤編號與目錄標題；沒有條目的代碼照樣匯出（標未編號），不丟棄，也通過匯出契約。"""
     log, queue = paths
     _event(log, project="eth-dual-ema", code="ORDER_OUTCOME_UNKNOWN", risk_tier="R3", details={"notice_text": "28/55 線安全暫停"})
-    _event(log, project="eth-dual-ema", code="DATA_MISSING", risk_tier="R1")
+    _event(log, project="eth-dual-ema", code="NOT_IN_THE_CATALOG", risk_tier="R3")
     open_error_request(queue, project="eth-dual-ema", code="STATE_LOST", risk_tier="R3", evidence={}, summary="x")
     export = build_ops_export(log, queue, project="eth-dual-ema", catalog=CATALOG, now=NOW)
-    assert [n["code"] for n in export["notices"]] == ["ETH.ORDER_OUTCOME_UNKNOWN"]
-    assert export["notices"][0]["text"].startswith("【未編號】ORDER_OUTCOME_UNKNOWN") and "28/55 線安全暫停" in export["notices"][0]["text"]
+    assert sorted(n["code"] for n in export["notices"]) == ["ETH.NOT_IN_THE_CATALOG", "ETH.ORDER_OUTCOME_UNKNOWN"]
+    by_code = {n["code"]: n for n in export["notices"]}
+    assert by_code["ETH.NOT_IN_THE_CATALOG"]["text"].startswith("【未編號】NOT_IN_THE_CATALOG")
+    assert by_code["ETH.ORDER_OUTCOME_UNKNOWN"]["text"].startswith("【ERR-114】送出的市價單查不到結果")
     assert [r["code"] for r in export["open_requests"]] == ["ETH.STATE_LOST"]
     jsonschema = pytest.importorskip("jsonschema")
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))

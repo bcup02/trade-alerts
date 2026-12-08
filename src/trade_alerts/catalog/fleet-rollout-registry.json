@@ -1,14 +1,15 @@
 {
   "registry_version": "fleet-rollout-registry/v1",
   "catalog_version": "fleet-error-catalog/v2",
-  "updated_at": "2026-12-05",
+  "updated_at": "2026-12-08",
   "note": "Which fleet capability each strategy actually has. A capability or catalog behaviour that a strategy does not have yet must be listed here as pending (with the phase it lands in and why) or n/a (with why) -- CI fails otherwise. Seeded 2026-09-18 from a read of all four repos. 'done' means present on the branch the live host deploys from (sources: operations), not merely merged to development or running on the dev host; file:line evidence refers to the commit recorded in sources. The human page docs/guides/fleet-rollout-register.html is generated from this file. A pending cell that waits for a deployment names the commit it waits for (awaits_commit); the observation watch flags it once A1 runs that commit (docs/observation-watch.md). A done cell's evidence is what the code does with its file:line citations (max 700 characters); verified_at is the date of the last check against A1, limit is one sentence on what the claim does not show; the long A1 verification text lives in docs/registry-a1-checks.json. Retired projects (trade_alerts.rollout_registry.RETIRED_PROJECTS: 舊趨勢策略 and 動能策略) keep their existing cells and own rows as evidence but get no column on the rollout register page, and a new capability or FLEET.* row need not fill their cell.",
   "projects": {
     "momentum": "動能策略（已停用）",
     "seykota": "舊趨勢策略（已停用、待封存）",
     "mycrypto": "加密策略",
     "btc-competition": "競賽策略",
-    "trend-meteor": "競賽策略・流星版"
+    "trend-meteor": "競賽策略・流星版",
+    "eth-dual-ema": "ETH雙均線組合"
   },
   "lifecycle": {
     "seykota": {
@@ -51,7 +52,11 @@
     "f-65": "f-65：競賽帳本支援手動資金轉入／轉出，對帳納入（開發機已部署並實測；A1 部署要使用者明確授權）",
     "r033-paxg": "R033：競賽策略在 BTC 熊市持有 PAXG（歷史狀態：程式 2026-10-31 台北 16:23 部署 A1、開關同日台北 22:38 打開，見已做的 bear.paxg_asset；兩個 PAXG 錯誤規則（ERR-070、ERR-071）的四格 2026-11-18 查證為已做，這個階段已沒有未做的格子）",
     "sheet-id-rollout": "Google 表分頁改用分頁編號登記（進度頁 f-93、f-95）：流星版正式機已完成（2026-11-19）；動能、加密、競賽沒有改名計畫，列未做，等哪天要改分頁名稱時一起做",
-    "meteor-unpause": "競賽策略・流星版在正式機 A1 解除暫停：每日計時器（trend-meteor-daily.timer）目前停用，每日流程與暫停規則要等解除暫停、第一輪實跑後才改已做；解除前還沒驗過的：12/1 月度重選、A↔B 切換、保護模式進出、主網下單路徑（只做過唯讀檢查）"
+    "meteor-unpause": "競賽策略・流星版在正式機 A1 解除暫停：每日計時器（trend-meteor-daily.timer）目前停用，每日流程與暫停規則要等解除暫停、第一輪實跑後才改已做；解除前還沒驗過的：12/1 月度重選、A↔B 切換、保護模式進出、主網下單路徑（只做過唯讀檢查）",
+    "eth-3.6c": "ETH雙均線組合 3.6c：策略把事件與匯出檔寫出來、爭議與再平衡每天提醒、兩條線合成一份帳本狀態、通知用正式名稱",
+    "eth-3.6d": "ETH雙均線組合 3.6d：維運通知與觀察區接上（含各條目補上主機上可直接貼的指令）",
+    "eth-golive": "ETH雙均線組合：測試網演練與正式機部署（P4／P5），上線後才改已做",
+    "eth-gaps": "ETH雙均線組合：和其他策略不一樣、上線前要逐項決定補做或不做的功能"
   },
   "sources": {
     "momentum": {
@@ -78,6 +83,11 @@
       "repo": "AI-for-column5/ed-seykota-systematic-trend-following",
       "branch": "operations",
       "commit": "70a593acb554ba3522eb8468e90ba59c6c7bb511"
+    },
+    "eth-dual-ema": {
+      "repo": "AI-for-column5/my-crypto-bot",
+      "branch": "operations",
+      "commit": "93039e578740fff2d63f6e5f2bb8c953972230fa"
     }
   },
   "capabilities": [
@@ -106,6 +116,11 @@
           "state": "built",
           "phase": "meteor-unpause",
           "evidence": "V11 用共用庫的安全暫停格式（safe_halt_model）：規則在 src/trend_meteor/runner.py，每日單元、守護單元與解除暫停工具（src/trend_meteor/resume.py）都已在趨勢 repo 正式機分支（5d-1～5d-3b）；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-gaps",
+          "reason": "每條線用自己的暫停格式（代碼、時間、說明，eth_dual_ema/executor.py:153），不是共用庫的安全暫停格式。"
         }
       }
     },
@@ -134,6 +149,11 @@
           "state": "built",
           "phase": "meteor-unpause",
           "evidence": "V11 的 trend-meteor-resume（PR #215）已在正式機分支：兩段式確認碼、先寫帳本再清狀態、持有 state.lock；STATE_FILE_CORRUPT 解除前自己唯讀查交易所原始清單（持倉、條件單、一般委託都必須是空的）。A1 每日計時器目前停用，等解除暫停後第一輪實跑（src/trend_meteor/resume.py）。"
+        },
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/exits.py:91 resume：只能在終端機由人執行，先顯示現況、輸入確認字樣，拿到鎖後狀態有變就拒絕，每一項現場重驗。"
         }
       }
     },
@@ -164,6 +184,10 @@
           "state": "pending",
           "phase": "meteor-unpause",
           "reason": "流星版的暫停全部要經解除工具才清（沒有『改好設定重啟就自動清除』的路徑；PR #215 的設計）；哪些情況可以改成自動清除，要等 A1 解除暫停後看過實際暫停再判斷。"
+        },
+        "eth-dual-ema": {
+          "state": "n/a",
+          "reason": "沒有「改設定重啟」這一類暫停：設定有問題時指令直接不執行（結束碼 2），不寫暫停。"
         }
       }
     },
@@ -193,6 +217,11 @@
           "state": "built",
           "phase": "meteor-unpause",
           "evidence": "V11 的連續失敗分工（使用者 2026-11-10 定：只通知不暫停，保護類失敗不放寬）：輸入抓不到連續 3 個 UTC 日才安全暫停（src/trend_meteor/runner.py _data_unavailable）；待記帳積壓累計 3 個不同 UTC 日寫一筆 R2 已升格事件、不暫停（src/trend_meteor/runner.py _track_ledger_backlog，PR #224，目錄 ERR-108）；通知另有條件：A1 已設 OPS_NOTIFY_TREND_METEOR_AUDIT 與 OPS_NOTIFY_TREND_METEOR_OPS_EXPORT=on，事件仍在匯出視窗內（預設 7 天）；匯出軸每次第一次啟用或關掉後重新啟用，當下已存在的事件都視為已送達、不補發；未分類例外持續失敗靠每日單元非零結束，由維運通知服務單元軸通知（OPS_NOTIFY_TREND_METEOR_UNITS 在 A1 只列修復單元與計時器，不含每日單元）；保護類失敗仍一次就暫停。"
+        },
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "平倉失敗累計 4 次才暫停（eth_dual_ema/executor.py:36），抓不到日線累計 3 個日期才暫停（eth_dual_ema/executor.py:39）；其他不明狀況一次就停。"
         }
       }
     },
@@ -222,6 +251,11 @@
           "evidence": "流星版的心跳與投資人快照（src/trend_meteor/portfolio_snapshot.py）由快照單元（deploy/trend-meteor-portfolio-snapshot.service、.timer）每 5 分鐘寫出；ops-notify 的 runtime 軸（bcup02/ops-notify PR #68）在 A1 讀得到。",
           "verified_at": "2026-11-19",
           "limit": "A1 目前讀數是 PAUSED（每日計時器停用）；HEALTHY 要等解除暫停後每日流程寫出心跳。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6d",
+          "reason": "投資人快照已有兩條線合併的運行狀態（eth_dual_ema/snapshot.py:67），維運通知還沒有讀它。"
         }
       }
     },
@@ -251,6 +285,11 @@
           "evidence": "流星版的對帳抓取（src/trend_meteor/reconcile_fetch.py）與比對（src/trend_meteor/reconcile_compare.py，帳本有任何資料品質問題就回 UNKNOWN）由對帳單元（deploy/trend-meteor-reconcile-fetch.service）每 15 分鐘執行；A1 的 audit/ledger_status.json 讀回 RECONCILED。",
           "verified_at": "2026-11-19",
           "limit": "A1 流星版帳本目前沒有真倉交易，對帳只驗過空帳本；有交易之後的比對只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "每條線各寫一份 ledger_status.json（eth_dual_ema/reconcile.py）；維運通知要的是帳戶層級一份，還沒合併。"
         }
       }
     },
@@ -280,6 +319,11 @@
           "evidence": "流星版帳本對 Google 表對帳（src/trend_meteor/google_reconcile.py，PR #221）接在對帳單元第四步（deploy/trend-meteor-reconcile-fetch.service），只比 TM- 開頭的列，帳本有品質問題或有交易投影被擋時不宣告一致；A1 讀正式表「競賽策略・流星版」分頁回 RECONCILED。",
           "verified_at": "2026-11-19",
           "limit": "A1 流星版帳本目前沒有真倉交易，一致是「沒交易＝一致」（共用庫 v0.30.48）；有交易之後的比對只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "check-sheet 把兩條線帳本和同一分頁比，寫帳戶層級的 google_reconcile_status.json（eth_dual_ema/sheet_check.py）。還沒有排程。"
         }
       }
     },
@@ -311,6 +355,11 @@
           "evidence": "流星版修復機器人（src/trend_meteor/repair_bot.py，PR #197）由修復單元（deploy/trend-meteor-repair.service，入口 src/trend_meteor/cli.py）每 15 分鐘執行，整輪持有 state.lock（PR #217）；A1 已安裝並啟用。",
           "verified_at": "2026-11-19",
           "limit": "A1 修復單元每 15 分鐘正常跑完，但還沒遇過漏記平倉或未記帳成交，這條路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-gaps",
+          "reason": "這支沒有接共用修復執行器；帳本差異由對帳抓出，人用 settle／backfill 指令處理。要不要接上，上線前決定。"
         }
       }
     },
@@ -346,6 +395,11 @@
           "evidence": "補寫平倉（來源 verified_close，src/trend_meteor/repair_bot.py）由同一個修復單元執行（src/trend_meteor/cli.py）；A1 已安裝並啟用。",
           "verified_at": "2026-11-19",
           "limit": "A1 修復單元每 15 分鐘正常跑完，但還沒遇過漏記平倉或未記帳成交，這條路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-gaps",
+          "reason": "這支沒有接共用修復執行器；帳本差異由對帳抓出，人用 settle／backfill 指令處理。要不要接上，上線前決定。"
         }
       }
     },
@@ -377,6 +431,11 @@
           "evidence": "停用開關 TREND_METEOR_REPAIR_PAUSED 在單元入口 src/trend_meteor/cli.py 讀取（未記帳處理器的檢查也在入口），修復單元拿不到鎖時仍刷新匯出檔（deploy/trend-meteor-repair.service）；A1 單元已啟用、開關未設。",
           "verified_at": "2026-11-19",
           "limit": "A1 沒有按過這個停用開關，只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-gaps",
+          "reason": "這支沒有接共用修復執行器；帳本差異由對帳抓出，人用 settle／backfill 指令處理。要不要接上，上線前決定。"
         }
       }
     },
@@ -407,6 +466,11 @@
           "state": "done",
           "evidence": "匯出檔由共用庫寫；修復單元（deploy/trend-meteor-repair.service，入口 src/trend_meteor/cli.py）每一輪（含停用、含拿不到鎖）都刷新；A1 的 audit/ops_export.json 每 15 分鐘更新。",
           "verified_at": "2026-11-19"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒寫匯出檔。"
         }
       }
     },
@@ -437,6 +501,11 @@
           "evidence": "ops-notify 的 trend-meteor 目標（bcup02/ops-notify PR #68）在 A1 已設 AUDIT、OPS_EXPORT=on、UNITS、MAIN_UNITS 四項；A1 維運通知每 10 分鐘讀到匯出檔軸正常（匯出檔由 src/trend_meteor/cli.py 的修復單元寫）。",
           "verified_at": "2026-11-19",
           "limit": "A1 流星版還沒有送出過通知，LINE 第一則真實通知另列一格。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6d",
+          "reason": "維運通知還沒有這支的目標。"
         }
       }
     },
@@ -468,6 +537,11 @@
           "state": "built",
           "phase": "meteor-unpause",
           "evidence": "通知經維運通知送到 LINE；V11 的單元已在正式機分支、ops-notify 目標已加（A1 已啟用）；第一則真實通知等開發機演練（P3）（src/trend_meteor/cli.py）。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6d",
+          "reason": "目前沒有任何通知會送出。"
         }
       }
     },
@@ -495,6 +569,10 @@
         "trend-meteor": {
           "state": "n/a",
           "reason": "已取消（2026-10-12 使用者決定，持續提醒改由維運通知發送），與其他策略一樣。"
+        },
+        "eth-dual-ema": {
+          "state": "n/a",
+          "reason": "2026-10-12 使用者決定取消 Telegram 持續提醒。"
         }
       }
     },
@@ -524,6 +602,11 @@
           "evidence": "流星版的 systemd 單元與計時器（trend-meteor-*，deploy/，src/trend_meteor/cli.py）已裝在 A1，維運通知的服務單元軸盯修復單元與計時器；A1 讀數正常。",
           "verified_at": "2026-11-19",
           "limit": "A1 這些單元沒有失敗過，失敗告警路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6d",
+          "reason": "服務單元還沒建立，維運通知也沒有盯。"
         }
       }
     },
@@ -559,6 +642,11 @@
           "evidence": "流星版資金費同步與寫 Google 表（src/trend_meteor/funding_sync.py、src/trend_meteor/funding_sheet.py，PR #189）由排程單元（deploy/trend-meteor-funding-sync.service）執行，整輪持有 state.lock，只有 LIVE＋mainnet 才寫表（PR #217）；A1 已在帳戶餘額總表第 7 列寫入（funding_sheet_write_done）。",
           "verified_at": "2026-11-19",
           "limit": "第一次同步補進了同帳戶舊趨勢策略的 14 筆歷史資金費（合計 −0.388 USDT）；之後的資金費要有持倉才會產生。"
+        },
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/income.py:179 抄收益紀錄，eth_dual_ema/funding_sheet.py:220 把兩條線資金費合計寫進帳戶餘額總表。還沒有排程。"
         }
       }
     },
@@ -592,6 +680,11 @@
           "evidence": "共用庫的對帳比對已有『剛開剛平、還在等同步』的寬限；流星版的對帳單元（src/trend_meteor/google_reconcile.py）與投影派送單元（deploy/trend-meteor-google-projection.service，src/trend_meteor/google_projection.py）在 A1 每 15 分鐘執行。",
           "verified_at": "2026-11-19",
           "limit": "A1 還沒有交易，寬限路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "帳本對 Google 表用共用庫比對，一小時內的新成交算還沒上表（eth_dual_ema/sheet_check.py）。"
         }
       }
     },
@@ -620,6 +713,11 @@
           "state": "done",
           "evidence": "流星版的程式說明、文件與部署檔已逐條對照名詞對照表掃描，舊叫法改成名詞表的正式名稱（PR #222，涵蓋 src/trend_meteor、deploy、docs/trend_meteor_*.md；純文字，沒有改邏輯與識別字）。刻意保留：vendored 的 src/trend_meteor/portfolio_snapshot_contract.py 說明，以及帳本沒有進場列的平倉這個概念（程式裡叫 orphan_close；名詞表把它對到另一個意思的詞，不硬換）。",
           "verified_at": "2026-11-19"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "爭議提醒文字還寫「新加密策略」（eth_dual_ema/notices.py:32），要改成正式名稱。"
         }
       }
     },
@@ -648,6 +746,11 @@
           "state": "built",
           "phase": "meteor-unpause",
           "evidence": "市價單每步只呼叫一次下單（src/trend_meteor/executor.py:846）；結果不明（src/trend_meteor/executor.py:851）時用同一個自訂單號查最多 60 秒（src/trend_meteor/executor.py:624），查不到就安全暫停、不重送（src/trend_meteor/executor.py:854）；依自訂單號查到任何紀錄就記為交易所收下過，之後不再當沒送出。修正前的版本在結果不明時會重送（f-109）；趨勢 repo #274 於 2026-12-05 台北 00:06 上正式機（operations 70a593a）。開發機測試網 12/04 進出場實單通過；A1 部署後還沒有任何真單，結果不明的路徑只有測試驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:943 先存意圖再送一次；結果不明留著查，不重送。"
         }
       }
     },
@@ -679,6 +782,11 @@
           "evidence": "流星版帳本更正事件的投影（correct_close_v2，PR #195）與寫入（src/trend_meteor/unrecorded_fill_adapter.py，PR #199）由修復單元執行（deploy/trend-meteor-repair.service）；A1 已啟用。",
           "verified_at": "2026-11-19",
           "limit": "A1 還沒有需要更正的交易，這條路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-gaps",
+          "reason": "帳本只追加，差異用人工列（settle／backfill）補，沒有接共用庫的帳本更正事件。"
         }
       }
     },
@@ -711,6 +819,11 @@
           "evidence": "流星版轉接（src/trend_meteor/unrecorded_fill_adapter.py，PR #199）只重述恰好一筆整筆平倉列的交易；單元入口（src/trend_meteor/cli.py）由修復單元每 15 分鐘執行，整輪持有 state.lock（PR #217）；A1 已啟用。",
           "verified_at": "2026-11-19",
           "limit": "A1 修復單元每 15 分鐘正常跑完，但還沒遇過漏記平倉或未記帳成交，這條路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-gaps",
+          "reason": "對帳會判 DIVERGED（eth_dual_ema/reconcile.py），但沒有接共用的少記成交處理程式。"
         }
       }
     },
@@ -746,6 +859,11 @@
           "evidence": "共用庫的修復執行器已有；流星版的 VERIFIED_CLOSE_REPAIR_RECURRING 條目已補（ERR-075），由 src/trend_meteor/cli.py 與 deploy/trend-meteor-repair.service 的修復單元執行；A1 已啟用。",
           "verified_at": "2026-11-19",
           "limit": "A1 修復單元每 15 分鐘正常跑完，但還沒遇過漏記平倉或未記帳成交，這條路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-gaps",
+          "reason": "這支沒有接共用修復執行器；帳本差異由對帳抓出，人用 settle／backfill 指令處理。要不要接上，上線前決定。"
         }
       }
     },
@@ -779,6 +897,11 @@
           "state": "built",
           "phase": "meteor-unpause",
           "evidence": "通知附錯誤編號由共用庫的匯出檔組；V11 的錯誤條目已補（ERR-072 起），匯出檔由 deploy/trend-meteor-repair.service 每輪寫出，已在正式機分支；通知路徑A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "還沒有送出任何通知；爭議提醒文字沒有錯誤編號。"
         }
       }
     },
@@ -808,6 +931,11 @@
           "state": "built",
           "phase": "meteor-unpause",
           "evidence": "V11 收到停止訊號只設旗標、當輪做完（src/trend_meteor/graceful_stop.py，PR 5a；cli 的 SIGTERM／SIGINT 接線在 PR #213）在正式機分支；各單元的 TimeoutStopSec 已設（PR #215，由程式常數推導預算，PR #217），實際收尾行為等 A1 解除暫停後第一輪實跑驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-golive",
+          "reason": "每次執行是跑完就結束的程式，沒有處理停止訊號；送單前先存意圖，單元的停止時限在部署時決定。"
         }
       }
     },
@@ -838,6 +966,11 @@
           "state": "built",
           "phase": "meteor-unpause",
           "evidence": "V11 重啟後以待處理意圖（book.pending）查單結清中斷單（Executor.recover，PR 4f）在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑（src/trend_meteor/cli.py）。"
+        },
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:955 送單前存意圖，重啟後下一輪用同一個自訂編號結清。"
         }
       }
     },
@@ -870,6 +1003,11 @@
           "state": "pending",
           "phase": "meteor-unpause",
           "reason": "流星版的盤中強平成交以 stop:<單號> 記帳（src/trend_meteor/ledger_sink.py）；共用庫對帳比對認不認得，要用一筆真實的強平成交驗證，A1 目前空手、每日計時器停用，還沒有可驗的成交。"
+        },
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "停損觸發的成交以停損出場入帳（eth_dual_ema/executor.py:598），對帳逐張訂單比（eth_dual_ema/reconcile.py）；這支沒有接手別人倉位的功能。"
         }
       }
     },
@@ -903,6 +1041,10 @@
           "evidence": "流星版的投影排隊與派送用共用庫的佇列（src/trend_meteor/google_projection.py），更正排在整筆平倉之後；派送單元（deploy/trend-meteor-google-projection.service）A1 已啟用。",
           "verified_at": "2026-11-19",
           "limit": "A1 的 Google 表派送單元每 15 分鐘正常跑完，但佇列是空的（還沒有交易），這條路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "n/a",
+          "reason": "這支的帳本沒有帳本更正事件，佇列裡不會有更正列。"
         }
       }
     },
@@ -938,6 +1080,11 @@
           "evidence": "重新排入停放投影的工具 `trend-meteor-requeue-projection --trade-id <TM-…>`（src/trend_meteor/requeue_projection.py，PR #222），把一筆交易停放（REJECTED）的投影項目放回佇列、維持原順序，只動本機佇列檔；A1 已安裝。",
           "verified_at": "2026-11-19",
           "limit": "A1 沒有停放的項目，工具沒用過，只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-gaps",
+          "reason": "接收端退回的列目前只會一直列出，還沒有重新排入的指令，也沒演練過用共用庫的做法。"
         }
       }
     },
@@ -971,6 +1118,11 @@
           "evidence": "流星版平倉投影用整筆交易的進場價與數量（src/trend_meteor/google_projection.py 的 _close_projection，PR #187）；派送單元 A1 已啟用。",
           "verified_at": "2026-11-19",
           "limit": "A1 還沒有平倉，這條路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "一筆交易一列，整筆出清後進出場價依量加權、數量與損益加總（eth_dual_ema/sheets.py）。"
         }
       }
     },
@@ -1000,6 +1152,10 @@
         "trend-meteor": {
           "state": "n/a",
           "reason": "V11 是永續合約，沒有現貨成交。"
+        },
+        "eth-dual-ema": {
+          "state": "n/a",
+          "reason": "永續合約策略，沒有現貨成交。"
         }
       }
     },
@@ -1030,6 +1186,10 @@
         "trend-meteor": {
           "state": "n/a",
           "reason": "V11 查不到盤中強平成交時不寫估計值、不留位置對帳標記，連續 3 次查不到記 STOP_FILL_UNKNOWN 並停止（src/trend_meteor/ledger_sink.py），沒有需要『最多等 24 小時』的標記。"
+        },
+        "eth-dual-ema": {
+          "state": "n/a",
+          "reason": "沒有未收尾批次：交易所有、帳本沒有的訂單超過 5 分鐘就判 DIVERGED（eth_dual_ema/reconcile.py）。"
         }
       }
     },
@@ -1064,6 +1224,11 @@
           "state": "built",
           "phase": "meteor-unpause",
           "evidence": "V11 釘的工具庫是 0.4.1（requirements.lock，commit b5858cb），守門測試 tests/test_toolkit_round_to_step.py 擋退版；V11 自己的下單量取整是 src/trend_meteor/execution.py:60 的 floor_step（整數單位加微小容差），已在正式機分支；實跑等開發機演練（P3）。"
+        },
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "下單量用十進位往下取到最小單位（eth_dual_ema/core.py:230）；工具庫在 pyproject.toml:12 釘 0.4.1。"
         }
       }
     },
@@ -1093,6 +1258,10 @@
         "trend-meteor": {
           "state": "n/a",
           "reason": "V11 在單一合約帳戶，帳本只記交易與資金費，沒有手動資金轉入轉出的登記需求（那是競賽現貨帳戶專屬）。"
+        },
+        "eth-dual-ema": {
+          "state": "n/a",
+          "reason": "轉入轉出從交易所收益紀錄讀得到，錢包核對直接納入（eth_dual_ema/wallet.py），不需要人工登記進帳本。"
         }
       }
     },
@@ -1122,6 +1291,10 @@
         "trend-meteor": {
           "state": "n/a",
           "reason": "粉塵轉換是競賽現貨帳戶的功能；V11 在合約帳戶沒有粉塵。"
+        },
+        "eth-dual-ema": {
+          "state": "n/a",
+          "reason": "永續合約以 USDT 結算，沒有粉塵。"
         }
       }
     },
@@ -1151,6 +1324,10 @@
         "trend-meteor": {
           "state": "n/a",
           "reason": "這是競賽 R033 的熊市 PAXG 規則；V11 的 PAXG 多單腿是另一套規則，不是這項能力。"
+        },
+        "eth-dual-ema": {
+          "state": "n/a",
+          "reason": "競賽策略的功能，這支只交易 ETHUSDT 永續。"
         }
       }
     },
@@ -1182,6 +1359,11 @@
           "state": "done",
           "evidence": "流星版對帳用 project_id 讀自己的分頁（src/trend_meteor/google_reconcile.py:157 fetch(project_id=GP.PROJECT_ID)，共用庫 v0.30.40）；正式機接收端 v0.30.47 以分頁編號登記「競賽策略・流星版」分頁（2026-11-19），A1 對帳讀它回 RECONCILED。",
           "verified_at": "2026-11-19"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-golive",
+          "reason": "部署時在接收端用分頁編號登記 eth-dual-ema。"
         }
       }
     }
@@ -1478,6 +1660,11 @@
           "evidence": "維運通知讀流星版的帳本對帳狀態（src/trend_meteor/reconcile_compare.py，對帳單元 reconcile-compare，PR #213／#215，ops-notify trend-meteor 目標 bcup02/ops-notify PR #68）；A1 帳本軸讀回 RECONCILED。",
           "verified_at": "2026-11-19",
           "limit": "A1 流星版帳本目前沒有真倉交易，沒有遇過 DIVERGED，告警路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6d",
+          "reason": "維運通知與觀察區還沒接上這支。"
         }
       },
       "emits_event": {
@@ -1498,6 +1685,10 @@
           "reason": "維運通知直接讀狀態檔，不經事件日誌。"
         },
         "trend-meteor": {
+          "state": "n/a",
+          "reason": "維運通知直接讀狀態檔，不經事件日誌。"
+        },
+        "eth-dual-ema": {
           "state": "n/a",
           "reason": "維運通知直接讀狀態檔，不經事件日誌。"
         }
@@ -1527,6 +1718,11 @@
           "evidence": "Google 表對帳狀態由流星版的 google-reconcile 單元寫（src/trend_meteor/google_reconcile.py，PR #221；audit/google_reconcile_status.json），維運通知的 trend-meteor 目標有 google 軸（bcup02/ops-notify PR #70）；A1 讀回 RECONCILED。",
           "verified_at": "2026-11-19",
           "limit": "A1 還沒有交易，沒有遇過 DIVERGED，告警路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6d",
+          "reason": "維運通知與觀察區還沒接上這支。"
         }
       },
       "emits_event": {
@@ -1547,6 +1743,10 @@
           "reason": "維運通知直接讀狀態檔，不經事件日誌。"
         },
         "trend-meteor": {
+          "state": "n/a",
+          "reason": "維運通知直接讀狀態檔，不經事件日誌。"
+        },
+        "eth-dual-ema": {
           "state": "n/a",
           "reason": "維運通知直接讀狀態檔，不經事件日誌。"
         }
@@ -1576,6 +1776,11 @@
           "evidence": "維運通知讀流星版的運行狀態（src/trend_meteor/portfolio_snapshot.py、deploy/trend-meteor-portfolio-snapshot.service；ops-notify runtime 軸 PR #68）；A1 讀得到，目前是 PAUSED。",
           "verified_at": "2026-11-19",
           "limit": "A1 只讀過 PAUSED，ERROR 與安全暫停的告警路徑沒被觸發過，只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6d",
+          "reason": "維運通知與觀察區還沒接上這支。"
         }
       },
       "emits_event": {
@@ -1596,6 +1801,10 @@
           "reason": "維運通知直接讀狀態檔，不經事件日誌。"
         },
         "trend-meteor": {
+          "state": "n/a",
+          "reason": "維運通知直接讀狀態檔，不經事件日誌。"
+        },
+        "eth-dual-ema": {
           "state": "n/a",
           "reason": "維運通知直接讀狀態檔，不經事件日誌。"
         }
@@ -1626,6 +1835,11 @@
           "evidence": "維運通知盯流星版的背景服務（修復單元與計時器，deploy/trend-meteor-bot.service 等 trend-meteor-* 單元，PR #215；OPS_NOTIFY_TREND_METEOR_UNITS 已設）；A1 服務單元軸讀回 OK。",
           "verified_at": "2026-11-19",
           "limit": "A1 這些單元沒有失敗過，告警路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6d",
+          "reason": "維運通知與觀察區還沒接上這支。"
         }
       },
       "emits_event": {
@@ -1646,6 +1860,10 @@
           "reason": "維運通知直接讀狀態檔，不經事件日誌。"
         },
         "trend-meteor": {
+          "state": "n/a",
+          "reason": "維運通知直接讀狀態檔，不經事件日誌。"
+        },
+        "eth-dual-ema": {
           "state": "n/a",
           "reason": "維運通知直接讀狀態檔，不經事件日誌。"
         }
@@ -1676,6 +1894,11 @@
           "evidence": "維運通知讀流星版的匯出檔，匯出檔由修復單元（deploy/trend-meteor-repair.service，PR #215）每一輪寫出；A1 匯出檔軸讀回 OK（OPS_EXPORT 已打開）。",
           "verified_at": "2026-11-19",
           "limit": "A1 匯出檔沒有讀不到過，告警路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6d",
+          "reason": "維運通知與觀察區還沒接上這支。"
         }
       },
       "emits_event": {
@@ -1696,6 +1919,10 @@
           "reason": "維運通知直接讀狀態檔，不經事件日誌。"
         },
         "trend-meteor": {
+          "state": "n/a",
+          "reason": "維運通知直接讀狀態檔，不經事件日誌。"
+        },
+        "eth-dual-ema": {
           "state": "n/a",
           "reason": "維運通知直接讀狀態檔，不經事件日誌。"
         }
@@ -1725,6 +1952,11 @@
           "evidence": "維運通知判斷流星版的狀態檔過期；狀態檔與寫出週期已定（對帳每 15 分鐘、快照每 5 分鐘，deploy/trend-meteor-portfolio-snapshot.timer，PR #215）；A1 讀數都是新的。",
           "verified_at": "2026-11-19",
           "limit": "A1 的狀態檔沒有過期過，告警路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6d",
+          "reason": "維運通知與觀察區還沒接上這支。"
         }
       },
       "emits_event": {
@@ -1745,6 +1977,10 @@
           "reason": "維運通知直接讀狀態檔，不經事件日誌。"
         },
         "trend-meteor": {
+          "state": "n/a",
+          "reason": "維運通知直接讀狀態檔，不經事件日誌。"
+        },
+        "eth-dual-ema": {
           "state": "n/a",
           "reason": "維運通知直接讀狀態檔，不經事件日誌。"
         }
@@ -1772,6 +2008,11 @@
         "trend-meteor": {
           "state": "n/a",
           "reason": "主機層級：維運通知另外讀每台主機 clock-health 寫的狀態檔，不屬於單一策略（A1 時鐘軸讀回正常）。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6d",
+          "reason": "維運通知與觀察區還沒接上這支。"
         }
       },
       "emits_event": {
@@ -1792,6 +2033,10 @@
           "reason": "維運通知直接讀狀態檔，不經事件日誌。"
         },
         "trend-meteor": {
+          "state": "n/a",
+          "reason": "維運通知直接讀狀態檔，不經事件日誌。"
+        },
+        "eth-dual-ema": {
           "state": "n/a",
           "reason": "維運通知直接讀狀態檔，不經事件日誌。"
         }
@@ -1863,6 +2108,11 @@
           "evidence": "流星版的投影派送用共用庫的佇列，停放找不到進場的平倉時共用庫會寫事件；派送單元（deploy/trend-meteor-google-projection.service，src/trend_meteor/google_projection.py）A1 已啟用。",
           "verified_at": "2026-11-19",
           "limit": "A1 的 Google 表派送單元每 15 分鐘正常跑完，但佇列是空的（還沒有交易），這條路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "Google 表佇列用共用庫（eth_dual_ema/sheets.py），停放時由共用庫處理。事件與通知另在 3.6c 接。"
         }
       },
       "emits_event": {
@@ -1893,6 +2143,11 @@
           "evidence": "流星版的投影派送用共用庫的佇列，停放找不到進場的平倉時共用庫會寫事件；派送單元（deploy/trend-meteor-google-projection.service，src/trend_meteor/google_projection.py）A1 已啟用。",
           "verified_at": "2026-11-19",
           "limit": "A1 的 Google 表派送單元每 15 分鐘正常跑完，但佇列是空的（還沒有交易），這條路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒寫匯出檔。"
         }
       }
     },
@@ -1928,6 +2183,11 @@
           "evidence": "流星版的投影派送用共用庫的佇列，停放編號衝突時共用庫會寫事件；派送單元（deploy/trend-meteor-google-projection.service，src/trend_meteor/google_projection.py）A1 已啟用。",
           "verified_at": "2026-11-19",
           "limit": "A1 的 Google 表派送單元每 15 分鐘正常跑完，但佇列是空的（還沒有交易），這條路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "Google 表佇列用共用庫（eth_dual_ema/sheets.py），停放時由共用庫處理。事件與通知另在 3.6c 接。"
         }
       },
       "emits_event": {
@@ -1960,6 +2220,11 @@
           "evidence": "流星版的投影派送用共用庫的佇列，停放編號衝突時共用庫會寫事件；派送單元（deploy/trend-meteor-google-projection.service，src/trend_meteor/google_projection.py）A1 已啟用。",
           "verified_at": "2026-11-19",
           "limit": "A1 的 Google 表派送單元每 15 分鐘正常跑完，但佇列是空的（還沒有交易），這條路徑只有測試與開發機驗證。"
+        },
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒寫匯出檔。"
         }
       }
     },
@@ -2781,15 +3046,678 @@
           "evidence": "事件由 V11 程式寫進事件日誌：code LEDGER_WRITE_STUCK、risk_tier R2、details.escalated True（src/trend_meteor/runner.py _track_ledger_backlog，PR #224）；事件寫入成功才設已記錄旗標，寫失敗下一個走完整輪的日子再記。寫進事件日誌不等於通知送達。通知另有條件：A1 已設 OPS_NOTIFY_TREND_METEOR_AUDIT 與 OPS_NOTIFY_TREND_METEOR_OPS_EXPORT=on，事件仍在匯出視窗內（預設 7 天）；匯出軸每次第一次啟用或關掉後重新啟用，當下已存在的事件都視為已送達、不補發。目錄守門測試（tests/test_trend_meteor_catalog_guard.py）強制與目錄一致。A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
         }
       }
+    },
+    {
+      "code": "ETH.STATE_LOST",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:131 讀不出狀態就回報 STATE_LOST 並結束本輪，不碰交易所。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.HEDGE_MODE",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:171 偵測到就以 HEDGE_MODE 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.BAD_EXCHANGE_DATA",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:175 偵測到就以 BAD_EXCHANGE_DATA 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.FOREIGN_POSITION",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:183 偵測到就以 FOREIGN_POSITION 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.FOREIGN_ORDER",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:185 偵測到就以 FOREIGN_ORDER 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.ORDER_OUTCOME_UNKNOWN",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:373 偵測到就以 ORDER_OUTCOME_UNKNOWN 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.ORDER_NOT_TERMINAL",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:377 偵測到就以 ORDER_NOT_TERMINAL 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.FILL_UNKNOWN",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:425 偵測到就以 FILL_UNKNOWN 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.POSITION_MISMATCH",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:312 偵測到就以 POSITION_MISMATCH 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.WRONG_MARGIN",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:691 偵測到就以 WRONG_MARGIN 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.STOP_MISSING",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:922 偵測到就以 STOP_MISSING 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.STOP_OUTCOME_UNCLEAR",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:407 偵測到就以 STOP_OUTCOME_UNCLEAR 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.STOP_UNRESOLVED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:1127 偵測到就以 STOP_UNRESOLVED 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.LATE_ORDER",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:306 偵測到就以 LATE_ORDER 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.CLOSE_FAILED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:1068 偵測到就以 CLOSE_FAILED 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.DATA_MISSING",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:1011 偵測到就以 DATA_MISSING 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.OWNERSHIP_DISPUTE",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:621 記下爭議；eth_dual_ema/notices.py:29 產生查帳文字；eth_dual_ema/exits.py:432 的 reviewed 移出清單。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.UNPROTECTED_POSITION",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:775、eth_dual_ema/executor.py:921 回報 unprotected_position。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.STATE_WRITE_FAILED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/runner.py:153 回報 state_write_failed，未存檔的動作不送出。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.ROUND_FAILED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/runner.py:156 與 :159 把例外收成 failed。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.LEDGER_WRITE_FAILED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/runner.py:119 寫帳本失敗時回報 ledger_failed，成交留在狀態。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.OPEN_FAILED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:421（零成交）與 eth_dual_ema/executor.py:1168（被拒）回報 open_failed。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.FLAT_INSUFFICIENT",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/executor.py:1143 回報 flat_insufficient 並結束當天。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.REBALANCE_TRANSFER_REQUEST",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance.py:601 在同一次寫入裡記下這則通知項目。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.REBALANCE_TRANSFER_MISMATCH",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance.py:637 在同一次寫入裡記下這則通知項目。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.REBALANCE_TRANSFER_ONE_SIDED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance.py:643 在同一次寫入裡記下這則通知項目。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.REBALANCE_TRANSFER_UNOBSERVED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance.py:441 在同一次寫入裡記下這則通知項目。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.REBALANCE_HALTED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance.py:376 在同一次寫入裡記下這則通知項目。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.REBALANCE_REFUSED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance.py:541 在同一次寫入裡記下這則通知項目。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.REBALANCE_ABANDONED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance.py:648 在同一次寫入裡記下這則通知項目。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.REBALANCE_NOT_JUDGED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance.py:471 以 NO_READING 結束今年並記 closed 通知項目。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.REBALANCE_NO_FUNDS",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance.py:594 在同一次寫入裡記下這則通知項目。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.REBALANCE_CLOSED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance.py:382 在同一次寫入裡記下這則通知項目。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.REBALANCE_STATE_LOST",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/yearly.py:139 把 RebalanceError 列為要人看的失敗；eth_dual_ema/rebalance.py:81 RebalanceLost。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.WALLET_DIVERGED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/wallet.py:220 判 DIVERGED。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.WALLET_UNKNOWN",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/wallet.py:225 的 check 在證據不足時回 UNKNOWN。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.INCOME_SYNC_FAILED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/income.py:179 的 sync 回報 failed 與缺口。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.SHEET_SYNC_FAILED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/sheets.py:310 起把退回、設定問題與超過一天的列為 problem。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
+    },
+    {
+      "code": "ETH.FUNDING_SHEET_WRITE_FAILED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/funding_sheet.py:220 的 publish 回報 problem。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-3.6c",
+          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+        }
+      }
     }
   ],
   "recent_changes": [
     {
       "kind": "cap",
-      "id": "orders.single_send",
-      "type": "updated",
-      "project": "trend-meteor",
-      "note": "流星版下單結果不明時改為查單、不重送（f-109），12/05 上正式機；先前登記的敘述與當時程式不符，已更正"
+      "id": "latch.resume_tool",
+      "type": "added",
+      "project": "eth-dual-ema",
+      "note": "ETH雙均線組合加進登記冊（39 條錯誤條目）；程式只在開發分支，沒有任何已做，也還不會送出通知"
     }
   ]
 }

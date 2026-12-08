@@ -85,7 +85,7 @@ from trade_alerts.rollout_registry import load_rollout_registry  # noqa: E402
 
 # A path under a known top-level directory, or a bare ``name.py`` (my-crypto
 # keeps its modules at the repo root), optionally followed by ``:line``.
-_CITATION = re.compile(r"(?<![\w./-])((?:(?:src|scripts|tools|tests|docs|deploy)/[\w./-]+\.\w+)|[\w-]+\.py)(?::(\d+))?")
+_CITATION = re.compile(r"(?<![\w./-])((?:(?:src|scripts|tools|tests|docs|deploy|eth_dual_ema)/[\w./-]+\.\w+)|[\w-]+\.py)(?::(\d+))?")
 
 
 # A bare ``:line`` (``…bot.py:844 … :779 …``) is shorthand for the last path

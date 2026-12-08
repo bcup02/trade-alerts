@@ -112,7 +112,7 @@ ALLOWED_PATHS = _allowed_paths()
 #: Registry projects whose files the registry checks compare with A1: ``REPOS`` plus 競賽策略・流星版 (``trend-meteor``), which lives in the
 #: same repo -- and the same A1 deploy clone -- as the retired 舊趨勢策略.  ``REPOS`` itself stays the strategies whose A1 audit/state
 #: files other checks read.
-REGISTRY_REPOS = {**REPOS, "trend-meteor": REPOS["seykota"]}
+REGISTRY_REPOS = {**REPOS, "trend-meteor": REPOS["seykota"], "eth-dual-ema": REPOS["mycrypto"]}
 A1_CLONES = {key: f"/home/ubuntu/src/{name}" for key, name in REGISTRY_REPOS.items()}
 _SHA40 = re.compile(r"[0-9a-f]{40}")
 _SAFE_PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*")
