@@ -44,6 +44,7 @@ PROJECT_CODE_PREFIXES: Mapping[str, str] = {
     "mycrypto": "MYC",
     "btc-competition": "BTC",
     "trend-meteor": "MET",
+    "eth-dual-ema": "ETH",
     "fleet": "FLEET",
 }
 

@@ -168,7 +168,18 @@ def test_trend_meteor_is_accepted_by_the_json_schemas(tmp_path):
                 for v in node:
                     walk(v)
         walk(schema)
-        assert enum and "trend-meteor" in enum and set(enum) >= set(PROJECT_CODE_PREFIXES), name
+        assert enum and {"trend-meteor", "eth-dual-ema"} <= set(enum) and set(enum) >= set(PROJECT_CODE_PREFIXES), name
     schema = json.loads((root / "fleet-event-log-v1.schema.json").read_text(encoding="utf-8"))
     errors = list(jsonschema.Draft7Validator(schema).iter_errors(record))
     assert not errors, [e.message for e in errors]
+
+
+def test_eth_dual_ema_is_a_registered_event_project(tmp_path):
+    """v0.30.57：ETH雙均線組合註冊前，它寫的事件會被 FleetEventLogError 拒絕。"""
+    assert PROJECT_CODE_PREFIXES["eth-dual-ema"] == "ETH"
+    path = tmp_path / "log.jsonl"
+    record = append_fleet_event(path, project="eth-dual-ema", code="STATE_LOST", risk_tier="R3", summary="x")
+    assert record["code"] == "STATE_LOST" and read_fleet_events(path)[0]["project"] == "eth-dual-ema"
+    assert catalog_code("eth-dual-ema", "STATE_LOST") == "ETH.STATE_LOST"
+    with pytest.raises(FleetEventLogError, match="unknown project"):
+        append_fleet_event(path, project="eth_dual_ema", code="X")

@@ -325,3 +325,18 @@ def test_every_schema_code_pattern_accepts_every_registered_project_prefix():
                     walk(v)
         walk(json.loads(text))
     assert seen >= 4
+
+
+def test_eth_dual_ema_events_are_exported_unnumbered_until_its_entries_exist(paths):
+    """v0.30.57：條目還沒進目錄時，事件照樣匯出（標未編號、保留事件自己的風險級別與說明），不丟棄，也通過匯出契約。"""
+    log, queue = paths
+    _event(log, project="eth-dual-ema", code="ORDER_OUTCOME_UNKNOWN", risk_tier="R3", details={"notice_text": "28/55 線安全暫停"})
+    _event(log, project="eth-dual-ema", code="DATA_MISSING", risk_tier="R1")
+    open_error_request(queue, project="eth-dual-ema", code="STATE_LOST", risk_tier="R3", evidence={}, summary="x")
+    export = build_ops_export(log, queue, project="eth-dual-ema", catalog=CATALOG, now=NOW)
+    assert [n["code"] for n in export["notices"]] == ["ETH.ORDER_OUTCOME_UNKNOWN"]
+    assert export["notices"][0]["text"].startswith("【未編號】ORDER_OUTCOME_UNKNOWN") and "28/55 線安全暫停" in export["notices"][0]["text"]
+    assert [r["code"] for r in export["open_requests"]] == ["ETH.STATE_LOST"]
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    assert not list(jsonschema.Draft7Validator(schema).iter_errors(export))

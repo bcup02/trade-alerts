@@ -25,6 +25,7 @@
         "mycrypto",
         "btc-competition",
         "trend-meteor",
+        "eth-dual-ema",
         "fleet"
       ]
     },
@@ -63,7 +64,7 @@
           },
           "code": {
             "type": "string",
-            "pattern": "^(SEY|MOM|MYC|BTC|MET|FLEET)\\.[A-Z][A-Z0-9_]*$"
+            "pattern": "^(SEY|MOM|MYC|BTC|MET|ETH|FLEET)\\.[A-Z][A-Z0-9_]*$"
           },
           "risk_tier": {
             "enum": [
@@ -117,7 +118,7 @@
           },
           "code": {
             "type": "string",
-            "pattern": "^(SEY|MOM|MYC|BTC|MET|FLEET)\\.[A-Z][A-Z0-9_]*$"
+            "pattern": "^(SEY|MOM|MYC|BTC|MET|ETH|FLEET)\\.[A-Z][A-Z0-9_]*$"
           },
           "risk_tier": {
             "enum": [

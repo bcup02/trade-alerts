@@ -13,7 +13,7 @@
     "project": {
       "type": "string",
       "description": "Catalog/ops-notify project key.",
-      "enum": ["seykota", "momentum", "mycrypto", "btc-competition", "trend-meteor", "fleet"]
+      "enum": ["seykota", "momentum", "mycrypto", "btc-competition", "trend-meteor", "eth-dual-ema", "fleet"]
     },
     "code": {
       "type": "string",
