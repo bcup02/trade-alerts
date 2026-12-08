@@ -187,7 +187,7 @@
         },
         "eth-dual-ema": {
           "state": "n/a",
-          "reason": "沒有「改設定重啟」這一類暫停：設定有問題時指令直接不執行（結束碼 2），不寫暫停。"
+          "reason": "沒有「改設定重啟」這一類暫停：設定有問題時整個指令或那條線直接不執行、結束碼非 0（eth_dual_ema/cli.py），不寫安全暫停。"
         }
       }
     },
@@ -1044,7 +1044,7 @@
         },
         "eth-dual-ema": {
           "state": "n/a",
-          "reason": "這支的帳本沒有帳本更正事件，佇列裡不會有更正列。"
+          "reason": "帳本只寫開倉、平倉、爭議備註三種列（eth_dual_ema/reconcile.py:45），沒有帳本更正事件，佇列裡不會有更正列。"
         }
       }
     },
@@ -1189,7 +1189,7 @@
         },
         "eth-dual-ema": {
           "state": "n/a",
-          "reason": "沒有未收尾批次：交易所有、帳本沒有的訂單超過 5 分鐘就判 DIVERGED（eth_dual_ema/reconcile.py）。"
+          "reason": "沒有未收尾批次。「收斂中」只在 5 分鐘內的新成交還沒入帳、或帳本列晚於快照時出現，下一次對帳就有結果（eth_dual_ema/reconcile.py:39、eth_dual_ema/reconcile.py:250）。"
         }
       }
     },
@@ -1261,7 +1261,7 @@
         },
         "eth-dual-ema": {
           "state": "n/a",
-          "reason": "轉入轉出從交易所收益紀錄讀得到，錢包核對直接納入（eth_dual_ema/wallet.py），不需要人工登記進帳本。"
+          "reason": "帳本對帳只比持倉與逐張訂單、不比餘額（eth_dual_ema/reconcile.py）；錢包核對直接用交易所收益紀錄裡的轉帳列（eth_dual_ema/wallet.py），不需要人工登記。"
         }
       }
     },
@@ -3053,7 +3053,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:131 讀不出狀態就回報 STATE_LOST 並結束本輪，不碰交易所。"
+          "evidence": "eth_dual_ema/executor.py:131 讀不出狀態就回報 STATE_LOST 並結束本輪，不碰交易所；eth_dual_ema/runner.py:213 只在子帳戶完全空手時重新初始化。"
         }
       },
       "emits_event": {
@@ -3342,7 +3342,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:775、eth_dual_ema/executor.py:921 回報 unprotected_position。"
+          "evidence": "eth_dual_ema/executor.py:775（不認得）、eth_dual_ema/executor.py:921（認得但掛不上）回報 unprotected_position。"
         }
       },
       "emits_event": {

@@ -332,12 +332,14 @@ def test_eth_dual_ema_events_are_numbered_and_unknown_codes_still_get_through(pa
     log, queue = paths
     _event(log, project="eth-dual-ema", code="ORDER_OUTCOME_UNKNOWN", risk_tier="R3", details={"notice_text": "28/55 線安全暫停"})
     _event(log, project="eth-dual-ema", code="NOT_IN_THE_CATALOG", risk_tier="R3")
+    _event(log, project="eth-dual-ema", code="REBALANCE_CLOSED", risk_tier="R1")
     open_error_request(queue, project="eth-dual-ema", code="STATE_LOST", risk_tier="R3", evidence={}, summary="x")
     export = build_ops_export(log, queue, project="eth-dual-ema", catalog=CATALOG, now=NOW)
     assert sorted(n["code"] for n in export["notices"]) == ["ETH.NOT_IN_THE_CATALOG", "ETH.ORDER_OUTCOME_UNKNOWN"]
     by_code = {n["code"]: n for n in export["notices"]}
     assert by_code["ETH.NOT_IN_THE_CATALOG"]["text"].startswith("【未編號】NOT_IN_THE_CATALOG")
     assert by_code["ETH.ORDER_OUTCOME_UNKNOWN"]["text"].startswith("【ERR-114】送出的市價單查不到結果")
+    assert "28/55 線安全暫停" in by_code["ETH.ORDER_OUTCOME_UNKNOWN"]["text"]
     assert [r["code"] for r in export["open_requests"]] == ["ETH.STATE_LOST"]
     jsonschema = pytest.importorskip("jsonschema")
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))

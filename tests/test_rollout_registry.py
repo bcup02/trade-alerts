@@ -1289,6 +1289,43 @@ def test_every_safety_pause_the_eth_strategy_publishes_has_an_entry(catalog):
         assert latched[code]["code"] == f"ETH.{code}" and latched[code]["risk_tier"] == "R3" and latched[code]["resume"] == "two_stage_fingerprint"
 
 
+def _eth(catalog, code):
+    return next(e for e in catalog["entries"] if e["code"] == f"ETH.{code}")
+
+
+def test_eth_state_lost_is_not_recovered_until_the_ledger_agrees(catalog):
+    """#427 BLOCK-01：init 只要子帳戶空手就成功，下一輪就照訊號進場；步驟要先下線、對帳一致才切回上線。"""
+    steps = _eth(catalog, "STATE_LOST")["operator_message"]["steps"]
+    order = [next(i for i, step in enumerate(steps) if mark in step)
+             for mark in ("切到下線（OFFLINE）", "用 init 指令重新初始化", "backfill 指令", "（RECONCILED）才切回上線")]
+    assert order == sorted(order) and len(set(order)) == 4
+
+
+def test_eth_settle_entries_give_one_and_the_same_manual_handling(catalog):
+    """#427 BLOCK-02：settle 接受「0，或同方向且不超過紀錄」；兩條條目用同一句，不一條說平到 0、一條說只平多出的。"""
+    sentences = [next(step for step in _eth(catalog, code)["operator_message"]["steps"] if "settle 指令只接受" in step)
+                 for code in ("POSITION_MISMATCH", "LATE_ORDER")]
+    assert sentences[1].endswith(sentences[0])
+    assert "平掉多出來的部分" in sentences[0] and "平到 0 也可以" in sentences[0]
+
+
+def test_eth_manual_close_waits_for_the_present_state_and_only_reduces(catalog):
+    """#427 BLOCK-03：暫停中程式仍會掛停損或買回，人要先看現況、只減倉，並分清楚程式認不認得這個空單。"""
+    for code in ("STOP_MISSING", "UNPROTECTED_POSITION"):
+        steps = "".join(_eth(catalog, code)["operator_message"]["steps"])
+        for needed in ("「現在」的部位與條件單", "只減倉", "不要下一般買單", "settle"):
+            assert needed in steps, (code, needed)
+    assert "程式不認得這個空單" in "".join(_eth(catalog, "UNPROTECTED_POSITION")["operator_message"]["steps"])
+
+
+def test_eth_failures_that_would_never_repeat_escalate_at_once(catalog):
+    """R2 預設連續 3 次才升格；只失敗一次（收益紀錄缺口）、不會自己好（表被退回）或有曝險（空單的輪次失敗）要寫明立刻升格。"""
+    assert "那一次就直接升格" in _eth(catalog, "INCOME_SYNC_FAILED")["auto_action"]
+    for code in ("ROUND_FAILED", "SHEET_SYNC_FAILED", "FUNDING_SHEET_WRITE_FAILED"):
+        assert "第一次" in _eth(catalog, code)["auto_action"], code
+    assert _eth(catalog, "REBALANCE_NO_FUNDS")["risk_tier"] == "R3"
+
+
 def test_eth_entry_texts_promise_no_delivery_and_paste_no_commands(catalog):
     """目前沒有任何通知會送出、主機上也還沒有部署：條目文字不承諾提醒或送達，不放可貼的終端機指令（部署時才定案），追查指令一律要求只讀。"""
     for entry in catalog["entries"]:
