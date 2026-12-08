@@ -35,6 +35,7 @@
     "mycrypto": "my-crypto-bot",
     "btc-competition": "btc-bull-market-competition",
     "trend-meteor": "ed-seykota-systematic-trend-following (趨勢策略 V11，src/trend_meteor)",
+    "eth-dual-ema": "my-crypto-bot (ETH雙均線組合，eth_dual_ema/)",
     "fleet": "(cross-repo: same condition implemented in every strategy)"
   },
   "error_ids_issued": 108,

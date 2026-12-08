@@ -956,7 +956,7 @@ def test_every_verified_at_in_the_registry_is_the_check_date_its_archived_paragr
 def test_trend_meteor_has_its_column_and_the_pending_mechanism_still_guards_the_next_project(registry, catalog, monkeypatch):
     """v0.30.25：V11 的欄位與目錄條目一起補上（進度頁 1.6a）。`REGISTRY_PENDING_PROJECTS` 這個機制留著：之後有專案先寫事件、還沒有欄位時，它的代碼不能先進目錄。"""
     import trade_alerts.rollout_registry as rr
-    assert rr.REGISTRY_PENDING_PROJECTS == ()
+    assert rr.REGISTRY_PENDING_PROJECTS == ("eth-dual-ema",)        # v0.30.57：ETH雙均線組合先註冊事件，欄位與條目之後一起補
     assert "trend-meteor" in STRATEGY_PROJECTS
     assert owners("FLEET.ANYTHING") == STRATEGY_PROJECTS and "trend-meteor" in owners("FLEET.ANYTHING")      # 跨 repo 的條件現在也含流星池
     assert owners("MET.LEDGER_DATA_QUALITY") == ("trend-meteor",)
@@ -1258,3 +1258,13 @@ def test_every_ops_notify_status_rule_is_not_applicable_for_emits_event_in_every
     assert len(rows) == 7
     for row in rows:
         assert {p: c["state"] for p, c in row["emits_event"].items()} == {p: "n/a" for p in row["emits_event"]}, row["code"]
+
+
+def test_eth_dual_ema_writes_events_but_its_codes_wait_for_its_column(registry, catalog):
+    """v0.30.57（進度頁 3.6）：有事件前綴、還沒有登記冊欄位——不算策略欄、FLEET 條件不含它，ETH. 條目不能先進目錄。"""
+    assert "eth-dual-ema" not in STRATEGY_PROJECTS and "eth-dual-ema" not in owners("FLEET.ANYTHING")
+    assert "eth-dual-ema" not in registry["projects"] and "eth-dual-ema" not in registry["sources"]
+    assert registry_problems(registry, catalog) == []
+    early = {**catalog["entries"][0], "code": "ETH.STATE_LOST", "project": "eth-dual-ema", "error_id": "ERR-999"}
+    problems = registry_problems(registry, {**catalog, "entries": [*catalog["entries"], early]})
+    assert any("ETH.STATE_LOST" in p and "no registry column yet" in p for p in problems)
