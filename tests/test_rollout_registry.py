@@ -1347,6 +1347,37 @@ def test_eth_failures_that_would_never_repeat_escalate_at_once(catalog):
     assert _eth(catalog, "REBALANCE_NO_FUNDS")["risk_tier"] == "R3"
 
 
+def _eth_steps(catalog, code):
+    return "".join(_eth(catalog, code)["operator_message"]["steps"])
+
+
+def test_eth_no_step_tells_to_cancel_the_stop_that_protects_a_short(catalog):
+    """#427 BLOCK-06：撤單只能針對確認安全的單；空單還在時不撤有效停損，清空帳戶一律先平部位再撤單。"""
+    for entry in catalog["entries"]:
+        if entry["project"] != "eth-dual-ema":
+            continue
+        text = "".join(entry["operator_message"]["steps"])
+        assert "撤掉還掛著的單" not in text, entry["code"]
+        if "settle 指令" in text:
+            assert "仍有效的停損單不要撤" in text, entry["code"]
+    for code in ("STATE_LOST", "HEDGE_MODE", "WRONG_MARGIN"):
+        assert "先把部位平到 0（只減倉），確認是 0 之後才撤" in _eth_steps(catalog, code), code
+    assert "先把空單平掉（只減倉）再撤" in _eth_steps(catalog, "FOREIGN_ORDER")
+    assert "那張是停損單時不要自己撤" in _eth_steps(catalog, "LATE_ORDER")
+    assert "有空單就不要撤任何停損" in _eth_steps(catalog, "STOP_UNRESOLVED")
+
+
+def test_eth_every_release_gives_all_of_its_conditions(catalog):
+    """#427 BLOCK-07：release（exits._release／_require_gone）的條件，提供它的三條寫同一段、寫齊。"""
+    offered = {e["code"][4:] for e in catalog["entries"] if e["project"] == "eth-dual-ema"
+               and " release 指令" in "".join(e["operator_message"]["steps"])}
+    assert offered == {"ORDER_OUTCOME_UNKNOWN", "STOP_OUTCOME_UNCLEAR", "STOP_UNRESOLVED"}
+    for code in offered:
+        for needed in ("超過 1 小時", "不在掛單與條件單清單上", "查不到有效中的狀態", "沒有任何實際訂單", "沒有未入帳成交",
+                       "交易所部位等於紀錄", "被拒絕就維持安全暫停"):
+            assert needed in _eth_steps(catalog, code), (code, needed)
+
+
 def test_eth_entry_texts_promise_no_delivery_and_paste_no_commands(catalog):
     """目前沒有任何通知會送出、主機上也還沒有部署：條目文字不承諾提醒或送達，不放可貼的終端機指令（部署時才定案），追查指令一律要求只讀。"""
     for entry in catalog["entries"]:
