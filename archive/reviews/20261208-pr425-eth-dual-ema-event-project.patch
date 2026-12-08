@@ -1,0 +1,232 @@
+diff --git a/pyproject.toml b/pyproject.toml
+index 649620e..427ad66 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
+ 
+ [project]
+ name = "trade-alerts"
+-version = "0.30.56"
++version = "0.30.57"
+ description = "Reusable LINE Messaging API and Telegram alerting library for automated systems"
+ readme = "README.md"
+ requires-python = ">=3.10"
+diff --git a/schemas/error-request-queue-v1.schema.json b/schemas/error-request-queue-v1.schema.json
+index 88f09c1..6115825 100644
+--- a/schemas/error-request-queue-v1.schema.json
++++ b/schemas/error-request-queue-v1.schema.json
+@@ -31,7 +31,7 @@
+       "properties": {
+         "request_id": {"type": "string", "minLength": 1},
+         "opened_at": {"type": "string", "format": "date-time"},
+-        "project": {"enum": ["seykota", "momentum", "mycrypto", "btc-competition", "trend-meteor", "fleet"]},
++        "project": {"enum": ["seykota", "momentum", "mycrypto", "btc-competition", "trend-meteor", "eth-dual-ema", "fleet"]},
+         "code": {
+           "type": "string",
+           "minLength": 1,
+diff --git a/schemas/fleet-error-catalog-v2.schema.json b/schemas/fleet-error-catalog-v2.schema.json
+index 27bc4a7..657de1c 100644
+--- a/schemas/fleet-error-catalog-v2.schema.json
++++ b/schemas/fleet-error-catalog-v2.schema.json
+@@ -101,7 +101,7 @@
+         "properties": {
+           "code": {
+             "type": "string",
+-            "pattern": "^(SEY|MOM|MYC|BTC|MET|FLEET)\\.[A-Z][A-Z0-9_]*$"
++            "pattern": "^(SEY|MOM|MYC|BTC|MET|ETH|FLEET)\\.[A-Z][A-Z0-9_]*$"
+           },
+           "retired_in": {
+             "type": "string"
+@@ -147,7 +147,7 @@
+         },
+         "code": {
+           "type": "string",
+-          "pattern": "^(SEY|MOM|MYC|BTC|MET|FLEET)\\.[A-Z][A-Z0-9_]*$",
++          "pattern": "^(SEY|MOM|MYC|BTC|MET|ETH|FLEET)\\.[A-Z][A-Z0-9_]*$",
+           "description": "Stable fleet-wide identifier: <project prefix>.<CONDITION>. Never reused for a different condition once published."
+         },
+         "title": {
+diff --git a/schemas/fleet-event-log-v1.schema.json b/schemas/fleet-event-log-v1.schema.json
+index defeb97..94bbff0 100644
+--- a/schemas/fleet-event-log-v1.schema.json
++++ b/schemas/fleet-event-log-v1.schema.json
+@@ -13,7 +13,7 @@
+     "project": {
+       "type": "string",
+       "description": "Catalog/ops-notify project key.",
+-      "enum": ["seykota", "momentum", "mycrypto", "btc-competition", "trend-meteor", "fleet"]
++      "enum": ["seykota", "momentum", "mycrypto", "btc-competition", "trend-meteor", "eth-dual-ema", "fleet"]
+     },
+     "code": {
+       "type": "string",
+diff --git a/schemas/fleet-ops-export-v2.schema.json b/schemas/fleet-ops-export-v2.schema.json
+index 86ef303..bbd8ef7 100644
+--- a/schemas/fleet-ops-export-v2.schema.json
++++ b/schemas/fleet-ops-export-v2.schema.json
+@@ -25,6 +25,7 @@
+         "mycrypto",
+         "btc-competition",
+         "trend-meteor",
++        "eth-dual-ema",
+         "fleet"
+       ]
+     },
+@@ -63,7 +64,7 @@
+           },
+           "code": {
+             "type": "string",
+-            "pattern": "^(SEY|MOM|MYC|BTC|MET|FLEET)\\.[A-Z][A-Z0-9_]*$"
++            "pattern": "^(SEY|MOM|MYC|BTC|MET|ETH|FLEET)\\.[A-Z][A-Z0-9_]*$"
+           },
+           "risk_tier": {
+             "enum": [
+@@ -117,7 +118,7 @@
+           },
+           "code": {
+             "type": "string",
+-            "pattern": "^(SEY|MOM|MYC|BTC|MET|FLEET)\\.[A-Z][A-Z0-9_]*$"
++            "pattern": "^(SEY|MOM|MYC|BTC|MET|ETH|FLEET)\\.[A-Z][A-Z0-9_]*$"
+           },
+           "risk_tier": {
+             "enum": [
+diff --git a/src/trade_alerts/__init__.py b/src/trade_alerts/__init__.py
+index 047ee5c..3aa68ff 100644
+--- a/src/trade_alerts/__init__.py
++++ b/src/trade_alerts/__init__.py
+@@ -351,4 +351,4 @@ __all__ = [
+     "utc_now_iso",
+ ]
+ 
+-__version__ = "0.30.56"
++__version__ = "0.30.57"
+diff --git a/src/trade_alerts/catalog/fleet-error-catalog-v2.json b/src/trade_alerts/catalog/fleet-error-catalog-v2.json
+index 1e34cce..a0e1ebe 100644
+--- a/src/trade_alerts/catalog/fleet-error-catalog-v2.json
++++ b/src/trade_alerts/catalog/fleet-error-catalog-v2.json
+@@ -35,6 +35,7 @@
+     "mycrypto": "my-crypto-bot",
+     "btc-competition": "btc-bull-market-competition",
+     "trend-meteor": "ed-seykota-systematic-trend-following (趨勢策略 V11，src/trend_meteor)",
++    "eth-dual-ema": "my-crypto-bot (ETH雙均線組合，eth_dual_ema/)",
+     "fleet": "(cross-repo: same condition implemented in every strategy)"
+   },
+   "error_ids_issued": 108,
+diff --git a/src/trade_alerts/fleet_event_log.py b/src/trade_alerts/fleet_event_log.py
+index 44884b9..031f8aa 100644
+--- a/src/trade_alerts/fleet_event_log.py
++++ b/src/trade_alerts/fleet_event_log.py
+@@ -44,6 +44,7 @@ PROJECT_CODE_PREFIXES: Mapping[str, str] = {
+     "mycrypto": "MYC",
+     "btc-competition": "BTC",
+     "trend-meteor": "MET",
++    "eth-dual-ema": "ETH",
+     "fleet": "FLEET",
+ }
+ 
+diff --git a/src/trade_alerts/rollout_registry.py b/src/trade_alerts/rollout_registry.py
+index 887d078..005cd0e 100644
+--- a/src/trade_alerts/rollout_registry.py
++++ b/src/trade_alerts/rollout_registry.py
+@@ -34,11 +34,10 @@ from .fleet_event_log import PROJECT_CODE_PREFIXES
+ REGISTRY_VERSION = "fleet-rollout-registry/v1"
+ PACKAGED_REGISTRY_NAME = "fleet-rollout-registry.json"
+ #: Projects that already write fleet events (so ``PROJECT_CODE_PREFIXES`` knows them) but have no column in the rollout
+-#: registry yet.  Empty since v0.30.25: ``trend-meteor`` (競賽策略・流星版 V11) was registered for events first (v0.30.24: without
+-#: it every event it wrote was silently dropped); its 35-capability column, its ``sources`` entry and its first catalog entries
+-#: (MET.*) landed with the V11 registry work (progress item 1.6a).  The mechanism stays for the next project that starts writing
+-#: events before it has a column: while it is listed here no catalog entry may use its prefix (``registry_problems`` reports it).
+-REGISTRY_PENDING_PROJECTS: tuple[str, ...] = ()
++#: registry yet: until they do, no catalog entry may use their prefix (``registry_problems`` reports it).
++#: ``eth-dual-ema`` (ETH雙均線組合, v0.30.57) is registered for events first; its column, ``sources`` entry and ``ETH.``
++#: catalog entries land together (progress item 3.6).  ``trend-meteor`` went the same way in v0.30.24 / v0.30.25.
++REGISTRY_PENDING_PROJECTS: tuple[str, ...] = ("eth-dual-ema",)
+ #: The four strategies; ``fleet`` is a catalog prefix for cross-repo
+ #: conditions, not a strategy that can have a capability.
+ STRATEGY_PROJECTS = tuple(project for project in PROJECT_CODE_PREFIXES if project != "fleet" and project not in REGISTRY_PENDING_PROJECTS)
+diff --git a/tests/test_fleet_error_catalog.py b/tests/test_fleet_error_catalog.py
+index 1c9ffb6..4265cd6 100644
+--- a/tests/test_fleet_error_catalog.py
++++ b/tests/test_fleet_error_catalog.py
+@@ -45,7 +45,7 @@ def test_every_entry_names_a_known_project(catalog):
+ def test_code_prefix_agrees_with_project(catalog):
+     prefix_for = {
+         "seykota": "SEY", "momentum": "MOM", "mycrypto": "MYC",
+-        "btc-competition": "BTC", "trend-meteor": "MET", "fleet": "FLEET",
++        "btc-competition": "BTC", "trend-meteor": "MET", "eth-dual-ema": "ETH", "fleet": "FLEET",
+     }
+     for entry in catalog["entries"]:
+         assert entry["code"].split(".", 1)[0] == prefix_for[entry["project"]], entry["code"]
+diff --git a/tests/test_fleet_event_log.py b/tests/test_fleet_event_log.py
+index 9f885bb..e18d45a 100644
+--- a/tests/test_fleet_event_log.py
++++ b/tests/test_fleet_event_log.py
+@@ -168,7 +168,18 @@ def test_trend_meteor_is_accepted_by_the_json_schemas(tmp_path):
+                 for v in node:
+                     walk(v)
+         walk(schema)
+-        assert enum and "trend-meteor" in enum and set(enum) >= set(PROJECT_CODE_PREFIXES), name
++        assert enum and {"trend-meteor", "eth-dual-ema"} <= set(enum) and set(enum) >= set(PROJECT_CODE_PREFIXES), name
+     schema = json.loads((root / "fleet-event-log-v1.schema.json").read_text(encoding="utf-8"))
+     errors = list(jsonschema.Draft7Validator(schema).iter_errors(record))
+     assert not errors, [e.message for e in errors]
++
++
++def test_eth_dual_ema_is_a_registered_event_project(tmp_path):
++    """v0.30.57：ETH雙均線組合註冊前，它寫的事件會被 FleetEventLogError 拒絕。"""
++    assert PROJECT_CODE_PREFIXES["eth-dual-ema"] == "ETH"
++    path = tmp_path / "log.jsonl"
++    record = append_fleet_event(path, project="eth-dual-ema", code="STATE_LOST", risk_tier="R3", summary="x")
++    assert record["code"] == "STATE_LOST" and read_fleet_events(path)[0]["project"] == "eth-dual-ema"
++    assert catalog_code("eth-dual-ema", "STATE_LOST") == "ETH.STATE_LOST"
++    with pytest.raises(FleetEventLogError, match="unknown project"):
++        append_fleet_event(path, project="eth_dual_ema", code="X")
+diff --git a/tests/test_ops_export.py b/tests/test_ops_export.py
+index fec3dd9..cc0fb62 100644
+--- a/tests/test_ops_export.py
++++ b/tests/test_ops_export.py
+@@ -325,3 +325,18 @@ def test_every_schema_code_pattern_accepts_every_registered_project_prefix():
+                     walk(v)
+         walk(json.loads(text))
+     assert seen >= 4
++
++
++def test_eth_dual_ema_events_are_exported_unnumbered_until_its_entries_exist(paths):
++    """v0.30.57：條目還沒進目錄時，事件照樣匯出（標未編號、保留事件自己的風險級別與說明），不丟棄，也通過匯出契約。"""
++    log, queue = paths
++    _event(log, project="eth-dual-ema", code="ORDER_OUTCOME_UNKNOWN", risk_tier="R3", details={"notice_text": "28/55 線安全暫停"})
++    _event(log, project="eth-dual-ema", code="DATA_MISSING", risk_tier="R1")
++    open_error_request(queue, project="eth-dual-ema", code="STATE_LOST", risk_tier="R3", evidence={}, summary="x")
++    export = build_ops_export(log, queue, project="eth-dual-ema", catalog=CATALOG, now=NOW)
++    assert [n["code"] for n in export["notices"]] == ["ETH.ORDER_OUTCOME_UNKNOWN"]
++    assert export["notices"][0]["text"].startswith("【未編號】ORDER_OUTCOME_UNKNOWN") and "28/55 線安全暫停" in export["notices"][0]["text"]
++    assert [r["code"] for r in export["open_requests"]] == ["ETH.STATE_LOST"]
++    jsonschema = pytest.importorskip("jsonschema")
++    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
++    assert not list(jsonschema.Draft7Validator(schema).iter_errors(export))
+diff --git a/tests/test_rollout_registry.py b/tests/test_rollout_registry.py
+index 953bda6..162f73e 100644
+--- a/tests/test_rollout_registry.py
++++ b/tests/test_rollout_registry.py
+@@ -956,7 +956,7 @@ def test_every_verified_at_in_the_registry_is_the_check_date_its_archived_paragr
+ def test_trend_meteor_has_its_column_and_the_pending_mechanism_still_guards_the_next_project(registry, catalog, monkeypatch):
+     """v0.30.25：V11 的欄位與目錄條目一起補上（進度頁 1.6a）。`REGISTRY_PENDING_PROJECTS` 這個機制留著：之後有專案先寫事件、還沒有欄位時，它的代碼不能先進目錄。"""
+     import trade_alerts.rollout_registry as rr
+-    assert rr.REGISTRY_PENDING_PROJECTS == ()
++    assert rr.REGISTRY_PENDING_PROJECTS == ("eth-dual-ema",)        # v0.30.57：ETH雙均線組合先註冊事件，欄位與條目之後一起補
+     assert "trend-meteor" in STRATEGY_PROJECTS
+     assert owners("FLEET.ANYTHING") == STRATEGY_PROJECTS and "trend-meteor" in owners("FLEET.ANYTHING")      # 跨 repo 的條件現在也含流星池
+     assert owners("MET.LEDGER_DATA_QUALITY") == ("trend-meteor",)
+@@ -1258,3 +1258,13 @@ def test_every_ops_notify_status_rule_is_not_applicable_for_emits_event_in_every
+     assert len(rows) == 7
+     for row in rows:
+         assert {p: c["state"] for p, c in row["emits_event"].items()} == {p: "n/a" for p in row["emits_event"]}, row["code"]
++
++
++def test_eth_dual_ema_writes_events_but_its_codes_wait_for_its_column(registry, catalog):
++    """v0.30.57（進度頁 3.6）：有事件前綴、還沒有登記冊欄位——不算策略欄、FLEET 條件不含它，ETH. 條目不能先進目錄。"""
++    assert "eth-dual-ema" not in STRATEGY_PROJECTS and "eth-dual-ema" not in owners("FLEET.ANYTHING")
++    assert "eth-dual-ema" not in registry["projects"] and "eth-dual-ema" not in registry["sources"]
++    assert registry_problems(registry, catalog) == []
++    early = {**catalog["entries"][0], "code": "ETH.STATE_LOST", "project": "eth-dual-ema", "error_id": "ERR-999"}
++    problems = registry_problems(registry, {**catalog, "entries": [*catalog["entries"], early]})
++    assert any("ETH.STATE_LOST" in p and "no registry column yet" in p for p in problems)
