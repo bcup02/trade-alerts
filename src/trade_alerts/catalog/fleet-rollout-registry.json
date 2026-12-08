@@ -3665,7 +3665,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/income.py:179 的 sync 回報 failed 與缺口。"
+          "evidence": "eth_dual_ema/income.py:179 的 sync 回報 failed 與缺口；eth_dual_ema/wallet.py:296 核對前也會同步。"
         }
       },
       "emits_event": {

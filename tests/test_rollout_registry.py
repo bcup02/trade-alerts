@@ -1315,7 +1315,28 @@ def test_eth_manual_close_waits_for_the_present_state_and_only_reduces(catalog):
         steps = "".join(_eth(catalog, code)["operator_message"]["steps"])
         for needed in ("「現在」的部位與條件單", "只減倉", "不要下一般買單", "settle"):
             assert needed in steps, (code, needed)
-    assert "程式不認得這個空單" in "".join(_eth(catalog, "UNPROTECTED_POSITION")["operator_message"]["steps"])
+
+def test_eth_pause_code_does_not_say_whose_the_short_is(catalog):
+    """#427 BLOCK-04：安全暫停只保留第一個原因（executor._halt），不能用 STOP_MISSING 判斷程式認不認得空單。"""
+    entry = _eth(catalog, "UNPROTECTED_POSITION")
+    steps = "".join(entry["operator_message"]["steps"])
+    assert "不要用暫停代碼判斷" in steps and "有沒有在途的單" in steps
+    assert "不論目前的暫停代碼是什麼" in entry["auto_action"]
+    assert "STOP_MISSING＝" not in steps and "STOP_MISSING 暫停" not in entry["auto_action"]
+
+
+def test_eth_every_entry_that_settles_says_what_else_settle_needs(catalog):
+    """#427 BLOCK-05：部位範圍只是 settle 的一項條件；凡是叫人跑 settle 的條目都要寫其餘條件與被拒後維持暫停。"""
+    found = []
+    for entry in catalog["entries"]:
+        if entry["project"] != "eth-dual-ema":
+            continue
+        steps = "".join(entry["operator_message"]["steps"])
+        if "settle 指令" in steps:
+            found.append(entry["code"])
+            for needed in ("不代表 settle 一定成功", "都已經結束", "成交明細讀得齊", "被拒絕就維持安全暫停"):
+                assert needed in steps, (entry["code"], needed)
+    assert {"ETH.POSITION_MISMATCH", "ETH.LATE_ORDER"} <= set(found)
 
 
 def test_eth_failures_that_would_never_repeat_escalate_at_once(catalog):
