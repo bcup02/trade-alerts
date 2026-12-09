@@ -3058,7 +3058,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:115 狀態檔不見或不能採信時回報。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:115 狀態檔不見或不能採信時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3075,7 +3075,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3092,7 +3092,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3109,7 +3109,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3126,7 +3126,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3143,7 +3143,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3160,7 +3160,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3177,7 +3177,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3194,7 +3194,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3211,7 +3211,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3228,7 +3228,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3245,7 +3245,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3262,7 +3262,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3279,7 +3279,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3296,7 +3296,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3313,7 +3313,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3330,7 +3330,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:128 每筆未查的爭議各一則，查帳文字來自 eth_dual_ema/notices.py。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:128 每筆未查的爭議各一則，查帳文字來自 eth_dual_ema/notices.py；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3347,7 +3347,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:123 有空單沒有可依賴的停損時回報。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:123 有空單沒有可依賴的停損時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3364,7 +3364,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:125 狀態檔寫不進去時回報。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:125 狀態檔寫不進去時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3381,7 +3381,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:134 整輪沒跑完時回報（有空單或未結單的立刻，其餘連續多次）。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:134 整輪沒跑完時回報（有空單或未結單的立刻，其餘連續多次）；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3398,7 +3398,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:140 成交帳本連續多次沒有跟上時回報。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:140 成交帳本連續多次沒有跟上時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3415,7 +3415,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:142 開倉連續多天被拒或沒成交時回報。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:142 開倉連續多天被拒或沒成交時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3432,7 +3432,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:144 資金不足最小下單量時回報。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/alerts.py:144 資金不足最小下單量時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3449,7 +3449,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_request）對到這個代碼。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_request）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3466,7 +3466,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_mismatch）對到這個代碼。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_mismatch）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3483,7 +3483,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_one_sided）對到這個代碼。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_one_sided）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3500,7 +3500,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_unobserved）對到這個代碼。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_unobserved）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3517,7 +3517,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（halted）對到這個代碼。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（halted）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3534,7 +3534,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（refused）對到這個代碼。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（refused）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3551,7 +3551,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起（abandoned）與 eth_dual_ema/rebalance_alerts.py:49（逾時結束）回報，一年只告知一次。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起（abandoned）與 eth_dual_ema/rebalance_alerts.py:49（逾時結束）回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3568,7 +3568,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:49 年度因讀不到數值而沒判定時回報，一年只告知一次。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/rebalance_alerts.py:49 年度因讀不到數值而沒判定時回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3585,7 +3585,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起（no_funds）與 eth_dual_ema/rebalance_alerts.py:49（沒有可轉資金結束）回報，一年只告知一次。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起（no_funds）與 eth_dual_ema/rebalance_alerts.py:49（沒有可轉資金結束）回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3602,7 +3602,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:51 年度其餘的結束（含已完成）統一回報，一年只告知一次。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/rebalance_alerts.py:51 年度其餘的結束（含已完成）統一回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3619,7 +3619,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:52 再平衡狀態遺失時回報。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/rebalance_alerts.py:52 再平衡狀態遺失時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3636,7 +3636,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/sync_alerts.py:73 錢包核對判定不一致時回報。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/sync_alerts.py:73 錢包核對判定不一致時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3653,7 +3653,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/sync_alerts.py:78 證據不足時回報。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/sync_alerts.py:78 證據不足時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3670,7 +3670,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/sync_alerts.py:48 收益紀錄同步失敗與缺口時回報。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/sync_alerts.py:48 收益紀錄同步失敗與缺口時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3687,7 +3687,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/sync_alerts.py:100 成交送上 Google 表被退回、設定問題或超過一天時回報，被停放的列也走這一則。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/sync_alerts.py:100 成交送上 Google 表被退回、設定問題或超過一天時回報，被停放的列也走這一則；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3704,7 +3704,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/sync_alerts.py:118 資金費合計寫不進帳戶餘額總表時回報。；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "evidence": "eth_dual_ema/sync_alerts.py:118 資金費合計寫不進帳戶餘額總表時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     }
