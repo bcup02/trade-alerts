@@ -287,9 +287,9 @@
           "limit": "A1 流星版帳本目前沒有真倉交易，對帳只驗過空帳本；有交易之後的比對只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "每條線各寫一份 ledger_status.json（eth_dual_ema/reconcile.py）；維運通知要的是帳戶層級一份，還沒合併。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/status_merge.py:83 把兩條線的 ledger_status.json 合成通知目錄的一份（取最差、時間取較舊、被占用或沒產生這次報告的線算 UNKNOWN）；reconcile 指令結束時發布（eth_dual_ema/cli.py:606）。"
         }
       }
     },
@@ -323,7 +323,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "check-sheet 把兩條線帳本和同一分頁比，寫帳戶層級的 google_reconcile_status.json（eth_dual_ema/sheet_check.py）。還沒有排程。"
+          "evidence": "check-sheet 把兩條線帳本和同一分頁比，寫帳戶層級的 google_reconcile_status.json（eth_dual_ema/sheet_check.py）；再依固定格式驗證後放進通知目錄（eth_dual_ema/status_merge.py:187，指令端 eth_dual_ema/cli.py:473）。還沒有排程。"
         }
       }
     },
@@ -468,9 +468,9 @@
           "verified_at": "2026-11-19"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒寫匯出檔。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:541 把事件日誌轉成 ops_export.json（共用庫 write_ops_export）；每個指令與每輪結束時呼叫，之後由維運通知讀（3.6d 接線）。"
         }
       }
     },
@@ -715,9 +715,9 @@
           "verified_at": "2026-11-19"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "爭議提醒文字還寫「新加密策略」（eth_dual_ema/notices.py:32），要改成正式名稱。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "通知與查帳文字都用「ETH雙均線組合」（eth_dual_ema/alerts.py:52、eth_dual_ema/notices.py:33）。"
         }
       }
     },
@@ -900,8 +900,8 @@
         },
         "eth-dual-ema": {
           "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "還沒有送出任何通知；爭議提醒文字沒有錯誤編號。"
+          "phase": "eth-3.6d",
+          "reason": "事件帶完整錯誤代碼（ETH.*），通知標題由維運通知依代碼組出；接上維運通知後驗證送出的通知附編號。"
         }
       }
     },
@@ -2145,9 +2145,8 @@
           "limit": "A1 的 Google 表派送單元每 15 分鐘正常跑完，但佇列是空的（還沒有交易），這條路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒寫匯出檔。"
+          "state": "n/a",
+          "reason": "這支把被退回、被停放的列都用 ETH.SHEET_SYNC_FAILED 通知（eth_dual_ema/sync_alerts.py），不另發這個共用條目。"
         }
       }
     },
@@ -2222,9 +2221,8 @@
           "limit": "A1 的 Google 表派送單元每 15 分鐘正常跑完，但佇列是空的（還沒有交易），這條路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒寫匯出檔。"
+          "state": "n/a",
+          "reason": "這支把被退回、被停放的列都用 ETH.SHEET_SYNC_FAILED 通知（eth_dual_ema/sync_alerts.py），不另發這個共用條目。"
         }
       }
     },
@@ -3058,9 +3056,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:115 狀態檔不見或不能採信時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3075,9 +3073,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3092,9 +3090,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3109,9 +3107,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3126,9 +3124,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3143,9 +3141,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3160,9 +3158,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3177,9 +3175,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3194,9 +3192,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3211,9 +3209,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3228,9 +3226,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3245,9 +3243,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3262,9 +3260,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3279,9 +3277,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3296,9 +3294,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3313,9 +3311,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3330,9 +3328,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:128 每筆未查的爭議各一則，查帳文字來自 eth_dual_ema/notices.py；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3347,9 +3345,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:123 有空單沒有可依賴的停損時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3364,9 +3362,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:125 狀態檔寫不進去時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3381,9 +3379,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:134 整輪沒跑完時回報（有空單或未結單的立刻，其餘連續多次）；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3398,9 +3396,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:140 成交帳本連續多次沒有跟上時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3415,9 +3413,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:142 開倉連續多天被拒或沒成交時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3432,9 +3430,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:144 資金不足最小下單量時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3449,9 +3447,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_request）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3466,9 +3464,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_mismatch）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3483,9 +3481,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_one_sided）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3500,9 +3498,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_unobserved）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3517,9 +3515,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（halted）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3534,9 +3532,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（refused）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3551,9 +3549,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起（abandoned）與 eth_dual_ema/rebalance_alerts.py:49（逾時結束）回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3568,9 +3566,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:49 年度因讀不到數值而沒判定時回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3585,9 +3583,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起（no_funds）與 eth_dual_ema/rebalance_alerts.py:49（沒有可轉資金結束）回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3602,9 +3600,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:51 年度其餘的結束（含已完成）統一回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3619,9 +3617,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:52 再平衡狀態遺失時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3636,9 +3634,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/sync_alerts.py:73 錢包核對判定不一致時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3653,9 +3651,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/sync_alerts.py:78 證據不足時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3670,9 +3668,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/sync_alerts.py:48 收益紀錄同步失敗與缺口時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3687,9 +3685,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/sync_alerts.py:100 成交送上 Google 表被退回、設定問題或超過一天時回報，被停放的列也走這一則；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     },
@@ -3704,9 +3702,9 @@
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6c",
-          "reason": "策略還沒把這個狀況寫進事件日誌與匯出檔，也沒有通知。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/sync_alerts.py:118 資金費合計寫不進帳戶餘額總表時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
     }
@@ -3714,10 +3712,31 @@
   "recent_changes": [
     {
       "kind": "cap",
-      "id": "latch.resume_tool",
-      "type": "added",
+      "id": "ops_export.writer",
+      "type": "updated",
       "project": "eth-dual-ema",
-      "note": "ETH雙均線組合加進登記冊（39 條錯誤條目）；程式只在開發分支，沒有任何已做，也還不會送出通知"
+      "note": "ETH雙均線組合：事件與匯出檔已在開發分支寫出（39 條錯誤條目的事件欄位改為已建好，2 條共用條目改為不適用）；帳本與 Google 表狀態合成一份；仍沒有部署、沒有通知送出"
+    },
+    {
+      "kind": "cap",
+      "id": "reconcile.ledger_status",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "兩條線的帳本狀態合成通知目錄的一份"
+    },
+    {
+      "kind": "cap",
+      "id": "docs.glossary_adopted",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "通知用正式名稱"
+    },
+    {
+      "kind": "cap",
+      "id": "notify.error_id",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "改等維運通知接線（3.6d）後驗證"
     }
   ]
 }
