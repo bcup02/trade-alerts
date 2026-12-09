@@ -1261,8 +1261,8 @@ def test_every_ops_notify_status_rule_is_not_applicable_for_emits_event_in_every
 
 
 def test_eth_dual_ema_has_its_column_and_nothing_in_it_is_live(registry, catalog):
-    """v0.30.58（進度頁 3.6b）：欄位、sources、39 條 ETH. 條目一起補上。程式只在開發分支，所以沒有任何一格是已做；
-    策略還沒寫事件與匯出檔，所以每條 ETH. 條目的事件格都是未做。"""
+    """v0.30.58（進度頁 3.6b）：欄位、sources、39 條 ETH. 條目一起補上。程式只在開發分支，所以沒有任何一格是已做。
+    3.6c 之後策略已把事件與匯出檔寫出來（開發分支），事件格是「已建好」；維運通知還沒接，所以通知相關格仍是未做。"""
     assert registry_problems(registry, catalog) == []
     assert registry["projects"]["eth-dual-ema"] == "ETH雙均線組合"
     assert registry["sources"]["eth-dual-ema"]["repo"] == "AI-for-column5/my-crypto-bot"
@@ -1272,10 +1272,12 @@ def test_eth_dual_ema_has_its_column_and_nothing_in_it_is_live(registry, catalog
     assert len(rows) == 36 + 2 * (9 + 39) and "done" not in {r["state"] for r in rows.values()}
     for entry in entries:
         assert rows[f"{entry['code']}:behaviour"]["state"] == "built", entry["code"]
-        assert rows[f"{entry['code']}:emits_event"]["state"] == "pending", entry["code"]
-    for key in ("capability:ops_export.writer", "capability:ops_notify.export_relay_enabled", "capability:notify.line_first_notice",
-                "capability:repair_bot.verified_close", "capability:runtime.status_snapshot", "capability:reconcile.ledger_status"):
+        assert rows[f"{entry['code']}:emits_event"]["state"] == "built", entry["code"]
+    for key in ("capability:ops_notify.export_relay_enabled", "capability:notify.line_first_notice", "capability:notify.error_id",
+                "capability:repair_bot.verified_close", "capability:runtime.status_snapshot"):
         assert rows[key]["state"] == "pending", key
+    for key in ("capability:ops_export.writer", "capability:reconcile.ledger_status", "capability:docs.glossary_adopted"):
+        assert rows[key]["state"] == "built", key
 
 
 def test_every_safety_pause_the_eth_strategy_publishes_has_an_entry(catalog):
