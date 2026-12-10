@@ -707,7 +707,7 @@ def test_every_eth_command_starts_the_way_the_strategy_writes_it(catalog):
                 assert command.startswith(ETH_COMMAND + " "), (code, command)
                 assert "<" not in command and ">" not in command, (code, command)    # nothing the shell redirects
                 found += 1
-    assert found == 39                                  # 39 in the steps; ai_prompt carries none (vetting rule)
+    assert found == 40                                  # 40 in the steps; ai_prompt carries none (vetting rule)
 
 
 @pytest.mark.parametrize("word", ["resume", "settle", "release", "init", "reviewed", "backfill", "rebalance-release",
@@ -741,6 +741,14 @@ def test_state_lost_checks_the_real_money_lock_and_account_before_going_back_onl
                    "不要為了恢復自己改這些設定", "授權"):
         assert needed in step, needed
     assert step.index("ETH_ACCOUNT=live") < step.index("STRATEGY_MODE=LIVE_ONLINE")       # checked before switching
+    # BLOCK-430-02B: the lock file must be valid for the testnet too
+    for needed in ("不論真倉或測試網都要有效", "DRY_RUN_ONLY=0 或 DRY_RUN_ONLY=1", "寫了兩次"):
+        assert needed in step, needed
+    assert step.index("不論真倉或測試網都要有效") < step.index("STRATEGY_MODE=DRY_RUN_ONLINE")
+    # BLOCK-430-02A: recovered = this round ended well (after the switch) AND neither line is halted or behind on its ledger
     after = step[step.index("STRATEGY_MODE=LIVE_ONLINE"):]
-    for needed in ("切完不等於已恢復", "eth-dual-ema-run.service", "策略下線", "設定有問題，沒有執行"):
-        assert needed in after, needed
+    for needed in ("切完不等於已恢復", "`date`", "ExecMainStartTimestamp", "晚於剛才記下的時間", "ExecMainStatus=0", "Result=success",
+                   "--host-env status --account live", '"halt" 都是 null', '"unledgered" 都是 0', "安全暫停中的線結束碼仍可能是 0",
+                   "RECONCILED", "就當作還沒恢復", "唯讀查"):
+        assert needed in step[step.index("`date`"):] if needed == "`date`" else needed in after, needed
+    assert step.index("`date`") < step.index("STRATEGY_MODE=LIVE_ONLINE")      # the time is taken before switching
