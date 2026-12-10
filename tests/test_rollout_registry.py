@@ -1387,7 +1387,7 @@ _ETH_READ_ONLY_CHECKS = (
     "cat /var/lib/eth-dual-ema-operations/dry-run-only.env",
     "sudo grep -E '^(ETH_ACCOUNT|ETH_ENABLE_LIVE_TRADING)=' /etc/eth-dual-ema/eth-dual-ema.env",
     "date",
-    "sudo systemctl show -p ExecMainStartTimestamp,ExecMainStatus,Result eth-dual-ema-run.service",
+    "sudo systemctl show -p ActiveState,ExecMainStartTimestamp,ExecMainExitTimestamp,ExecMainStatus,Result eth-dual-ema-run.service",
 )
 
 

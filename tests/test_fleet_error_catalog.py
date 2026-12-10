@@ -747,8 +747,14 @@ def test_state_lost_checks_the_real_money_lock_and_account_before_going_back_onl
     assert step.index("不論真倉或測試網都要有效") < step.index("STRATEGY_MODE=DRY_RUN_ONLINE")
     # BLOCK-430-02A: recovered = this round ended well (after the switch) AND neither line is halted or behind on its ledger
     after = step[step.index("STRATEGY_MODE=LIVE_ONLINE"):]
-    for needed in ("切完不等於已恢復", "`date`", "ExecMainStartTimestamp", "晚於剛才記下的時間", "ExecMainStatus=0", "Result=success",
+    for needed in ("切完不等於已恢復", "ActiveState=inactive", "activating", "ExecMainStartTimestamp", "晚於剛才記下的時間",
+                   "ExecMainExitTimestamp 有值且晚於開始時間", "ExecMainStatus=0", "Result=success",
                    "--host-env status --account live", '"halt" 都是 null', '"unledgered" 都是 0', "安全暫停中的線結束碼仍可能是 0",
-                   "RECONCILED", "就當作還沒恢復", "唯讀查"):
-        assert needed in step[step.index("`date`"):] if needed == "`date`" else needed in after, needed
-    assert step.index("`date`") < step.index("STRATEGY_MODE=LIVE_ONLINE")      # the time is taken before switching
+                   "重新跑一次 reconcile", "RECONCILED", "不能拿切換前的報告代替", "就當作還沒恢復", "唯讀查"):
+        assert needed in after, needed
+    # BLOCK-430-02C: the time is taken only after the switch is written and read back, so a round started before it
+    # (possibly still OFFLINE) cannot pass as the first round back online
+    switch = step.index("STRATEGY_MODE=DRY_RUN_ONLINE")
+    read_back = step.index("`cat /var/lib/eth-dual-ema-operations/strategy-mode.env`", switch)
+    assert switch < read_back < step.index("`date`") < step.index("ExecMainStartTimestamp")
+    assert step.index("ExecMainStartTimestamp") < step.index("--host-env status ") < step.index("重新跑一次 reconcile")
