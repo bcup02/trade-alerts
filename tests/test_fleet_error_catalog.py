@@ -256,6 +256,7 @@ _TOOL_HOMES = {
     "momentum": ("mexc-4h-momentum-trailing-stop", "mexc-momentum"),
     "btc-competition": ("btc-bull-market-competition", "btc-competition"),
     "trend-meteor": ("trend-meteor", "trend-meteor"),
+    "eth-dual-ema": ("eth-dual-ema", "eth-dual-ema"),    # /opt/eth-dual-ema, not the repo's name (v0.30.59)
 }
 _TOOL_WORDS = re.compile(r"resume|safe_halt_resume\.py|append_trade_correction\.py|reconcile_apply\.py")
 
@@ -677,3 +678,42 @@ def test_meteor_resume_entries_share_one_pending_gate_and_one_start_warning(cata
     for error_id in _METEOR_RESUME_ENTRIES:
         start = next(s for s in _steps(catalog, error_id) if "sudo systemctl start trend-meteor-bot.service" in s)
         assert start.startswith(shared), error_id
+
+
+# --- 3.6d-3 (v0.30.59): ETH steps carry commands a person pastes on the host --------------------------------------------
+ETH_COMMAND = "cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env"
+
+
+def _eth_texts(catalog):
+    for entry in catalog["entries"]:
+        if entry["code"].startswith("ETH."):
+            message = entry["operator_message"]
+            yield entry["code"], list(message["steps"]) + [message.get("ai_prompt", "")]
+
+
+def test_eth_entries_no_longer_name_the_command_without_how_to_type_it(catalog):
+    """The bare 'python3 -m eth_dual_ema' could not run on the host (no environment file, wrong directory and user)."""
+    for code, texts in _eth_texts(catalog):
+        for text in texts:
+            assert "python3 -m eth_dual_ema" not in text and "不確定怎麼打就請 Claude 給完整指令" not in text, code
+
+
+def test_every_eth_command_starts_the_way_the_strategy_writes_it(catalog):
+    """my-crypto-bot's notices.COMMAND; the strategy's own tests parse every one of these with its real parser."""
+    found = 0
+    for code, texts in _eth_texts(catalog):
+        for text in texts:
+            for command in re.findall(r"`([^`]*eth_dual_ema[^`]*)`", text):
+                assert command.startswith(ETH_COMMAND + " "), (code, command)
+                assert "<" not in command and ">" not in command, (code, command)    # nothing the shell redirects
+                found += 1
+    assert found == 39                                  # 39 in the steps; ai_prompt carries none (vetting rule)
+
+
+@pytest.mark.parametrize("word", ["resume", "settle", "release", "init", "reviewed", "backfill", "rebalance-release",
+                                  "rebalance-create", "wallet-check"])
+def test_an_eth_entry_that_asks_for_a_command_gives_it(catalog, word):
+    for code, texts in _eth_texts(catalog):
+        steps = texts[:-1]
+        if any(re.search(rf"(?<![-\w]){word} 指令", step) for step in steps):
+            assert any(f"--host-env {word} " in step for step in steps), (code, word)

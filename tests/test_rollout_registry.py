@@ -1380,14 +1380,21 @@ def test_eth_every_release_gives_all_of_its_conditions(catalog):
             assert needed in _eth_steps(catalog, code), (code, needed)
 
 
-def test_eth_entry_texts_promise_no_delivery_and_paste_no_commands(catalog):
-    """目前沒有任何通知會送出、主機上也還沒有部署：條目文字不承諾提醒或送達，不放可貼的終端機指令（部署時才定案），追查指令一律要求只讀。"""
+def test_eth_entry_texts_promise_no_delivery_and_paste_no_unvetted_commands(catalog):
+    """目前沒有任何通知會送出：條目文字不承諾提醒或送達，追查指令一律要求只讀。
+    v0.30.59（3.6d-3）起步驟裡有主機上可貼的指令（安裝位置在 3.6d-1 定案）；指令只能是策略自己的寫法，
+    格式由 test_fleet_error_catalog 的 ETH 測試與 test_pasted_commands_run_as_the_service_account_from_the_repo_directory 把關。"""
     for entry in catalog["entries"]:
         if entry["project"] != "eth-dual-ema":
             continue
         text = json.dumps(entry["operator_message"], ensure_ascii=False) + entry["auto_action"]
-        for banned in ("會通知", "持續提醒", "已通知", "LINE 通知你", "`"):
+        for banned in ("會通知", "持續提醒", "已通知", "LINE 通知你"):
             assert banned not in text, (entry["code"], banned)
+        for span in re.findall(r"`([^`]*)`", text):
+            assert (span.startswith("cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env ")
+                    or span in ("--replace-unreadable", "--order")
+                    or re.fullmatch(r"echo STRATEGY_MODE=(OFFLINE|LIVE_ONLINE|DRY_RUN_ONLINE) \| sudo tee "
+                                    r"/var/lib/eth-dual-ema-operations/strategy-mode\.env", span)), (entry["code"], span)
         prompt = entry["operator_message"].get("ai_prompt")
         if prompt is not None:
             assert "只查不改" in prompt, entry["code"]
