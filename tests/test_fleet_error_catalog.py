@@ -256,6 +256,7 @@ _TOOL_HOMES = {
     "momentum": ("mexc-4h-momentum-trailing-stop", "mexc-momentum"),
     "btc-competition": ("btc-bull-market-competition", "btc-competition"),
     "trend-meteor": ("trend-meteor", "trend-meteor"),
+    "eth-dual-ema": ("eth-dual-ema", "eth-dual-ema"),    # /opt/eth-dual-ema, not the repo's name (v0.30.59)
 }
 _TOOL_WORDS = re.compile(r"resume|safe_halt_resume\.py|append_trade_correction\.py|reconcile_apply\.py")
 
@@ -677,3 +678,83 @@ def test_meteor_resume_entries_share_one_pending_gate_and_one_start_warning(cata
     for error_id in _METEOR_RESUME_ENTRIES:
         start = next(s for s in _steps(catalog, error_id) if "sudo systemctl start trend-meteor-bot.service" in s)
         assert start.startswith(shared), error_id
+
+
+# --- 3.6d-3 (v0.30.59): ETH steps carry commands a person pastes on the host --------------------------------------------
+ETH_COMMAND = "cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env"
+
+
+def _eth_texts(catalog):
+    for entry in catalog["entries"]:
+        if entry["code"].startswith("ETH."):
+            message = entry["operator_message"]
+            yield entry["code"], list(message["steps"]) + [message.get("ai_prompt", "")]
+
+
+def test_eth_entries_no_longer_name_the_command_without_how_to_type_it(catalog):
+    """The bare 'python3 -m eth_dual_ema' could not run on the host (no environment file, wrong directory and user)."""
+    for code, texts in _eth_texts(catalog):
+        for text in texts:
+            assert "python3 -m eth_dual_ema" not in text and "不確定怎麼打就請 Claude 給完整指令" not in text, code
+
+
+def test_every_eth_command_starts_the_way_the_strategy_writes_it(catalog):
+    """my-crypto-bot's notices.COMMAND; the strategy's own tests parse every one of these with its real parser."""
+    found = 0
+    for code, texts in _eth_texts(catalog):
+        for text in texts:
+            for command in re.findall(r"`([^`]*eth_dual_ema[^`]*)`", text):
+                assert command.startswith(ETH_COMMAND + " "), (code, command)
+                assert "<" not in command and ">" not in command, (code, command)    # nothing the shell redirects
+                found += 1
+    assert found == 40                                  # 40 in the steps; ai_prompt carries none (vetting rule)
+
+
+@pytest.mark.parametrize("word", ["resume", "settle", "release", "init", "reviewed", "backfill", "rebalance-release",
+                                  "rebalance-create", "wallet-check"])
+def test_an_eth_entry_that_asks_for_a_command_gives_it(catalog, word):
+    for code, texts in _eth_texts(catalog):
+        steps = texts[:-1]
+        if any(re.search(rf"(?<![-\w]){word} 指令", step) for step in steps):
+            assert any(f"--host-env {word} " in step for step in steps), (code, word)
+
+
+def _state_lost_steps(catalog):
+    return next(e for e in catalog["entries"] if e["code"] == "ETH.STATE_LOST")["operator_message"]["steps"]
+
+
+def test_state_lost_waits_for_the_running_round_before_initialising(catalog):
+    """BLOCK-430-01: run reads the mode once at its start, so OFFLINE stops only the rounds that start later."""
+    steps = _state_lost_steps(catalog)
+    offline = next(i for i, step in enumerate(steps) if "STRATEGY_MODE=OFFLINE" in step)
+    init = next(i for i, step in enumerate(steps) if "--host-env init " in step)
+    assert offline < init
+    for needed in ("`cat /var/lib/eth-dual-ema-operations/strategy-mode.env`", "`sudo systemctl is-active eth-dual-ema-run.service`",
+                   "inactive 或 failed", "activating", "手動在跑 run", "維持下線、不要初始化"):
+        assert needed in steps[offline], needed
+
+
+def test_state_lost_checks_the_real_money_lock_and_account_before_going_back_online(catalog):
+    """BLOCK-430-02: LIVE_ONLINE alone runs nothing while the lock or the switch is off, and ETH_ACCOUNT is not checked."""
+    step = next(step for step in _state_lost_steps(catalog) if "STRATEGY_MODE=LIVE_ONLINE" in step)
+    for needed in ("DRY_RUN_ONLY=0", "ETH_ENABLE_LIVE_TRADING=true", "ETH_ACCOUNT=live", "ETH_ACCOUNT=demo",
+                   "不要為了恢復自己改這些設定", "授權"):
+        assert needed in step, needed
+    assert step.index("ETH_ACCOUNT=live") < step.index("STRATEGY_MODE=LIVE_ONLINE")       # checked before switching
+    # BLOCK-430-02B: the lock file must be valid for the testnet too
+    for needed in ("不論真倉或測試網都要有效", "DRY_RUN_ONLY=0 或 DRY_RUN_ONLY=1", "寫了兩次"):
+        assert needed in step, needed
+    assert step.index("不論真倉或測試網都要有效") < step.index("STRATEGY_MODE=DRY_RUN_ONLINE")
+    # BLOCK-430-02A: recovered = this round ended well (after the switch) AND neither line is halted or behind on its ledger
+    after = step[step.index("STRATEGY_MODE=LIVE_ONLINE"):]
+    for needed in ("切完不等於已恢復", "ActiveState=inactive", "activating", "ExecMainStartTimestamp", "晚於剛才記下的時間",
+                   "ExecMainExitTimestamp 有值且晚於開始時間", "ExecMainStatus=0", "Result=success",
+                   "--host-env status --account live", '"halt" 都是 null', '"unledgered" 都是 0', "安全暫停中的線結束碼仍可能是 0",
+                   "重新跑一次 reconcile", "RECONCILED", "不能拿切換前的報告代替", "就當作還沒恢復", "唯讀查"):
+        assert needed in after, needed
+    # BLOCK-430-02C: the time is taken only after the switch is written and read back, so a round started before it
+    # (possibly still OFFLINE) cannot pass as the first round back online
+    switch = step.index("STRATEGY_MODE=DRY_RUN_ONLINE")
+    read_back = step.index("`cat /var/lib/eth-dual-ema-operations/strategy-mode.env`", switch)
+    assert switch < read_back < step.index("`date`") < step.index("ExecMainStartTimestamp")
+    assert step.index("ExecMainStartTimestamp") < step.index("--host-env status ") < step.index("重新跑一次 reconcile")
