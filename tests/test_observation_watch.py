@@ -2611,3 +2611,116 @@ def test_yearly_rebalance_only_the_yearly_reminder_can_be_confirmed(tmp_path, ca
 
 def test_yearly_rebalance_is_registered_for_f103():
     assert {c.id: c.covers for c in ow.CHECKS}["yearly-rebalance"] == ("f-103",)
+
+
+# --- 3.6d-4: ETH雙均線組合's yearly rebalance --------------------------------------------------------------------------
+
+ETH_A1, ETH_DEV = ow.ETH_REBALANCE["a1"][1], ow.ETH_REBALANCE["dev"][1]
+
+
+def eth_doc(account="live", phase="idle", year=None, outcome=None, **more):
+    return json.dumps({"schema_version": "eth-dual-ema-rebalance/v1", "account": account, "phase": phase, "year": year,
+                       "outcome": outcome, **more})
+
+
+def eth_run(files, now, previous=None):
+    r = FakeRemote({(host, path): text for (host, path), text in files.items()})
+    return ow.check_eth_rebalance(ow.Context(r, now, previous or {}))
+
+
+ETH_JAN = datetime(2028, 1, 3, 2, 0, tzinfo=timezone.utc)
+ETH_LATE = datetime(2028, 1, 9, 0, 0, tzinfo=timezone.utc)
+
+
+def test_eth_rebalance_reads_only_the_two_whitelisted_files_and_is_registered():
+    assert ETH_A1 == "/var/lib/eth-dual-ema/live/rebalance.json" and ETH_DEV == "/var/lib/eth-dual-ema/demo/rebalance.json"
+    assert {ETH_A1, ETH_DEV} <= ow.ALLOWED_PATHS
+    assert "/var/lib/eth-dual-ema/live/state.json" not in ow.ALLOWED_PATHS
+    assert {c.id: c.covers for c in ow.CHECKS}["eth-rebalance"] == ("f-111",)
+
+
+def test_eth_rebalance_not_installed_anywhere_waits():
+    result = eth_run({}, ETH_JAN)
+    assert result.state == ow.WAITING and "還沒啟用" in result.summary and result.extra == {"hosts": {}}
+
+
+@pytest.mark.parametrize("phase", ["reducing", "awaiting_transfer", "adding", "restoring", "halted"])
+def test_eth_rebalance_tells_each_step_once_and_asks_a_person(phase):
+    result = eth_run({("a1", ETH_A1): eth_doc(phase=phase, year=2028)}, ETH_JAN)
+    assert result.state == ow.OBSERVED and result.needs_human and not result.closable
+    assert result.key == f"a1-2028-{phase}"
+    assert "first_seen" in result.extra["hosts"]["a1"] and "dev" not in result.extra["hosts"]
+
+
+def test_eth_rebalance_closed_this_year_asks_for_the_app_check():
+    result = eth_run({("a1", ETH_A1): eth_doc(phase="closed", year=2028, outcome="completed"),
+                      ("dev", ETH_DEV): eth_doc(account="demo")}, ETH_JAN)
+    assert result.state == ow.OBSERVED and result.key == "a1-2028-closed-completed" and "幣安 App" in result.evidence[0]
+
+
+def test_eth_rebalance_last_years_result_is_quiet_outside_the_window():
+    result = eth_run({("a1", ETH_A1): eth_doc(phase="closed", year=2027, outcome="completed")},
+                     datetime(2028, 6, 1, tzinfo=timezone.utc))
+    assert result.state == ow.WAITING and "2029/01/01" in result.summary
+
+
+def test_eth_rebalance_unjudged_year_fails_only_for_a_file_seen_before_the_7th():
+    files = {("a1", ETH_A1): eth_doc(phase="closed", year=2027, outcome="completed")}
+    early = {"hosts": {"a1": {"first_seen": "2027-12-20T00:00:00+00:00"}}}
+    assert eth_run(files, ETH_LATE - timedelta(minutes=1), early).state == ow.WAITING        # still inside the strategy's grace
+    failed = eth_run(files, ETH_LATE, early)
+    assert failed.state == ow.FAILED and failed.key == "a1-2028-unjudged" and not failed.needs_human
+    created_late = {"hosts": {"a1": {"first_seen": "2028-01-07T00:00:00+00:00"}}}
+    assert eth_run(files, ETH_LATE, created_late).state == ow.WAITING                       # enabled too late for this year
+    first_time = eth_run(files, ETH_LATE)                                                     # the watcher had never seen it
+    assert first_time.state == ow.WAITING and first_time.extra["hosts"]["a1"]["first_seen"] == ETH_LATE.isoformat(timespec="seconds")
+
+
+def test_eth_rebalance_a_file_that_was_there_and_is_gone_fails():
+    seen = {"hosts": {"dev": {"first_seen": "2027-12-01T00:00:00+00:00"}}}
+    result = eth_run({}, ETH_JAN, seen)
+    assert result.state == ow.FAILED and result.key == "dev-missing"
+    assert result.extra["hosts"]["dev"]["first_seen"] == "2027-12-01T00:00:00+00:00"   # remembered, so it keeps failing
+
+
+def test_eth_rebalance_failure_on_one_host_still_shows_the_other():
+    seen = {"hosts": {"dev": {"first_seen": "2027-12-01T00:00:00+00:00"}}}
+    result = eth_run({("a1", ETH_A1): eth_doc(phase="awaiting_transfer", year=2028)}, ETH_JAN, seen)
+    assert result.state == ow.FAILED and result.key == "a1-2028-awaiting_transfer+dev-missing"
+    assert "等你轉帳" in result.summary and "不見了" in result.summary
+
+
+@pytest.mark.parametrize("text", [
+    "not json", "[]", eth_doc(account="demo"), eth_doc(phase="paused"), eth_doc(year="2028"), eth_doc(year=True),
+    eth_doc(year=1999), eth_doc(outcome="done"), eth_doc(phase="closed", year=2028), eth_doc(phase="closed", outcome="completed"),
+    eth_doc(phase="awaiting_transfer"), json.dumps({"account": "live", "phase": "idle", "year": None, "outcome": None}),
+])
+def test_eth_rebalance_a_file_it_does_not_understand_is_an_error(text):
+    with pytest.raises(ow.RemoteError):
+        eth_run({("a1", ETH_A1): text}, ETH_JAN)
+
+
+def test_eth_rebalance_an_unreadable_host_is_an_error_not_a_missing_file():
+    class Refusing(FakeRemote):
+        def read(self, host, path):
+            if host == "dev":
+                raise ow.RemoteError("dev: cat exit 1: Permission denied")
+            return super().read(host, path)
+
+    with pytest.raises(ow.RemoteError):
+        ow.check_eth_rebalance(ow.Context(Refusing(), ETH_JAN, {}))
+
+
+def test_eth_rebalance_keeps_what_it_has_seen_through_a_broken_run(tmp_path):
+    check = next(c for c in ow.CHECKS if c.id == "eth-rebalance")
+    files = {("a1", ETH_A1): eth_doc()}
+    state = {"items": ow.run_checks(FakeRemote(files), ETH_JAN, {}, [check])}
+    first = state["items"]["eth-rebalance"]["extra"]["hosts"]["a1"]["first_seen"]
+
+    class Broken(FakeRemote):
+        def read(self, host, path):
+            raise ow.RemoteError("unreachable")
+
+    state = {"items": ow.run_checks(Broken(), ETH_JAN + timedelta(hours=1), state, [check])}
+    assert state["items"]["eth-rebalance"]["state"] == ow.ERROR
+    assert state["items"]["eth-rebalance"]["extra"]["hosts"]["a1"]["first_seen"] == first

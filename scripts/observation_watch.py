@@ -93,6 +93,11 @@ V11_HEARTBEAT = f"{V11_DIR}/meteor-state/heartbeat.json"
 V11_LEDGER_STATUS = f"{V11_DIR}/meteor-audit/ledger_status.json"
 V11_LEDGER = f"{V11_DIR}/meteor-audit/trading_ledger.jsonl"
 
+#: 3.6d-4：ETH雙均線組合的年度再平衡狀態檔（my-crypto-bot ``eth_dual_ema/rebalance.py``，``ETH_DATA_DIR/<帳戶>/rebalance.json``）。
+#: 開發機跑測試網（demo），正式機跑真倉（live）；這支策略還沒裝的主機上檔案不存在。
+ETH_DATA_DIR = "/var/lib/eth-dual-ema"
+ETH_REBALANCE = {"a1": ("live", f"{ETH_DATA_DIR}/live/rebalance.json"), "dev": ("demo", f"{ETH_DATA_DIR}/demo/rebalance.json")}
+
 
 def _allowed_paths() -> frozenset[str]:
     """Exactly the files the checks below read -- nothing else under /opt, /var/lib or anywhere is readable."""
@@ -103,6 +108,7 @@ def _allowed_paths() -> frozenset[str]:
     paths |= {audit(key, "fleet_event_log.jsonl") for key in ("seykota", "momentum", "btc-competition")}
     paths |= {V11_STATE, V11_HEARTBEAT, V11_LEDGER_STATUS, V11_LEDGER}
     paths.add(f"/opt/{REPOS['mycrypto']}/state/state.json")      # x5b: a moved stop shows up only as a new stop_plan_order_id
+    paths |= {path for _, path in ETH_REBALANCE.values()}
     return frozenset(paths)
 
 
@@ -1390,6 +1396,109 @@ def check_yearly_rebalance(ctx: Context) -> Result:
                   needs_human=True, key=f"{year}-due-w{week}", tail="確認今年做完之前，每 7 天提醒一次。")
 
 
+ETH_REBALANCE_SCHEMA = "eth-dual-ema-rebalance/v1"
+#: the phases and outcomes of ``eth_dual_ema/rebalance.py`` -- anything else is a file this check does not understand
+ETH_REBALANCE_ACTIVE = {"reducing": "正在把金額多的那條線減倉，好讓要轉的錢轉得出去",
+                        "awaiting_transfer": "等你轉帳：照 LINE 通知的金額與方向，在幣安 App 從一個子帳戶轉到另一個",
+                        "adding": "已經看到轉帳，正在把收到錢的那條線加倉",
+                        "restoring": "轉帳沒有在期限內到，正在把減掉的部位加回"}
+ETH_REBALANCE_OUTCOMES = {"below_threshold": "兩邊差距沒超過門檻，不用調", "no_reading": "判定期內一直讀不到兩邊權益，今年沒調",
+                          "no_funds": "減倉後沒有錢可以轉，已加回，今年沒調", "completed": "轉帳與加倉都完成",
+                          "timed_out": "等轉帳逾時，已加回，今年沒調", "closed_by_person": "由人工指令結束"}
+ETH_REBALANCE_PHASES = frozenset({"idle", "halted", "closed", *ETH_REBALANCE_ACTIVE})
+#: the strategy judges on each day from 1 January to 7 January (UTC) and closes the year itself on the 8th; a file seen
+#: before the 7th that still has no result for the year once the 9th has begun means the judgement never happened
+ETH_REBALANCE_SEEN_BEFORE = timedelta(days=6)
+ETH_REBALANCE_DEADLINE = timedelta(days=8)
+_ETH_HOST_LABELS = {"a1": "正式機真倉", "dev": "開發機測試網"}
+
+
+def _eth_rebalance_doc(text: str, account: str, path: str) -> dict[str, Any]:
+    """The few fields this check judges, each checked to be one the strategy can write; anything else is an error
+    (a file nobody understands must never read as "nothing is happening")."""
+    try:
+        doc = json.loads(text)
+    except ValueError as exc:
+        raise RemoteError(f"{path}: not JSON ({exc})") from exc
+    if not isinstance(doc, dict) or doc.get("schema_version") != ETH_REBALANCE_SCHEMA or doc.get("account") != account:
+        raise RemoteError(f"{path}: not a rebalance state of the {account} account")
+    phase, year, outcome = doc.get("phase"), doc.get("year"), doc.get("outcome")
+    if phase not in ETH_REBALANCE_PHASES:
+        raise RemoteError(f"{path}: unknown phase {str(phase)[:40]!r}")
+    if year is not None and (isinstance(year, bool) or not isinstance(year, int) or not 2020 <= year <= 2200):
+        raise RemoteError(f"{path}: the year is not a year")
+    if outcome is not None and outcome not in ETH_REBALANCE_OUTCOMES:
+        raise RemoteError(f"{path}: unknown outcome {str(outcome)[:40]!r}")
+    if phase == "closed" and (year is None or outcome is None):
+        raise RemoteError(f"{path}: a closed rebalance without its year or outcome")
+    if phase != "idle" and phase != "closed" and year is None:
+        raise RemoteError(f"{path}: a rebalance under way without its year")
+    return {"phase": phase, "year": year, "outcome": outcome}
+
+
+def check_eth_rebalance(ctx: Context) -> Result:
+    """3.6d-4（規格第五節）：ETH雙均線組合的年度再平衡，正式機真倉與開發機測試網各讀一份狀態檔。
+
+    * 進行中（減倉、等轉帳、加倉、加回）或停住：告訴你一次（每個階段一次），要人做的事以策略的 LINE 通知為準；
+    * 今年已結束：告訴你結果，請你在幣安 App 核對兩個子帳戶；
+    * 失敗：狀態檔之前讀得到、現在不見了；或檔案在 1/7 之前就在，到 1/9 還沒有今年的結果（判定沒有發生）；
+    * 還沒裝、還沒啟用（沒有檔案、也沒讀到過）或不在判定期：等待。
+
+    讀不到（不是「檔案不存在」）或看不懂一律是檢查出錯，不當作沒事。只讀，不下判斷以外的任何事。"""
+    year = ctx.now.year
+    opens = datetime(year, 1, 1, tzinfo=timezone.utc)
+    hosts = {host: dict(seen) for host, seen in (ctx.previous.get("hosts") or {}).items() if host in ETH_REBALANCE}
+    found: list[tuple[str, str, str, list[str]]] = []          # (state, key, summary, evidence) per host
+    for host, (account, path) in ETH_REBALANCE.items():
+        label, known = _ETH_HOST_LABELS[host], hosts.get(host, {})
+        try:
+            text = ctx.remote.read(host, path)
+        except RemoteFileMissing:
+            if known.get("first_seen"):
+                found.append((FAILED, f"{host}-missing", f"{label}的年度再平衡狀態檔不見了（{taipei_text(known['first_seen'])}起讀得到）",
+                              ["策略不會把不見的檔案當成重新開始，會停下這件事；照 ETH 條目的狀態檔遺失處理，不要自己重建"]))
+            else:
+                found.append((WAITING, "", f"{label}：還沒啟用年度再平衡（沒有狀態檔）", []))
+            continue
+        doc = _eth_rebalance_doc(text, account, path)
+        if not known.get("first_seen"):
+            known = {"first_seen": ctx.now.isoformat(timespec="seconds")}
+        hosts[host] = known
+        phase, doc_year = doc["phase"], doc["year"]
+        if phase in ETH_REBALANCE_ACTIVE:
+            found.append((OBSERVED, f"{host}-{doc_year}-{phase}", f"{label} {doc_year} 年度再平衡：{ETH_REBALANCE_ACTIVE[phase]}",
+                          ["要做的事與金額以策略的 LINE 通知為準；這裡只是告訴你目前在哪一步"]))
+        elif phase == "halted":
+            found.append((OBSERVED, f"{host}-{doc_year}-halted", f"{label} {doc_year} 年度再平衡停住了，要人處理",
+                          ["照策略的 LINE 通知與風險登記冊的 ETH 再平衡條目處理；不確定就請我唯讀查"]))
+        elif phase == "closed" and doc_year == year:
+            found.append((OBSERVED, f"{host}-{year}-closed-{doc['outcome']}",
+                          f"{label} {year} 年度再平衡已結束：{ETH_REBALANCE_OUTCOMES[doc['outcome']]}",
+                          ["請在幣安 App 核對兩個子帳戶的餘額與劃轉紀錄，跟我說一聲，我再到主機核對後標記處理完"]))
+        else:
+            first = parse_time(known.get("first_seen"))
+            had = f"目前是 {doc_year} 年的結果" if doc_year is not None else "還沒有任何一年的結果"
+            if ctx.now >= opens + ETH_REBALANCE_DEADLINE and first is not None and first < opens + ETH_REBALANCE_SEEN_BEFORE:
+                found.append((FAILED, f"{host}-{year}-unjudged",
+                              f"{label}：已過 1/1～1/7 的判定期，狀態檔還沒有 {year} 年的結果（{had}）",
+                              ["策略應該在判定期內自己判定、或在 1/8 把今年記成讀不到權益；兩者都沒有，代表每日執行沒有跑到這一步",
+                               "請我唯讀查這台主機的 run 單元與狀態檔"]))
+            elif ctx.now < opens + ETH_REBALANCE_DEADLINE:
+                found.append((WAITING, "", f"{label}：{year} 年度再平衡判定期中（{had}）", []))
+            else:
+                found.append((WAITING, "", f"{label}：下一次判定從 {year + 1}/01/01 開始（{had}）", []))
+    extra = {"hosts": hosts}
+    for state in (FAILED, OBSERVED):          # a failure on one host is told together with what the other is doing
+        picked = [entry for entry in found if entry[0] == state or (state == FAILED and entry[0] == OBSERVED)]
+        if not any(entry[0] == state for entry in picked):
+            continue
+        if picked:
+            return Result(state, "；".join(summary for _, _, summary, _ in picked),
+                          [line for *_, evidence in picked for line in evidence], needs_human=state == OBSERVED,
+                          key="+".join(key for _, key, _, _ in picked), extra=extra)
+    return Result(WAITING, "；".join(summary for _, _, summary, _ in found), extra=extra)
+
+
 CHECKS: tuple[Check, ...] = (
     Check("sheet-tab-names", "兩支策略的新交易走新分頁名", ("f-26",), check_sheet_tab_names),
     Check("competition-fill", "競賽策略現貨成交送上表", ("e-2",), check_competition_fill),
@@ -1398,6 +1507,7 @@ CHECKS: tuple[Check, ...] = (
     Check("health-publish", "維運讀數發布單元兩台連續正常", ("f-45",), check_health_publish),
     Check("dust-convert", "競賽策略第一次真實粉塵轉換", ("f-66",), check_dust_convert),
     Check("yearly-rebalance", "競賽策略與競賽策略・流星版每年各半調回的提醒", ("f-103",), check_yearly_rebalance),
+    Check("eth-rebalance", "ETH雙均線組合年度再平衡：正式機真倉與開發機測試網", ("f-111",), check_eth_rebalance),
     Check("competition-paxg", "A1 競賽策略第一批 PAXG 成交：帳本、Google 表對帳，請人工看表與幣安 App", ("phase-r033-p4",), check_competition_paxg),
     Check("a1-stable", "A1 兩支策略與主機讀數連續正常（x8、f-63、x5 的穩定天數）", ("phase-x8", "f-63", "phase-x5"), check_a1_stable),
     Check("crypto-one-entry-a-day", "A1 加密策略同一個 UTC 日只進場一次", ("f-63",), check_crypto_one_entry_a_day),

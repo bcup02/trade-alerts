@@ -66,7 +66,16 @@ python3 /opt/observation-watch/observation_watch.py ack <check-id>  # 這一項�
 - 確認完成之前每 7 天提醒一次。有持倉而延後時，不會在「變成空手」那一刻另外通知，要靠每週提醒與開工時查。
 - **當年只在確認後停止提醒**：使用者確認做完（或不用做）之後，AI 用 `observation-report report --json` 取出那一則的 `state:key`，執行 `observation-report confirm yearly-rebalance --key <state:key>`。已經換成新的一週就拒絕，重新取目前那一則。一般的 `ack` 只是不重複同一則，永遠不代表年度完成。
 - 跨年沒確認的舊年度不累積：新年度重新提醒。偵測狀態檔遺失時，已確認的年度會再提醒一次。
-- 加密策略的年度再平衡不在這裡，隨那支新策略一起做（進度頁 `phase-cry2-p3`）。
+- 加密策略（ETH雙均線組合）的年度再平衡是下一節的 `eth-rebalance`。
+
+## ETH雙均線組合的年度再平衡（`eth-rebalance`，f-111）
+規格第五節（2026-12-03 使用者要求）：年度再平衡要有程式追蹤、AI 檢查、人工確認三種。這個檢查是「程式追蹤」那一項：讀策略自己的再平衡狀態檔，**只轉述它在哪一步**，金額與要做的事以策略的 LINE 通知為準。
+
+- 讀兩個檔案：正式機 `/var/lib/eth-dual-ema/live/rebalance.json`（真倉）、開發機 `/var/lib/eth-dual-ema/demo/rebalance.json`（測試網）。只看 `schema_version`、`account`、`phase`、`year`、`outcome`，每一欄都要是策略會寫的值，否則算檢查出錯。
+- 減倉、等轉帳、加倉、加回、停住：每個階段告訴一次（需要你確認）。今年已結束：告訴結果，請你在幣安 App 核對兩個子帳戶；你說了之後 AI 到主機核對再 `ack`。
+- 失敗：狀態檔之前讀得到、現在不見了；或檔案在 1/7（UTC）之前就讀得到，到 1/9 還沒有今年的結果（策略應在 1/1～1/7 判定，1/8 自己把今年記成讀不到權益）。偵測第一次看到檔案的時間記在 `extra.hosts`，判定期過後才啟用的不算失敗。
+- 沒有檔案、也從沒讀到過（還沒裝、還沒 `rebalance-create`）：等待。讀不到（權限、連線）不是「沒有檔案」，算檢查出錯。
+- 一台失敗、另一台在進行中時，兩件事寫在同一則。
 
 ## 新增一個檢查
 在 `scripts/observation_watch.py` 寫一個 `check_xxx(ctx) -> Result`，加進 `CHECKS`（`covers` 填進度頁項目編號），
