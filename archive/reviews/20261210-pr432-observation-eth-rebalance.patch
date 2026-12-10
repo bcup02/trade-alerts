@@ -1,0 +1,490 @@
+diff --git a/docs/observation-watch.md b/docs/observation-watch.md
+index f1e79e1..b341c01 100644
+--- a/docs/observation-watch.md
++++ b/docs/observation-watch.md
+@@ -66,7 +66,17 @@ python3 /opt/observation-watch/observation_watch.py ack <check-id>  # 這一項
+ - 確認完成之前每 7 天提醒一次。有持倉而延後時，不會在「變成空手」那一刻另外通知，要靠每週提醒與開工時查。
+ - **當年只在確認後停止提醒**：使用者確認做完（或不用做）之後，AI 用 `observation-report report --json` 取出那一則的 `state:key`，執行 `observation-report confirm yearly-rebalance --key <state:key>`。已經換成新的一週就拒絕，重新取目前那一則。一般的 `ack` 只是不重複同一則，永遠不代表年度完成。
+ - 跨年沒確認的舊年度不累積：新年度重新提醒。偵測狀態檔遺失時，已確認的年度會再提醒一次。
+-- 加密策略的年度再平衡不在這裡，隨那支新策略一起做（進度頁 `phase-cry2-p3`）。
++- 加密策略（ETH雙均線組合）的年度再平衡是下一節的 `eth-rebalance-a1`／`eth-rebalance-dev`。
++
++## ETH雙均線組合的年度再平衡（`eth-rebalance-a1`、`eth-rebalance-dev`，f-111）
++規格第五節（2026-12-03 使用者要求）：年度再平衡要有程式追蹤、AI 檢查、人工確認三種。這兩個檢查是「程式追蹤」那一項：讀策略自己的再平衡狀態檔，**只轉述它在哪一步**，金額與要做的事以策略的 LINE 通知為準。
++
++- **兩台各一個檢查**：`eth-rebalance-a1` 讀正式機 `/var/lib/eth-dual-ema/live/rebalance.json`（真倉），`eth-rebalance-dev` 讀開發機 `/var/lib/eth-dual-ema/demo/rebalance.json`（測試網）。各自去重、各自 `ack`、各自記「第一次讀到的時間」，一台讀不到不影響另一台。兩個檢查都對應 f-111，所以檢查出錯的訊息一律在最前面寫「正式機真倉」或「開發機測試網」。
++- 只看 `schema_version`、`account`、`phase`、`year`、`outcome` 五欄：五欄都要在；年度是 2000～2199 的整數，只有 `idle` 可以沒有年度；只有 `closed` 有結果、而且是六種之一。不符就是檢查出錯（策略 `_validate` 的同一套規則）。
++- 減倉、等轉帳、加倉、加回、停住：**每次換到一個階段告訴一次**（需要你確認），同一階段持續不重複；回到先前的階段（例如減倉 → 停住 → 解除後又減倉）會再告訴一次。每次進入都有自己的編號（key 結尾的 `#n`），所以先前對同一階段的 `ack` 不會壓掉這次；停在同一階段時 `ack` 照常有效。今年已結束：告訴結果，請你在幣安 App 核對兩個子帳戶；你說了之後 AI 到主機核對再 `ack`。
++- 舊年度的再平衡跨年還沒結束、今年的判定期（1/1～1/7，UTC）已過：同一則再告訴一次，寫明今年因此沒有判定（策略要等舊年度結束才再判定）。這不算故障，今年要不要人工處理由你決定。
++- 失敗：狀態檔之前讀得到、現在不見了；或檔案在 1/7 之前就讀得到，到 1/9 還沒有今年的結果（判定期過後的第一輪，策略應把今年記成讀不到權益）。判定期過後才啟用的不算失敗。
++- 沒有檔案、也從沒讀到過（還沒裝、還沒 `rebalance-create`）：等待。讀不到（權限、連線）不是「沒有檔案」，算檢查出錯。
+ 
+ ## 新增一個檢查
+ 在 `scripts/observation_watch.py` 寫一個 `check_xxx(ctx) -> Result`，加進 `CHECKS`（`covers` 填進度頁項目編號），
+diff --git a/scripts/observation_watch.py b/scripts/observation_watch.py
+index 0c7f325..728fe7f 100644
+--- a/scripts/observation_watch.py
++++ b/scripts/observation_watch.py
+@@ -93,6 +93,11 @@ V11_HEARTBEAT = f"{V11_DIR}/meteor-state/heartbeat.json"
+ V11_LEDGER_STATUS = f"{V11_DIR}/meteor-audit/ledger_status.json"
+ V11_LEDGER = f"{V11_DIR}/meteor-audit/trading_ledger.jsonl"
+ 
++#: 3.6d-4：ETH雙均線組合的年度再平衡狀態檔（my-crypto-bot ``eth_dual_ema/rebalance.py``，``ETH_DATA_DIR/<帳戶>/rebalance.json``）。
++#: 開發機跑測試網（demo），正式機跑真倉（live）；這支策略還沒裝的主機上檔案不存在。
++ETH_DATA_DIR = "/var/lib/eth-dual-ema"
++ETH_REBALANCE = {"a1": ("live", f"{ETH_DATA_DIR}/live/rebalance.json"), "dev": ("demo", f"{ETH_DATA_DIR}/demo/rebalance.json")}
++
+ 
+ def _allowed_paths() -> frozenset[str]:
+     """Exactly the files the checks below read -- nothing else under /opt, /var/lib or anywhere is readable."""
+@@ -103,6 +108,7 @@ def _allowed_paths() -> frozenset[str]:
+     paths |= {audit(key, "fleet_event_log.jsonl") for key in ("seykota", "momentum", "btc-competition")}
+     paths |= {V11_STATE, V11_HEARTBEAT, V11_LEDGER_STATUS, V11_LEDGER}
+     paths.add(f"/opt/{REPOS['mycrypto']}/state/state.json")      # x5b: a moved stop shows up only as a new stop_plan_order_id
++    paths |= {path for _, path in ETH_REBALANCE.values()}
+     return frozenset(paths)
+ 
+ 
+@@ -1390,6 +1396,144 @@ def check_yearly_rebalance(ctx: Context) -> Result:
+                   needs_human=True, key=f"{year}-due-w{week}", tail="確認今年做完之前，每 7 天提醒一次。")
+ 
+ 
++ETH_REBALANCE_SCHEMA = "eth-dual-ema-rebalance/v1"
++#: the phases and outcomes of ``eth_dual_ema/rebalance.py`` -- anything else is a file this check does not understand
++ETH_REBALANCE_ACTIVE = {"reducing": "正在把金額多的那條線減倉，好讓要轉的錢轉得出去",
++                        "awaiting_transfer": "等你轉帳：照 LINE 通知的金額與方向，在幣安 App 從一個子帳戶轉到另一個",
++                        "adding": "已經看到轉帳，正在把收到錢的那條線加倉",
++                        "restoring": "轉帳沒有在期限內到，正在把減掉的部位加回"}
++ETH_REBALANCE_OUTCOMES = {"below_threshold": "兩邊差距沒超過門檻，不用調", "no_reading": "判定期內一直讀不到兩邊權益，今年沒調",
++                          "no_funds": "減倉後沒有錢可以轉，已加回，今年沒調", "completed": "轉帳與加倉都完成",
++                          "timed_out": "等轉帳逾時，已加回，今年沒調", "closed_by_person": "由人工指令結束"}
++ETH_REBALANCE_PHASES = frozenset({"idle", "halted", "closed", *ETH_REBALANCE_ACTIVE})
++ETH_REBALANCE_FIELDS = ("schema_version", "account", "phase", "year", "outcome")
++#: the strategy judges on each day from 1 January to 7 January (UTC); a file seen before the 7th that still has no result
++#: for the year once the 9th has begun means the judgement never happened
++ETH_REBALANCE_SEEN_BEFORE = timedelta(days=6)
++ETH_REBALANCE_DEADLINE = timedelta(days=8)
++_ETH_HOST_LABELS = {"a1": "正式機真倉", "dev": "開發機測試網"}
++
++
++def _eth_rebalance_doc(text: str, account: str, path: str) -> dict[str, Any]:
++    """The five fields this check judges, each held to what ``eth_dual_ema/rebalance.py``'s ``_validate`` allows for it
++    (BLOCK-432-01): all five present, the phase one of seven, the year a whole number 2000..2199 or null (null only while
++    idle), an outcome exactly when closed.  Anything else is an error -- a file nobody understands must never read as
++    "nothing is happening"."""
++    try:
++        doc = json.loads(text)
++    except ValueError as exc:
++        raise RemoteError(f"{path}: not JSON ({exc})") from exc
++    if not isinstance(doc, dict) or any(name not in doc for name in ETH_REBALANCE_FIELDS):
++        raise RemoteError(f"{path}: not a rebalance state (a field is missing)")
++    if doc["schema_version"] != ETH_REBALANCE_SCHEMA or doc["account"] != account:
++        raise RemoteError(f"{path}: not a rebalance state of the {account} account")
++    phase, year, outcome = doc["phase"], doc["year"], doc["outcome"]
++    if not isinstance(phase, str) or phase not in ETH_REBALANCE_PHASES:
++        raise RemoteError(f"{path}: unknown phase")
++    if year is not None and (isinstance(year, bool) or not isinstance(year, int) or not 2000 <= year < 2200):
++        raise RemoteError(f"{path}: the year is not a year")
++    if phase != "idle" and year is None:
++        raise RemoteError(f"{path}: a rebalance past idle without its year")
++    if (outcome is not None) != (phase == "closed") or (outcome is not None and (not isinstance(outcome, str)
++                                                                                or outcome not in ETH_REBALANCE_OUTCOMES)):
++        raise RemoteError(f"{path}: the outcome and the phase do not fit")
++    return {"phase": phase, "year": year, "outcome": outcome}
++
++
++def _eth_visit(result: Result, previous: Mapping[str, Any]) -> Result:
++    """Number each time the host comes into a result (BLOCK-432-04B).
++
++    The framework keeps the last ``acked_key`` and never sends an observed result whose key equals it (f-71).  A step this
++    host leaves and later comes back to is a new thing to tell, so its key carries the number of the visit: staying in a
++    step keeps the key (no repeat, the ack holds), leaving it -- to another step or to waiting -- and coming back gives a
++    new key that no earlier ack can match.  ``stage`` / ``visit`` live in the check's own extra and survive an error round
++    like ``first_seen`` does."""
++    visit = previous.get("visit")
++    visit = visit if isinstance(visit, int) and not isinstance(visit, bool) and visit >= 0 else 0
++    base = result.key if result.state != WAITING else ""
++    if base and base != previous.get("stage"):
++        visit += 1
++    result.extra = {**result.extra, "stage": base, "visit": visit}
++    if base:
++        result.key = f"{base}#{visit}"
++    return result
++
++
++def _eth_rebalance_check(host: str) -> Callable[[Context], Result]:
++    account, path = ETH_REBALANCE[host]
++    label = _ETH_HOST_LABELS[host]
++
++    def check(ctx: Context) -> Result:
++        """Every error says which host it is about (BLOCK-432-05): both checks cover f-111, and the framework writes an
++        error's summary from the exception alone."""
++        try:
++            result = judge(ctx)
++        except Exception as exc:  # noqa: BLE001 -- re-raised, only with the host's name in front
++            raise RemoteError(f"{label}：{type(exc).__name__}: {exc}") from exc
++        return _eth_visit(result, ctx.previous)
++
++    def judge(ctx: Context) -> Result:
++        """3.6d-4（規格第五節）：一台主機上 ETH雙均線組合的年度再平衡（兩台各一個檢查，各自去重、各自標記處理完）。
++
++        * 進行中（減倉、等轉帳、加倉、加回）或停住：每次換到一個階段告訴一次，同一階段持續不重複；回到先前的階段
++          （例如減倉 → 停住 → 解除後又減倉）會再告訴一次（BLOCK-432-04A）。要人做的事以策略的 LINE 通知為準；
++        * 今年已結束：告訴結果，請你在幣安 App 核對兩個子帳戶；
++        * 舊年度的再平衡跨年還沒結束、今年的判定期已過：另外告訴一次今年沒有判定（被舊年度擋住），不當成故障；
++        * 失敗：狀態檔之前讀得到、現在不見了；或檔案在 1/7 之前就讀得到，到 1/9 還沒有今年的結果；
++        * 沒有檔案、也從沒讀到過（還沒裝、還沒啟用）或不在判定期：等待。
++
++        讀不到（不是「檔案不存在」）或看不懂一律是檢查出錯，不當作沒事；這台的首次讀到時間只在這台的檢查裡記。"""
++        year = ctx.now.year
++        opens = datetime(year, 1, 1, tzinfo=timezone.utc)
++        first_seen = ctx.previous.get("first_seen")
++        try:
++            text = ctx.remote.read(host, path)
++        except RemoteFileMissing:
++            if first_seen:
++                return Result(FAILED, f"{label}的年度再平衡狀態檔不見了（{taipei_text(first_seen)}起讀得到）",
++                              ["策略不會把不見的檔案當成重新開始，會停下這件事；照 ETH 條目的狀態檔遺失處理，不要自己重建"],
++                              key="missing", extra={"first_seen": first_seen})
++            return Result(WAITING, f"{label}：還沒啟用年度再平衡（沒有狀態檔）")
++        doc = _eth_rebalance_doc(text, account, path)
++        first_seen = first_seen or ctx.now.isoformat(timespec="seconds")
++        extra = {"first_seen": first_seen}
++        phase, doc_year = doc["phase"], doc["year"]
++        past_deadline = ctx.now >= opens + ETH_REBALANCE_DEADLINE
++        if phase in ETH_REBALANCE_ACTIVE or phase == "halted":
++            summary = (f"{label} {doc_year} 年度再平衡：{ETH_REBALANCE_ACTIVE[phase]}" if phase != "halted"
++                       else f"{label} {doc_year} 年度再平衡停住了，要人處理")
++            evidence = (["要做的事與金額以策略的 LINE 通知為準；這裡只是告訴你目前在哪一步"] if phase != "halted"
++                        else ["照策略的 LINE 通知與風險登記冊的 ETH 再平衡條目處理；不確定就請我唯讀查"])
++            key = f"{doc_year}-{phase}"
++            if doc_year < year and past_deadline:              # BLOCK-432-03: this year's judgement was never made
++                summary += f"；{year} 年的判定期（1/1～1/7）已過，因為 {doc_year} 年還沒結束，今年沒有判定"
++                evidence.append(f"策略要等 {doc_year} 年結束後才會再判定，下一次是 {year + 1}/01/01；今年要不要人工處理由你決定")
++                key += f"+{year}-blocked"
++            return Result(OBSERVED, summary, evidence, needs_human=True, key=key, extra=extra)
++        if phase == "closed" and doc_year == year:
++            return Result(OBSERVED, f"{label} {year} 年度再平衡已結束：{ETH_REBALANCE_OUTCOMES[doc['outcome']]}",
++                          ["請在幣安 App 核對兩個子帳戶的餘額與劃轉紀錄，跟我說一聲，我再到主機核對後標記處理完"],
++                          needs_human=True, key=f"{year}-closed-{doc['outcome']}", extra=extra)
++        # idle (judging, or never judged), or closed with an earlier year
++        had = (f"{year} 年判定中、還沒有結果" if phase == "idle" and doc_year == year
++               else f"目前是 {doc_year} 年的結果" if doc_year is not None else "還沒有任何一年的結果")
++        first = parse_time(first_seen)
++        if past_deadline and first is not None and first < opens + ETH_REBALANCE_SEEN_BEFORE:
++            return Result(FAILED, f"{label}：已過 1/1～1/7 的判定期，狀態檔還沒有 {year} 年的結果（{had}）",
++                          ["策略應該在判定期內自己判定、或在判定期過後的第一輪把今年記成讀不到權益；兩者都沒有，代表每日執行沒有跑到這一步",
++                           "請我唯讀查這台主機的 run 單元與狀態檔"], key=f"{year}-unjudged", extra=extra)
++        if not past_deadline:
++            return Result(WAITING, f"{label}：{year} 年度再平衡判定期中（{had}）", extra=extra)
++        return Result(WAITING, f"{label}：下一次判定從 {year + 1}/01/01 開始（{had}）", extra=extra)
++
++    check.__name__ = f"check_eth_rebalance_{host}"
++    return check
++
++
++check_eth_rebalance_a1 = _eth_rebalance_check("a1")
++check_eth_rebalance_dev = _eth_rebalance_check("dev")
++
++
+ CHECKS: tuple[Check, ...] = (
+     Check("sheet-tab-names", "兩支策略的新交易走新分頁名", ("f-26",), check_sheet_tab_names),
+     Check("competition-fill", "競賽策略現貨成交送上表", ("e-2",), check_competition_fill),
+@@ -1398,6 +1542,8 @@ CHECKS: tuple[Check, ...] = (
+     Check("health-publish", "維運讀數發布單元兩台連續正常", ("f-45",), check_health_publish),
+     Check("dust-convert", "競賽策略第一次真實粉塵轉換", ("f-66",), check_dust_convert),
+     Check("yearly-rebalance", "競賽策略與競賽策略・流星版每年各半調回的提醒", ("f-103",), check_yearly_rebalance),
++    Check("eth-rebalance-a1", "ETH雙均線組合年度再平衡：正式機真倉", ("f-111",), check_eth_rebalance_a1),
++    Check("eth-rebalance-dev", "ETH雙均線組合年度再平衡：開發機測試網", ("f-111",), check_eth_rebalance_dev),
+     Check("competition-paxg", "A1 競賽策略第一批 PAXG 成交：帳本、Google 表對帳，請人工看表與幣安 App", ("phase-r033-p4",), check_competition_paxg),
+     Check("a1-stable", "A1 兩支策略與主機讀數連續正常（x8、f-63、x5 的穩定天數）", ("phase-x8", "f-63", "phase-x5"), check_a1_stable),
+     Check("crypto-one-entry-a-day", "A1 加密策略同一個 UTC 日只進場一次", ("f-63",), check_crypto_one_entry_a_day),
+diff --git a/tests/test_observation_watch.py b/tests/test_observation_watch.py
+index b89b634..0983d46 100644
+--- a/tests/test_observation_watch.py
++++ b/tests/test_observation_watch.py
+@@ -2611,3 +2611,284 @@ def test_yearly_rebalance_only_the_yearly_reminder_can_be_confirmed(tmp_path, ca
+ 
+ def test_yearly_rebalance_is_registered_for_f103():
+     assert {c.id: c.covers for c in ow.CHECKS}["yearly-rebalance"] == ("f-103",)
++
++
++
++# --- 3.6d-4: ETH雙均線組合's yearly rebalance (one check per host) -------------------------------------------------------
++
++ETH_A1, ETH_DEV = ow.ETH_REBALANCE["a1"][1], ow.ETH_REBALANCE["dev"][1]
++ETH_JAN = datetime(2028, 1, 3, 2, 0, tzinfo=timezone.utc)
++ETH_LATE = datetime(2028, 1, 9, 0, 0, tzinfo=timezone.utc)
++SEEN_EARLY = {"first_seen": "2027-12-01T00:00:00+00:00"}
++
++
++def eth_doc(account="live", phase="idle", year=None, outcome=None, drop=(), **more):
++    doc = {"schema_version": "eth-dual-ema-rebalance/v1", "account": account, "phase": phase, "year": year,
++           "outcome": outcome, **more}
++    return json.dumps({k: v for k, v in doc.items() if k not in drop})
++
++
++def eth_run(text, now, previous=None, host="a1"):
++    path = ow.ETH_REBALANCE[host][1]
++    r = FakeRemote({} if text is None else {(host, path): text})
++    check = ow.check_eth_rebalance_a1 if host == "a1" else ow.check_eth_rebalance_dev
++    return check(ow.Context(r, now, previous or {}))
++
++
++def test_eth_rebalance_reads_only_the_two_whitelisted_files_and_is_registered_per_host():
++    assert ETH_A1 == "/var/lib/eth-dual-ema/live/rebalance.json" and ETH_DEV == "/var/lib/eth-dual-ema/demo/rebalance.json"
++    assert {ETH_A1, ETH_DEV} <= ow.ALLOWED_PATHS
++    assert "/var/lib/eth-dual-ema/live/state.json" not in ow.ALLOWED_PATHS
++    covers = {c.id: c.covers for c in ow.CHECKS}
++    assert covers["eth-rebalance-a1"] == covers["eth-rebalance-dev"] == ("f-111",) and "eth-rebalance" not in covers
++
++
++def test_eth_rebalance_each_host_reads_only_its_own_file():
++    seen = []
++
++    class Recording(FakeRemote):
++        def read(self, host, path):
++            seen.append((host, path))
++            return super().read(host, path)
++
++    for check in (ow.check_eth_rebalance_a1, ow.check_eth_rebalance_dev):
++        check(ow.Context(Recording(), ETH_JAN, {}))
++    assert seen == [("a1", ETH_A1), ("dev", ETH_DEV)]
++
++
++def test_eth_rebalance_not_installed_waits():
++    result = eth_run(None, ETH_JAN)
++    assert result.state == ow.WAITING and "還沒啟用" in result.summary and "first_seen" not in result.extra
++
++
++@pytest.mark.parametrize("phase", ["reducing", "awaiting_transfer", "adding", "restoring", "halted"])
++def test_eth_rebalance_tells_each_step_and_asks_a_person(phase):
++    result = eth_run(eth_doc(phase=phase, year=2028), ETH_JAN)
++    assert result.state == ow.OBSERVED and result.needs_human and not result.closable
++    assert result.key == f"2028-{phase}#1" and result.extra["first_seen"] == ETH_JAN.isoformat(timespec="seconds")
++
++
++def test_eth_rebalance_closed_this_year_asks_for_the_app_check():
++    result = eth_run(eth_doc(phase="closed", year=2028, outcome="completed"), ETH_JAN)
++    assert result.state == ow.OBSERVED and result.key == "2028-closed-completed#1" and "幣安 App" in result.evidence[0]
++
++
++def test_eth_rebalance_last_years_result_is_quiet_outside_the_window():
++    """Enabled after 2028's window (first seen in March): nothing is owed until 2029."""
++    june = datetime(2028, 6, 1, tzinfo=timezone.utc)
++    for text in (eth_doc(), eth_doc(phase="closed", year=2027, outcome="completed")):
++        result = eth_run(text, june, {"first_seen": "2028-03-01T00:00:00+00:00"})
++        assert result.state == ow.WAITING and "2029/01/01" in result.summary
++    assert eth_run(eth_doc(phase="closed", year=2027, outcome="completed"), june, SEEN_EARLY).state == ow.FAILED
++
++
++@pytest.mark.parametrize("text", [eth_doc(phase="closed", year=2027, outcome="completed"), eth_doc(), eth_doc(year=2028)])
++def test_eth_rebalance_unjudged_year_fails_only_for_a_file_seen_before_the_7th(text):
++    assert eth_run(text, ETH_LATE - timedelta(minutes=1), SEEN_EARLY).state == ow.WAITING
++    failed = eth_run(text, ETH_LATE, SEEN_EARLY)
++    assert failed.state == ow.FAILED and failed.key == "2028-unjudged#1" and not failed.needs_human
++    assert eth_run(text, ETH_LATE, {"first_seen": "2028-01-07T00:00:00+00:00"}).state == ow.WAITING  # enabled too late
++    first_time = eth_run(text, ETH_LATE)                                                             # never seen before
++    assert first_time.state == ow.WAITING and first_time.extra["first_seen"] == ETH_LATE.isoformat(timespec="seconds")
++
++
++def test_eth_rebalance_a_file_that_was_there_and_is_gone_fails_and_keeps_failing():
++    result = eth_run(None, ETH_JAN, SEEN_EARLY, host="dev")
++    assert result.state == ow.FAILED and result.key == "missing#1" and result.extra["first_seen"] == SEEN_EARLY["first_seen"]
++
++
++@pytest.mark.parametrize("phase", ["awaiting_transfer", "halted"])
++def test_eth_rebalance_last_years_unfinished_rebalance_does_not_hide_this_year(phase):
++    """BLOCK-432-03: a 2027 rebalance still open past 2028's window is told again, now naming 2028 as not judged."""
++    text = eth_doc(phase=phase, year=2027)
++    inside = eth_run(text, ETH_LATE - timedelta(minutes=1), SEEN_EARLY)
++    assert inside.state == ow.OBSERVED and inside.key == f"2027-{phase}#1"
++    past = eth_run(text, ETH_LATE, SEEN_EARLY)
++    assert past.state == ow.OBSERVED and past.needs_human and past.key == f"2027-{phase}+2028-blocked#1"
++    assert "2028 年的判定期" in past.summary and "今年沒有判定" in past.summary
++
++
++@pytest.mark.parametrize("text", [
++    "not json", "[]", "null", eth_doc(account="demo"), eth_doc(schema_version="v2"), eth_doc(phase="paused"),
++    eth_doc(phase=["idle"]), eth_doc(phase={"x": 1}), eth_doc(year="2028"), eth_doc(year=True), eth_doc(year=1999),
++    eth_doc(year=2200), eth_doc(year=2028.0), eth_doc(outcome="done"), eth_doc(phase="closed", year=2028),
++    eth_doc(phase="closed", year=2028, outcome="done"), eth_doc(phase="closed", year=2028, outcome=["completed"]),
++    eth_doc(phase="closed", outcome="completed"), eth_doc(phase="awaiting_transfer"), eth_doc(phase="halted"),
++    # BLOCK-432-01: an outcome only when closed; every one of the five fields present
++    eth_doc(phase="awaiting_transfer", year=2028, outcome="completed"), eth_doc(phase="idle", outcome="completed"),
++    eth_doc(phase="halted", year=2028, outcome="timed_out"), eth_doc(phase="idle", year=2028, outcome="no_reading"),
++    eth_doc(drop=("year",)), eth_doc(drop=("outcome",)), eth_doc(drop=("year", "outcome")), eth_doc(drop=("phase",)),
++    eth_doc(drop=("schema_version",)), eth_doc(drop=("account",)),
++])
++def test_eth_rebalance_a_file_it_does_not_understand_is_an_error(text):
++    with pytest.raises(ow.RemoteError):
++        eth_run(text, ETH_JAN)
++
++
++@pytest.mark.parametrize("year", [2000, 2199])
++def test_eth_rebalance_takes_the_years_the_strategy_takes(year):
++    assert eth_run(eth_doc(phase="closed", year=year, outcome="below_threshold"), ETH_JAN).state in (ow.WAITING, ow.OBSERVED)
++
++
++def test_eth_rebalance_an_unreadable_host_is_an_error_not_a_missing_file():
++    class Refusing(FakeRemote):
++        def read(self, host, path):
++            raise ow.RemoteError(f"{host}: cat exit 1: Permission denied")
++
++    with pytest.raises(ow.RemoteError):
++        ow.check_eth_rebalance_a1(ow.Context(Refusing(), ETH_JAN, {}))
++
++
++class _EthRounds:
++    """The real run -> notice -> ack path for both ETH checks; a host can be made unreachable for a round."""
++
++    def __init__(self, tmp_path):
++        self.path, self.sent, self.files, self.down = tmp_path / "state.json", [], {}, set()
++        self.checks = tuple(c for c in ow.CHECKS if c.id.startswith("eth-rebalance-"))
++
++    def run(self, now):
++        down = self.down
++
++        class Remote(FakeRemote):
++            def read(self, host, path):
++                if host in down:
++                    raise ow.RemoteError(f"{host}: unreachable")
++                return super().read(host, path)
++
++        items = ow.run_checks(Remote(self.files), now, ow.load_state(self.path), self.checks)
++        before = len(self.sent)
++        ow.notify(items, lambda text: self.sent.append(text) or True)
++        ow.save_state(self.path, {"items": items})
++        return self.sent[before:]
++
++    def item(self, host):
++        return ow.load_state(self.path)["items"][f"eth-rebalance-{host}"]
++
++
++def test_eth_rebalance_a_host_that_fails_does_not_lose_the_other_hosts_first_sighting(tmp_path):
++    """BLOCK-432-02: a1 seen for the first time while dev cannot be read; later a1's file is gone -> failed."""
++    rounds = _EthRounds(tmp_path)
++    rounds.files[("a1", ETH_A1)] = eth_doc()
++    rounds.down = {"dev"}
++    rounds.run(datetime(2028, 1, 2, tzinfo=timezone.utc))
++    assert rounds.item("a1")["extra"]["first_seen"] == "2028-01-02T00:00:00+00:00"
++    assert rounds.item("dev")["state"] == ow.ERROR
++    rounds.down = set()
++    del rounds.files[("a1", ETH_A1)]
++    rounds.run(datetime(2028, 1, 2, 1, tzinfo=timezone.utc))
++    assert rounds.item("a1")["state"] == ow.FAILED and rounds.item("a1")["key"] == "missing#1"
++
++
++def test_eth_rebalance_the_first_sighting_survives_errors_across_the_7th_and_the_9th(tmp_path):
++    rounds = _EthRounds(tmp_path)
++    rounds.files[("dev", ETH_DEV)] = eth_doc(account="demo")
++    rounds.down = {"a1"}
++    rounds.run(datetime(2028, 1, 5, tzinfo=timezone.utc))
++    rounds.down = {"dev"}
++    rounds.run(datetime(2028, 1, 8, tzinfo=timezone.utc))                          # dev unreadable across the 7th
++    assert rounds.item("dev")["state"] == ow.ERROR
++    rounds.down = set()
++    rounds.run(ETH_LATE)
++    assert rounds.item("dev")["extra"]["first_seen"] == "2028-01-05T00:00:00+00:00"
++    assert rounds.item("dev")["state"] == ow.FAILED and rounds.item("dev")["key"] == "2028-unjudged#1"
++
++
++def test_eth_rebalance_each_host_is_told_once_per_step_and_acked_on_its_own(tmp_path):
++    """BLOCK-432-04: one host moving on does not tell the other's unchanged step again, and an ack is per host."""
++    rounds = _EthRounds(tmp_path)
++    rounds.files[("a1", ETH_A1)] = eth_doc(phase="awaiting_transfer", year=2028)
++    first = rounds.run(ETH_JAN)
++    assert len(first) == 1 and "正式機真倉" in first[0] and "需要你確認" in first[0]
++    for phase in ("reducing", "adding"):
++        rounds.files[("dev", ETH_DEV)] = eth_doc(account="demo", phase=phase, year=2028)
++        sent = rounds.run(ETH_JAN + timedelta(hours=1 if phase == "reducing" else 2))
++        assert len(sent) == 1 and "開發機測試網" in sent[0] and "正式機真倉" not in sent[0]
++    assert ow.main(["ack", "eth-rebalance-a1", "--state", str(rounds.path)]) == 0
++    assert rounds.item("a1")["acked_key"] == "observed:2028-awaiting_transfer#1" and rounds.item("dev")["acked_key"] is None
++
++
++def test_eth_rebalance_a_failed_host_does_not_hide_a_question_on_the_other(tmp_path):
++    rounds = _EthRounds(tmp_path)
++    rounds.files[("a1", ETH_A1)] = eth_doc(phase="closed", year=2028, outcome="completed")
++    rounds.files[("dev", ETH_DEV)] = eth_doc(account="demo")
++    rounds.run(ETH_JAN)
++    del rounds.files[("dev", ETH_DEV)]
++    rounds.run(ETH_JAN + timedelta(hours=1))
++    assert rounds.item("dev")["state"] == ow.FAILED
++    a1 = rounds.item("a1")
++    assert a1["state"] == ow.OBSERVED and a1["needs_human"] and a1["key"] == "2028-closed-completed#1"
++    joined = "\n".join(rounds.sent)
++    assert "需要你確認" in joined and "不符合預期" in joined
++
++
++def test_eth_rebalance_a_step_is_told_each_time_the_host_comes_into_it(tmp_path):
++    """BLOCK-432-04A: the contract is "once per change of step"; staying is quiet, coming back is told again."""
++    rounds = _EthRounds(tmp_path)
++    told = []
++    for hour, phase in enumerate(["reducing", "reducing", "halted", "halted", "reducing"]):
++        rounds.files[("a1", ETH_A1)] = eth_doc(phase=phase, year=2028)
++        told.append(len(rounds.run(ETH_JAN + timedelta(hours=hour))))
++    assert told == [1, 0, 1, 0, 1]
++
++
++def test_eth_rebalance_errors_name_the_host(tmp_path, capsys):
++    """BLOCK-432-05: both checks cover f-111, so the same failure on both hosts must still read differently."""
++    rounds = _EthRounds(tmp_path)
++    rounds.down = {"a1", "dev"}
++    for minutes in range(0, 30 * ow.ERRORS_BEFORE_NOTICE, 30):
++        rounds.run(ETH_JAN + timedelta(minutes=minutes))
++    errors = [text for text in rounds.sent if "自動檢查壞了" in text]
++    assert len(errors) == 2 and len(set(errors)) == 2
++    assert sum("正式機真倉" in text for text in errors) == 1 and sum("開發機測試網" in text for text in errors) == 1
++    assert rounds.item("a1")["summary"] != rounds.item("dev")["summary"]
++    assert ow.main(["report", "--state", str(rounds.path)]) in (0, None)
++    report = capsys.readouterr().out
++    assert "正式機真倉" in report and "開發機測試網" in report
++
++
++def test_eth_rebalance_an_unreadable_file_names_the_host_too():
++    with pytest.raises(ow.RemoteError, match="^開發機測試網："):
++        eth_run("not json", ETH_JAN, host="dev")
++
++
++def test_eth_rebalance_an_ack_does_not_hide_coming_back_into_the_step(tmp_path, capsys):
++    """BLOCK-432-04B: reducing -> ack -> halted -> reducing again is told again and shown as open, not as dealt with."""
++    rounds = _EthRounds(tmp_path)
++    told = []
++    for hour, phase in enumerate(["reducing", "reducing", "halted", "reducing", "reducing"]):
++        rounds.files[("a1", ETH_A1)] = eth_doc(phase=phase, year=2028)
++        told.append(len(rounds.run(ETH_JAN + timedelta(hours=hour))))
++        if hour == 1:
++            assert ow.main(["ack", "eth-rebalance-a1", "--state", str(rounds.path)]) == 0
++            assert rounds.item("a1")["acked_key"] == "observed:2028-reducing#1"
++    assert told == [1, 0, 1, 1, 0]
++    entry = rounds.item("a1")
++    assert entry["key"] == "2028-reducing#3" and entry["acked_key"] == "observed:2028-reducing#1"
++    capsys.readouterr()
++    ow.main(["report", "--state", str(rounds.path)])
++    report = capsys.readouterr().out
++    assert "正式機真倉 2028 年度再平衡：正在把金額多的那條線減倉" in report
++    assert "✓ 已處理 f-111（ETH雙均線組合年度再平衡：正式機真倉）" not in report
++
++
++def test_eth_rebalance_an_ack_holds_while_the_step_stays(tmp_path):
++    rounds = _EthRounds(tmp_path)
++    rounds.files[("a1", ETH_A1)] = eth_doc(phase="awaiting_transfer", year=2028)
++    assert len(rounds.run(ETH_JAN)) == 1
++    assert ow.main(["ack", "eth-rebalance-a1", "--state", str(rounds.path)]) == 0
++    rounds.down = {"a1"}
++    rounds.run(ETH_JAN + timedelta(hours=1))                                     # an error round in between
++    rounds.down = set()
++    assert rounds.run(ETH_JAN + timedelta(hours=2)) == []                       # same visit: the ack still holds
++    assert rounds.item("a1")["key"] == "2028-awaiting_transfer#1"
++
++
++def test_eth_rebalance_leaving_to_waiting_and_back_is_a_new_visit(tmp_path):
++    rounds = _EthRounds(tmp_path)
++    rounds.files[("a1", ETH_A1)] = eth_doc(phase="closed", year=2028, outcome="below_threshold")
++    assert len(rounds.run(ETH_JAN)) == 1
++    assert ow.main(["ack", "eth-rebalance-a1", "--state", str(rounds.path)]) == 0
++    rounds.files[("a1", ETH_A1)] = eth_doc(year=2028)                           # set back to judging
++    assert rounds.run(ETH_JAN + timedelta(hours=1)) == [] and rounds.item("a1")["state"] == ow.WAITING
++    rounds.files[("a1", ETH_A1)] = eth_doc(phase="closed", year=2028, outcome="below_threshold")
++    assert len(rounds.run(ETH_JAN + timedelta(hours=2))) == 1 and rounds.item("a1")["key"] == "2028-closed-below_threshold#2"
