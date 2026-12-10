@@ -2658,19 +2658,19 @@ def test_eth_rebalance_each_host_reads_only_its_own_file():
 
 def test_eth_rebalance_not_installed_waits():
     result = eth_run(None, ETH_JAN)
-    assert result.state == ow.WAITING and "還沒啟用" in result.summary and result.extra == {}
+    assert result.state == ow.WAITING and "還沒啟用" in result.summary and "first_seen" not in result.extra
 
 
 @pytest.mark.parametrize("phase", ["reducing", "awaiting_transfer", "adding", "restoring", "halted"])
 def test_eth_rebalance_tells_each_step_and_asks_a_person(phase):
     result = eth_run(eth_doc(phase=phase, year=2028), ETH_JAN)
     assert result.state == ow.OBSERVED and result.needs_human and not result.closable
-    assert result.key == f"2028-{phase}" and result.extra == {"first_seen": ETH_JAN.isoformat(timespec="seconds")}
+    assert result.key == f"2028-{phase}#1" and result.extra["first_seen"] == ETH_JAN.isoformat(timespec="seconds")
 
 
 def test_eth_rebalance_closed_this_year_asks_for_the_app_check():
     result = eth_run(eth_doc(phase="closed", year=2028, outcome="completed"), ETH_JAN)
-    assert result.state == ow.OBSERVED and result.key == "2028-closed-completed" and "幣安 App" in result.evidence[0]
+    assert result.state == ow.OBSERVED and result.key == "2028-closed-completed#1" and "幣安 App" in result.evidence[0]
 
 
 def test_eth_rebalance_last_years_result_is_quiet_outside_the_window():
@@ -2686,15 +2686,15 @@ def test_eth_rebalance_last_years_result_is_quiet_outside_the_window():
 def test_eth_rebalance_unjudged_year_fails_only_for_a_file_seen_before_the_7th(text):
     assert eth_run(text, ETH_LATE - timedelta(minutes=1), SEEN_EARLY).state == ow.WAITING
     failed = eth_run(text, ETH_LATE, SEEN_EARLY)
-    assert failed.state == ow.FAILED and failed.key == "2028-unjudged" and not failed.needs_human
+    assert failed.state == ow.FAILED and failed.key == "2028-unjudged#1" and not failed.needs_human
     assert eth_run(text, ETH_LATE, {"first_seen": "2028-01-07T00:00:00+00:00"}).state == ow.WAITING  # enabled too late
     first_time = eth_run(text, ETH_LATE)                                                             # never seen before
-    assert first_time.state == ow.WAITING and first_time.extra == {"first_seen": ETH_LATE.isoformat(timespec="seconds")}
+    assert first_time.state == ow.WAITING and first_time.extra["first_seen"] == ETH_LATE.isoformat(timespec="seconds")
 
 
 def test_eth_rebalance_a_file_that_was_there_and_is_gone_fails_and_keeps_failing():
     result = eth_run(None, ETH_JAN, SEEN_EARLY, host="dev")
-    assert result.state == ow.FAILED and result.key == "missing" and result.extra == SEEN_EARLY
+    assert result.state == ow.FAILED and result.key == "missing#1" and result.extra["first_seen"] == SEEN_EARLY["first_seen"]
 
 
 @pytest.mark.parametrize("phase", ["awaiting_transfer", "halted"])
@@ -2702,9 +2702,9 @@ def test_eth_rebalance_last_years_unfinished_rebalance_does_not_hide_this_year(p
     """BLOCK-432-03: a 2027 rebalance still open past 2028's window is told again, now naming 2028 as not judged."""
     text = eth_doc(phase=phase, year=2027)
     inside = eth_run(text, ETH_LATE - timedelta(minutes=1), SEEN_EARLY)
-    assert inside.state == ow.OBSERVED and inside.key == f"2027-{phase}"
+    assert inside.state == ow.OBSERVED and inside.key == f"2027-{phase}#1"
     past = eth_run(text, ETH_LATE, SEEN_EARLY)
-    assert past.state == ow.OBSERVED and past.needs_human and past.key == f"2027-{phase}+2028-blocked"
+    assert past.state == ow.OBSERVED and past.needs_human and past.key == f"2027-{phase}+2028-blocked#1"
     assert "2028 年的判定期" in past.summary and "今年沒有判定" in past.summary
 
 
@@ -2771,12 +2771,12 @@ def test_eth_rebalance_a_host_that_fails_does_not_lose_the_other_hosts_first_sig
     rounds.files[("a1", ETH_A1)] = eth_doc()
     rounds.down = {"dev"}
     rounds.run(datetime(2028, 1, 2, tzinfo=timezone.utc))
-    assert rounds.item("a1")["extra"] == {"first_seen": "2028-01-02T00:00:00+00:00"}
+    assert rounds.item("a1")["extra"]["first_seen"] == "2028-01-02T00:00:00+00:00"
     assert rounds.item("dev")["state"] == ow.ERROR
     rounds.down = set()
     del rounds.files[("a1", ETH_A1)]
     rounds.run(datetime(2028, 1, 2, 1, tzinfo=timezone.utc))
-    assert rounds.item("a1")["state"] == ow.FAILED and rounds.item("a1")["key"] == "missing"
+    assert rounds.item("a1")["state"] == ow.FAILED and rounds.item("a1")["key"] == "missing#1"
 
 
 def test_eth_rebalance_the_first_sighting_survives_errors_across_the_7th_and_the_9th(tmp_path):
@@ -2789,8 +2789,8 @@ def test_eth_rebalance_the_first_sighting_survives_errors_across_the_7th_and_the
     assert rounds.item("dev")["state"] == ow.ERROR
     rounds.down = set()
     rounds.run(ETH_LATE)
-    assert rounds.item("dev")["extra"] == {"first_seen": "2028-01-05T00:00:00+00:00"}
-    assert rounds.item("dev")["state"] == ow.FAILED and rounds.item("dev")["key"] == "2028-unjudged"
+    assert rounds.item("dev")["extra"]["first_seen"] == "2028-01-05T00:00:00+00:00"
+    assert rounds.item("dev")["state"] == ow.FAILED and rounds.item("dev")["key"] == "2028-unjudged#1"
 
 
 def test_eth_rebalance_each_host_is_told_once_per_step_and_acked_on_its_own(tmp_path):
@@ -2804,7 +2804,7 @@ def test_eth_rebalance_each_host_is_told_once_per_step_and_acked_on_its_own(tmp_
         sent = rounds.run(ETH_JAN + timedelta(hours=1 if phase == "reducing" else 2))
         assert len(sent) == 1 and "開發機測試網" in sent[0] and "正式機真倉" not in sent[0]
     assert ow.main(["ack", "eth-rebalance-a1", "--state", str(rounds.path)]) == 0
-    assert rounds.item("a1")["acked_key"] == "observed:2028-awaiting_transfer" and rounds.item("dev")["acked_key"] is None
+    assert rounds.item("a1")["acked_key"] == "observed:2028-awaiting_transfer#1" and rounds.item("dev")["acked_key"] is None
 
 
 def test_eth_rebalance_a_failed_host_does_not_hide_a_question_on_the_other(tmp_path):
@@ -2816,7 +2816,7 @@ def test_eth_rebalance_a_failed_host_does_not_hide_a_question_on_the_other(tmp_p
     rounds.run(ETH_JAN + timedelta(hours=1))
     assert rounds.item("dev")["state"] == ow.FAILED
     a1 = rounds.item("a1")
-    assert a1["state"] == ow.OBSERVED and a1["needs_human"] and a1["key"] == "2028-closed-completed"
+    assert a1["state"] == ow.OBSERVED and a1["needs_human"] and a1["key"] == "2028-closed-completed#1"
     joined = "\n".join(rounds.sent)
     assert "需要你確認" in joined and "不符合預期" in joined
 
@@ -2849,3 +2849,46 @@ def test_eth_rebalance_errors_name_the_host(tmp_path, capsys):
 def test_eth_rebalance_an_unreadable_file_names_the_host_too():
     with pytest.raises(ow.RemoteError, match="^開發機測試網："):
         eth_run("not json", ETH_JAN, host="dev")
+
+
+def test_eth_rebalance_an_ack_does_not_hide_coming_back_into_the_step(tmp_path, capsys):
+    """BLOCK-432-04B: reducing -> ack -> halted -> reducing again is told again and shown as open, not as dealt with."""
+    rounds = _EthRounds(tmp_path)
+    told = []
+    for hour, phase in enumerate(["reducing", "reducing", "halted", "reducing", "reducing"]):
+        rounds.files[("a1", ETH_A1)] = eth_doc(phase=phase, year=2028)
+        told.append(len(rounds.run(ETH_JAN + timedelta(hours=hour))))
+        if hour == 1:
+            assert ow.main(["ack", "eth-rebalance-a1", "--state", str(rounds.path)]) == 0
+            assert rounds.item("a1")["acked_key"] == "observed:2028-reducing#1"
+    assert told == [1, 0, 1, 1, 0]
+    entry = rounds.item("a1")
+    assert entry["key"] == "2028-reducing#3" and entry["acked_key"] == "observed:2028-reducing#1"
+    capsys.readouterr()
+    ow.main(["report", "--state", str(rounds.path)])
+    report = capsys.readouterr().out
+    assert "正式機真倉 2028 年度再平衡：正在把金額多的那條線減倉" in report
+    assert "✓ 已處理 f-111（ETH雙均線組合年度再平衡：正式機真倉）" not in report
+
+
+def test_eth_rebalance_an_ack_holds_while_the_step_stays(tmp_path):
+    rounds = _EthRounds(tmp_path)
+    rounds.files[("a1", ETH_A1)] = eth_doc(phase="awaiting_transfer", year=2028)
+    assert len(rounds.run(ETH_JAN)) == 1
+    assert ow.main(["ack", "eth-rebalance-a1", "--state", str(rounds.path)]) == 0
+    rounds.down = {"a1"}
+    rounds.run(ETH_JAN + timedelta(hours=1))                                     # an error round in between
+    rounds.down = set()
+    assert rounds.run(ETH_JAN + timedelta(hours=2)) == []                       # same visit: the ack still holds
+    assert rounds.item("a1")["key"] == "2028-awaiting_transfer#1"
+
+
+def test_eth_rebalance_leaving_to_waiting_and_back_is_a_new_visit(tmp_path):
+    rounds = _EthRounds(tmp_path)
+    rounds.files[("a1", ETH_A1)] = eth_doc(phase="closed", year=2028, outcome="below_threshold")
+    assert len(rounds.run(ETH_JAN)) == 1
+    assert ow.main(["ack", "eth-rebalance-a1", "--state", str(rounds.path)]) == 0
+    rounds.files[("a1", ETH_A1)] = eth_doc(year=2028)                           # set back to judging
+    assert rounds.run(ETH_JAN + timedelta(hours=1)) == [] and rounds.item("a1")["state"] == ow.WAITING
+    rounds.files[("a1", ETH_A1)] = eth_doc(phase="closed", year=2028, outcome="below_threshold")
+    assert len(rounds.run(ETH_JAN + timedelta(hours=2))) == 1 and rounds.item("a1")["key"] == "2028-closed-below_threshold#2"

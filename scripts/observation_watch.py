@@ -1440,6 +1440,25 @@ def _eth_rebalance_doc(text: str, account: str, path: str) -> dict[str, Any]:
     return {"phase": phase, "year": year, "outcome": outcome}
 
 
+def _eth_visit(result: Result, previous: Mapping[str, Any]) -> Result:
+    """Number each time the host comes into a result (BLOCK-432-04B).
+
+    The framework keeps the last ``acked_key`` and never sends an observed result whose key equals it (f-71).  A step this
+    host leaves and later comes back to is a new thing to tell, so its key carries the number of the visit: staying in a
+    step keeps the key (no repeat, the ack holds), leaving it -- to another step or to waiting -- and coming back gives a
+    new key that no earlier ack can match.  ``stage`` / ``visit`` live in the check's own extra and survive an error round
+    like ``first_seen`` does."""
+    visit = previous.get("visit")
+    visit = visit if isinstance(visit, int) and not isinstance(visit, bool) and visit >= 0 else 0
+    base = result.key if result.state != WAITING else ""
+    if base and base != previous.get("stage"):
+        visit += 1
+    result.extra = {**result.extra, "stage": base, "visit": visit}
+    if base:
+        result.key = f"{base}#{visit}"
+    return result
+
+
 def _eth_rebalance_check(host: str) -> Callable[[Context], Result]:
     account, path = ETH_REBALANCE[host]
     label = _ETH_HOST_LABELS[host]
@@ -1448,9 +1467,10 @@ def _eth_rebalance_check(host: str) -> Callable[[Context], Result]:
         """Every error says which host it is about (BLOCK-432-05): both checks cover f-111, and the framework writes an
         error's summary from the exception alone."""
         try:
-            return judge(ctx)
+            result = judge(ctx)
         except Exception as exc:  # noqa: BLE001 -- re-raised, only with the host's name in front
             raise RemoteError(f"{label}：{type(exc).__name__}: {exc}") from exc
+        return _eth_visit(result, ctx.previous)
 
     def judge(ctx: Context) -> Result:
         """3.6d-4（規格第五節）：一台主機上 ETH雙均線組合的年度再平衡（兩台各一個檢查，各自去重、各自標記處理完）。
