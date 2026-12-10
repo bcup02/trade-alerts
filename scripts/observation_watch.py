@@ -1445,9 +1445,18 @@ def _eth_rebalance_check(host: str) -> Callable[[Context], Result]:
     label = _ETH_HOST_LABELS[host]
 
     def check(ctx: Context) -> Result:
+        """Every error says which host it is about (BLOCK-432-05): both checks cover f-111, and the framework writes an
+        error's summary from the exception alone."""
+        try:
+            return judge(ctx)
+        except Exception as exc:  # noqa: BLE001 -- re-raised, only with the host's name in front
+            raise RemoteError(f"{label}：{type(exc).__name__}: {exc}") from exc
+
+    def judge(ctx: Context) -> Result:
         """3.6d-4（規格第五節）：一台主機上 ETH雙均線組合的年度再平衡（兩台各一個檢查，各自去重、各自標記處理完）。
 
-        * 進行中（減倉、等轉帳、加倉、加回）或停住：每個階段告訴一次，要人做的事以策略的 LINE 通知為準；
+        * 進行中（減倉、等轉帳、加倉、加回）或停住：每次換到一個階段告訴一次，同一階段持續不重複；回到先前的階段
+          （例如減倉 → 停住 → 解除後又減倉）會再告訴一次（BLOCK-432-04A）。要人做的事以策略的 LINE 通知為準；
         * 今年已結束：告訴結果，請你在幣安 App 核對兩個子帳戶；
         * 舊年度的再平衡跨年還沒結束、今年的判定期已過：另外告訴一次今年沒有判定（被舊年度擋住），不當成故障；
         * 失敗：狀態檔之前讀得到、現在不見了；或檔案在 1/7 之前就讀得到，到 1/9 還沒有今年的結果；

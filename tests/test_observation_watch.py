@@ -2819,3 +2819,33 @@ def test_eth_rebalance_a_failed_host_does_not_hide_a_question_on_the_other(tmp_p
     assert a1["state"] == ow.OBSERVED and a1["needs_human"] and a1["key"] == "2028-closed-completed"
     joined = "\n".join(rounds.sent)
     assert "需要你確認" in joined and "不符合預期" in joined
+
+
+def test_eth_rebalance_a_step_is_told_each_time_the_host_comes_into_it(tmp_path):
+    """BLOCK-432-04A: the contract is "once per change of step"; staying is quiet, coming back is told again."""
+    rounds = _EthRounds(tmp_path)
+    told = []
+    for hour, phase in enumerate(["reducing", "reducing", "halted", "halted", "reducing"]):
+        rounds.files[("a1", ETH_A1)] = eth_doc(phase=phase, year=2028)
+        told.append(len(rounds.run(ETH_JAN + timedelta(hours=hour))))
+    assert told == [1, 0, 1, 0, 1]
+
+
+def test_eth_rebalance_errors_name_the_host(tmp_path, capsys):
+    """BLOCK-432-05: both checks cover f-111, so the same failure on both hosts must still read differently."""
+    rounds = _EthRounds(tmp_path)
+    rounds.down = {"a1", "dev"}
+    for minutes in range(0, 30 * ow.ERRORS_BEFORE_NOTICE, 30):
+        rounds.run(ETH_JAN + timedelta(minutes=minutes))
+    errors = [text for text in rounds.sent if "自動檢查壞了" in text]
+    assert len(errors) == 2 and len(set(errors)) == 2
+    assert sum("正式機真倉" in text for text in errors) == 1 and sum("開發機測試網" in text for text in errors) == 1
+    assert rounds.item("a1")["summary"] != rounds.item("dev")["summary"]
+    assert ow.main(["report", "--state", str(rounds.path)]) in (0, None)
+    report = capsys.readouterr().out
+    assert "正式機真倉" in report and "開發機測試網" in report
+
+
+def test_eth_rebalance_an_unreadable_file_names_the_host_too():
+    with pytest.raises(ow.RemoteError, match="^開發機測試網："):
+        eth_run("not json", ETH_JAN, host="dev")
