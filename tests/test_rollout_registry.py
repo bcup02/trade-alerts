@@ -1380,6 +1380,16 @@ def test_eth_every_release_gives_all_of_its_conditions(catalog):
             assert needed in _eth_steps(catalog, code), (code, needed)
 
 
+#: the read-only checks STATE_LOST has a person run around the mode switch (review of #430, BLOCK-430-01/02)
+_ETH_READ_ONLY_CHECKS = (
+    "cat /var/lib/eth-dual-ema-operations/strategy-mode.env",
+    "sudo systemctl is-active eth-dual-ema-run.service",
+    "cat /var/lib/eth-dual-ema-operations/dry-run-only.env",
+    "sudo grep -E '^(ETH_ACCOUNT|ETH_ENABLE_LIVE_TRADING)=' /etc/eth-dual-ema/eth-dual-ema.env",
+    "sudo journalctl -u eth-dual-ema-run.service --since -20min --no-pager",
+)
+
+
 def test_eth_entry_texts_promise_no_delivery_and_paste_no_unvetted_commands(catalog):
     """目前沒有任何通知會送出：條目文字不承諾提醒或送達，追查指令一律要求只讀。
     v0.30.59（3.6d-3）起步驟裡有主機上可貼的指令（安裝位置在 3.6d-1 定案）；指令只能是策略自己的寫法，
@@ -1394,7 +1404,8 @@ def test_eth_entry_texts_promise_no_delivery_and_paste_no_unvetted_commands(cata
             assert (span.startswith("cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env ")
                     or span in ("--replace-unreadable", "--order")
                     or re.fullmatch(r"echo STRATEGY_MODE=(OFFLINE|LIVE_ONLINE|DRY_RUN_ONLINE) \| sudo tee "
-                                    r"/var/lib/eth-dual-ema-operations/strategy-mode\.env", span)), (entry["code"], span)
+                                    r"/var/lib/eth-dual-ema-operations/strategy-mode\.env", span)
+                    or span in _ETH_READ_ONLY_CHECKS), (entry["code"], span)
         prompt = entry["operator_message"].get("ai_prompt")
         if prompt is not None:
             assert "只查不改" in prompt, entry["code"]

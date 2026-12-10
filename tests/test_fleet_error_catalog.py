@@ -717,3 +717,30 @@ def test_an_eth_entry_that_asks_for_a_command_gives_it(catalog, word):
         steps = texts[:-1]
         if any(re.search(rf"(?<![-\w]){word} 指令", step) for step in steps):
             assert any(f"--host-env {word} " in step for step in steps), (code, word)
+
+
+def _state_lost_steps(catalog):
+    return next(e for e in catalog["entries"] if e["code"] == "ETH.STATE_LOST")["operator_message"]["steps"]
+
+
+def test_state_lost_waits_for_the_running_round_before_initialising(catalog):
+    """BLOCK-430-01: run reads the mode once at its start, so OFFLINE stops only the rounds that start later."""
+    steps = _state_lost_steps(catalog)
+    offline = next(i for i, step in enumerate(steps) if "STRATEGY_MODE=OFFLINE" in step)
+    init = next(i for i, step in enumerate(steps) if "--host-env init " in step)
+    assert offline < init
+    for needed in ("`cat /var/lib/eth-dual-ema-operations/strategy-mode.env`", "`sudo systemctl is-active eth-dual-ema-run.service`",
+                   "inactive 或 failed", "activating", "手動在跑 run", "維持下線、不要初始化"):
+        assert needed in steps[offline], needed
+
+
+def test_state_lost_checks_the_real_money_lock_and_account_before_going_back_online(catalog):
+    """BLOCK-430-02: LIVE_ONLINE alone runs nothing while the lock or the switch is off, and ETH_ACCOUNT is not checked."""
+    step = next(step for step in _state_lost_steps(catalog) if "STRATEGY_MODE=LIVE_ONLINE" in step)
+    for needed in ("DRY_RUN_ONLY=0", "ETH_ENABLE_LIVE_TRADING=true", "ETH_ACCOUNT=live", "ETH_ACCOUNT=demo",
+                   "不要為了恢復自己改這些設定", "授權"):
+        assert needed in step, needed
+    assert step.index("ETH_ACCOUNT=live") < step.index("STRATEGY_MODE=LIVE_ONLINE")       # checked before switching
+    after = step[step.index("STRATEGY_MODE=LIVE_ONLINE"):]
+    for needed in ("切完不等於已恢復", "eth-dual-ema-run.service", "策略下線", "設定有問題，沒有執行"):
+        assert needed in after, needed
