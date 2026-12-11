@@ -153,28 +153,28 @@ def test_catalog_version_mismatch_is_caught(registry, catalog):
 def test_retired_projects_come_from_the_registry_lifecycle(registry):
     from trade_alerts.rollout_registry import retired_projects
 
-    assert retired_projects(registry) == ("seykota", "momentum") == RETIRED_PROJECTS
-    assert ACTIVE_PROJECTS == ("mycrypto", "btc-competition", "trend-meteor", "eth-dual-ema")
+    assert retired_projects(registry) == ("seykota", "momentum", "mycrypto") == RETIRED_PROJECTS
+    assert ACTIVE_PROJECTS == ("btc-competition", "trend-meteor", "eth-dual-ema")
     assert retired_projects({}) == () and retired_projects({"lifecycle": "bogus"}) == ()
     assert retired_projects({"lifecycle": {"momentum": {"state": "retired"}, "nope": {"state": "retired"}}}) == ("momentum",)
 
 
 def test_retiring_a_strategy_is_one_registry_edit(registry, catalog):
-    """The next stopped strategy (e.g. the crypto strategy once the new one replaces it) needs only a lifecycle entry: its cells become optional."""
+    """The next stopped strategy (the old crypto strategy went this way on 2026-12-11; the example retires the competition strategy) needs only a lifecycle entry: its cells become optional."""
     def retire(r):
-        r["lifecycle"]["mycrypto"] = {"state": "retired", "since": "2026-12-01", "reason": "被新加密策略取代"}
+        r["lifecycle"]["btc-competition"] = {"state": "retired", "since": "2026-12-01", "reason": "假設：被新策略取代"}
         for capability in r["capabilities"]:
-            capability["status"].pop("mycrypto", None)
+            capability["status"].pop("btc-competition", None)
         for row in r["catalog"]:
             for key in ("behaviour", "emits_event"):
                 if len(row[key]) > 1:
-                    row[key].pop("mycrypto", None)
+                    row[key].pop("btc-competition", None)
     problems = _problems_after(registry, catalog, retire)
-    assert not [p for p in problems if "mycrypto" in p and "must list" in p], problems
+    assert not [p for p in problems if "btc-competition" in p and "must list" in p], problems
     # without the lifecycle entry the same removal is an error
     def drop_cells_only(r):
         for capability in r["capabilities"]:
-            capability["status"].pop("mycrypto", None)
+            capability["status"].pop("btc-competition", None)
     assert any("must list every active strategy" in p for p in _problems_after(registry, catalog, drop_cells_only))
 
 
@@ -532,8 +532,8 @@ def test_a_rule_whose_other_aspect_is_still_pending_is_still_flagged_recent(regi
     render_guides = _render_guides()
     edited = copy.deepcopy(registry)
     # No live row is in this shape any more (every emits_event cell is done), so build one: a rule
-    # whose behaviour is done on the crypto strategy and whose emits_event cell is turned back into pending.
-    project = "mycrypto"
+    # whose behaviour is done on the competition strategy and whose emits_event cell is turned back into pending.
+    project = "btc-competition"
     row = next(r for r in edited["catalog"]
                if r["behaviour"].get(project, {}).get("state") == "done"
                and r["emits_event"].get(project, {}).get("state") == "done")
@@ -1159,8 +1159,9 @@ def test_the_rollout_page_intro_no_longer_says_development_only_code_counts_as_n
 def test_v11_is_called_competition_meteor_and_the_old_one_is_marked_retired(registry):
     assert registry["projects"]["trend-meteor"] == "競賽策略・流星版"
     assert registry["projects"]["seykota"] == "舊趨勢策略（已停用、待封存）"
-    assert RETIRED_PROJECTS == ("seykota", "momentum") and not set(RETIRED_PROJECTS) & set(ACTIVE_PROJECTS)
+    assert RETIRED_PROJECTS == ("seykota", "momentum", "mycrypto") and not set(RETIRED_PROJECTS) & set(ACTIVE_PROJECTS)
     assert registry["projects"]["momentum"] == "動能策略（已停用）"
+    assert registry["projects"]["mycrypto"] == "加密策略（已停用）"
     assert set(ACTIVE_PROJECTS) | set(RETIRED_PROJECTS) == set(STRATEGY_PROJECTS)
 
 
