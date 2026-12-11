@@ -1955,7 +1955,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "狀態檔寫出週期：帳本每 15 分鐘（checked_at 取兩條線較舊的，一條線沒被核對就會變舊）、Google 表每 30 分鐘、快照每 5 分鐘（deploy/eth-dual-ema-reconcile.timer、deploy/eth-dual-ema-check-sheet.timer、deploy/eth-dual-ema-publish-snapshot.timer）；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）超過 45 分鐘判 STALE（ops-notify deploy/ops-notify.env.example:47）。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
+          "evidence": "狀態檔寫出週期：帳本每 15 分鐘（checked_at 取兩條線較舊的，一條線沒被核對就會變舊）、Google 表每 30 分鐘、快照每 5 分鐘（deploy/eth-dual-ema-reconcile.timer、deploy/eth-dual-ema-check-sheet.timer、deploy/eth-dual-ema-publish-snapshot.timer）；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）超過 45 分鐘判 STALE（ops-notify deploy/ops-notify.env.example:49）。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
         }
       },
       "emits_event": {
