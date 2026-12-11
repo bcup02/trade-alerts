@@ -231,8 +231,8 @@ def _slow_writer(path, line, ready, pause):
     os.close(fd)
 
 
-def test_a_line_another_process_is_still_writing_is_waited_for_never_cut(tmp_path):
-    """Cutting a tail is only safe because every writer holds the file's lock until its line is whole."""
+def test_a_read_waits_for_a_line_another_process_is_still_writing(tmp_path):
+    """The reader side; the appender side is tested on its own below."""
     import multiprocessing
     import time
     log = tmp_path / "log.jsonl"
@@ -255,3 +255,108 @@ def test_a_line_another_process_is_still_writing_is_waited_for_never_cut(tmp_pat
     assert child.exitcode == 0
     assert [e["event_id"] for e in read_fleet_events(log)] == [first["event_id"], "slow-writer", third["event_id"]]
     assert not _torn(log).exists()
+
+
+# --- review round 1 (BLOCK-01): the evidence file is protected the same way ------------------------------------------
+
+def _all_evidence_parses(path):
+    lines = _torn(path).read_bytes().split(b"\n")
+    assert lines[-1] == b""                                         # ends in a newline
+    return [json.loads(line) for line in lines[:-1]]                # every line is one whole JSON object
+
+
+def test_a_copy_to_the_evidence_file_that_fails_part_way_is_cut_back_and_the_retry_is_clean(tmp_path, monkeypatch):
+    log = tmp_path / "log.jsonl"
+    first = _event(log)
+    fragment = b'{"partial'
+    with log.open("ab") as handle:
+        handle.write(fragment)
+    before = log.read_bytes()
+    real = _jsonl._write_all
+
+    def evidence_write_stops_half_way(fd, data):
+        real(fd, data[:20])
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(_jsonl, "_write_all", evidence_write_stops_half_way)
+    with pytest.raises(OSError, match="No space"):
+        _event(log, code="TRADE_ENTRY")
+    monkeypatch.undo()
+    assert log.read_bytes() == before                               # nothing cut without evidence
+    assert _torn(log).read_bytes() == b""                           # the half copy was cut back
+
+    second = _event(log, code="TRADE_ADD")
+    assert read_fleet_events(log) == [first, second]
+    [kept] = _all_evidence_parses(log)
+    assert base64.b64decode(kept["fragment_b64"]) == fragment
+
+
+def test_a_half_line_a_killed_copy_left_in_the_evidence_file_is_cut_before_the_next_copy(tmp_path):
+    """A SIGKILL cannot cut back; the original bytes are still in the main file, so the next copy replaces it."""
+    log = tmp_path / "log.jsonl"
+    first = _event(log)
+    with log.open("ab") as handle:
+        handle.write(b'{"older')
+    _event(log)                                                     # an earlier, whole evidence line
+    [older] = _all_evidence_parses(log)
+    fragment = b'{"partial'
+    with log.open("ab") as handle:
+        handle.write(fragment)
+    with _torn(log).open("ab") as handle:
+        handle.write(b'{"fragment_b64":"eyJ')                       # what the killed copy left
+    last = _event(log, code="TRADE_ADD")
+    kept = _all_evidence_parses(log)
+    assert kept[0] == older                                         # an earlier whole line is never touched
+    assert base64.b64decode(kept[1]["fragment_b64"]) == fragment and len(kept) == 2
+    assert read_fleet_events(log)[0] == first and read_fleet_events(log)[-1] == last
+
+
+def test_a_failed_fsync_of_the_evidence_file_cuts_the_copy_back_and_cuts_nothing_in_the_log(tmp_path, monkeypatch):
+    log = tmp_path / "log.jsonl"
+    _event(log)
+    with log.open("ab") as handle:
+        handle.write(b'{"partial')
+    before = log.read_bytes()
+    real_fsync, calls = _jsonl.os.fsync, []
+
+    def first_fsync_fails(fd):                                      # the first fsync is the evidence file's
+        calls.append(fd)
+        if len(calls) == 1:
+            raise OSError(5, "Input/output error")
+        real_fsync(fd)
+
+    monkeypatch.setattr(_jsonl.os, "fsync", first_fsync_fails)
+    with pytest.raises(OSError, match="Input/output"):
+        _event(log, code="TRADE_ENTRY")
+    monkeypatch.undo()
+    assert log.read_bytes() == before and _torn(log).read_bytes() == b""
+    _event(log, code="TRADE_ADD")
+    assert len(_all_evidence_parses(log)) == 1
+
+
+# --- review round 1 (BLOCK-02): the appender waits on its own, with no reader in front of it --------------------------
+
+def test_an_append_waits_for_a_line_another_process_is_still_writing_and_never_cuts_it(tmp_path):
+    """No read first: a reader would wait for the lock and leave the append nothing to race."""
+    import multiprocessing
+    import time
+    log = tmp_path / "log.jsonl"
+    first = _event(log)
+    other = json.loads(log.read_text(encoding="utf-8"))
+    other["event_id"], other["code"] = "slow-writer", "TRADE_ENTRY"
+    line = (json.dumps(other, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+    context = multiprocessing.get_context("fork")
+    ready = context.Event()
+    child = context.Process(target=_slow_writer, args=(str(log), line, ready, 0.5))
+    child.start()
+    try:
+        assert ready.wait(10)
+        assert not log.read_bytes().endswith(b"\n")                 # the other line really is half written now
+        started = time.monotonic()
+        third = _event(log, code="TRADE_ADD")                       # the first thing after the race opens
+        assert time.monotonic() - started >= 0.3                    # it waited for the lock
+    finally:
+        child.join(10)
+    assert child.exitcode == 0
+    assert [e["event_id"] for e in read_fleet_events(log)] == [first["event_id"], "slow-writer", third["event_id"]]
+    assert not _torn(log).exists()                                  # nothing was taken for a fragment

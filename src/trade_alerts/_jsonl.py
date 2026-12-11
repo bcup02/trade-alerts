@@ -21,7 +21,10 @@ the file by hand.  Now:
     whole record, and keeping it errs toward a duplicate rather than a loss.
     Anything else is copied byte for byte to ``<name>.torn.jsonl`` next to the
     file (fsynced first, so the evidence survives) and only then cut off.  If
-    that copy cannot be written, nothing is cut and the append fails.
+    that copy cannot be written, nothing is cut and the append fails.  The
+    evidence file gets the same care: a half line an interrupted copy left in
+    it is cut before the next copy (the bytes it held are still in the main
+    file, since nothing was cut), so every line of it stays one JSON object.
   * A write that raises part way is truncated back to the size before it,
     still inside the lock.  A process killed mid-write cannot do that; the next
     append repairs what it left.
@@ -100,6 +103,13 @@ def _fsync_dir(path: Path) -> None:
 
 
 def _quarantine(target: Path, fragment: bytes, offset: int) -> None:
+    """Copy ``fragment`` to ``<name>.torn.jsonl`` as one whole, fsynced line.  Called only under the main file's
+    exclusive lock, which is therefore also this evidence file's lock (nothing else writes it).
+
+    The evidence file can itself be left with a half line, by an earlier quarantine that stopped part way.  That
+    earlier attempt raised before anything was cut, so the bytes it was copying are still in the main file and are
+    copied again now: its half line holds nothing that exists only there, and it is cut off first so the new line
+    starts on a line of its own.  A write that fails part way is cut back the same way as in ``append_line``."""
     record = {
         "kind": TORN_KIND,
         "quarantined_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
@@ -110,10 +120,22 @@ def _quarantine(target: Path, fragment: bytes, offset: int) -> None:
     }
     line = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
     keep = target.with_name(target.name + TORN_SUFFIX)
-    fd = os.open(keep, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_CLOEXEC, 0o666)
+    fd = os.open(keep, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_CLOEXEC, 0o666)
     try:
-        _write_all(fd, line)
-        os.fsync(fd)
+        size = os.fstat(fd).st_size
+        if size and _pread_all(fd, 1, size - 1) != b"\n":
+            size = _line_start(fd, size)
+            os.ftruncate(fd, size)
+        try:
+            _write_all(fd, line)
+            os.fsync(fd)
+        except BaseException:
+            try:
+                os.ftruncate(fd, size)
+                os.fsync(fd)
+            except OSError:
+                pass                          # the next quarantine cuts it instead
+            raise
     finally:
         os.close(fd)
     _fsync_dir(target.parent)
