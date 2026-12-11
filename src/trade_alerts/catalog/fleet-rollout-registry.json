@@ -1,7 +1,7 @@
 {
   "registry_version": "fleet-rollout-registry/v1",
   "catalog_version": "fleet-error-catalog/v2",
-  "updated_at": "2026-12-08",
+  "updated_at": "2026-12-11",
   "note": "Which fleet capability each strategy actually has. A capability or catalog behaviour that a strategy does not have yet must be listed here as pending (with the phase it lands in and why) or n/a (with why) -- CI fails otherwise. Seeded 2026-09-18 from a read of all four repos. 'done' means present on the branch the live host deploys from (sources: operations), not merely merged to development or running on the dev host; file:line evidence refers to the commit recorded in sources. The human page docs/guides/fleet-rollout-register.html is generated from this file. A pending cell that waits for a deployment names the commit it waits for (awaits_commit); the observation watch flags it once A1 runs that commit (docs/observation-watch.md). A done cell's evidence is what the code does with its file:line citations (max 700 characters); verified_at is the date of the last check against A1, limit is one sentence on what the claim does not show; the long A1 verification text lives in docs/registry-a1-checks.json. Retired projects (trade_alerts.rollout_registry.RETIRED_PROJECTS: 舊趨勢策略 and 動能策略) keep their existing cells and own rows as evidence but get no column on the rollout register page, and a new capability or FLEET.* row need not fill their cell.",
   "projects": {
     "momentum": "動能策略（已停用）",
@@ -54,7 +54,6 @@
     "sheet-id-rollout": "Google 表分頁改用分頁編號登記（進度頁 f-93、f-95）：流星版正式機已完成（2026-11-19）；動能、加密、競賽沒有改名計畫，列未做，等哪天要改分頁名稱時一起做",
     "meteor-unpause": "競賽策略・流星版在正式機 A1 解除暫停：每日計時器（trend-meteor-daily.timer）目前停用，每日流程與暫停規則要等解除暫停、第一輪實跑後才改已做；解除前還沒驗過的：12/1 月度重選、A↔B 切換、保護模式進出、主網下單路徑（只做過唯讀檢查）",
     "eth-3.6c": "ETH雙均線組合 3.6c：策略把事件與匯出檔寫出來、爭議與再平衡每天提醒、兩條線合成一份帳本狀態、通知用正式名稱",
-    "eth-3.6d": "ETH雙均線組合 3.6d：維運通知與觀察區接上（含各條目補上主機上可直接貼的指令）",
     "eth-golive": "ETH雙均線組合：測試網演練與正式機部署（P4／P5），上線後才改已做",
     "eth-gaps": "ETH雙均線組合：和其他策略不一樣、上線前要逐項決定補做或不做的功能"
   },
@@ -253,9 +252,9 @@
           "limit": "A1 目前讀數是 PAUSED（每日計時器停用）；HEALTHY 要等解除暫停後每日流程寫出心跳。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6d",
-          "reason": "投資人快照已有兩條線合併的運行狀態（eth_dual_ema/snapshot.py:67），維運通知還沒有讀它。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/snapshot.py:468 投資人快照寫兩條線合併的 strategy.runtime_status，publish-snapshot 每 5 分鐘寫一次（deploy/eth-dual-ema-publish-snapshot.timer）；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）的運行狀態軸讀它（快照目錄對照在 src/ops_notify/config.py:81）。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
         }
       }
     },
@@ -504,8 +503,8 @@
         },
         "eth-dual-ema": {
           "state": "pending",
-          "phase": "eth-3.6d",
-          "reason": "維運通知還沒有這支的目標。"
+          "phase": "eth-golive",
+          "reason": "維運通知已有這支的目標與打開匯出轉送的設定寫法（ops-notify deploy/ops-notify.env.example:60），但兩台主機都還沒裝這支、環境檔沒打開；這格是部署狀態，裝好並打開後才改。"
         }
       }
     },
@@ -539,9 +538,9 @@
           "evidence": "通知經維運通知送到 LINE；V11 的單元已在正式機分支、ops-notify 目標已加（A1 已啟用）；第一則真實通知等開發機演練（P3）（src/trend_meteor/cli.py）。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6d",
-          "reason": "目前沒有任何通知會送出。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "事件寫進 fleet_event_log.jsonl，每個指令與每輪結束時轉成 ops_export.json（eth_dual_ema/alerts.py:559 write_ops_export）；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）讀匯出檔轉送。兩台都還沒裝，沒有送出過任何通知，LINE 第一則沒有驗過。"
         }
       }
     },
@@ -605,8 +604,8 @@
         },
         "eth-dual-ema": {
           "state": "pending",
-          "phase": "eth-3.6d",
-          "reason": "服務單元還沒建立，維運通知也沒有盯。"
+          "phase": "eth-golive",
+          "reason": "服務單元與計時器已寫好（deploy/eth-dual-ema-run.service 等，安裝腳本 deploy/install_eth_dual_ema.sh），維運通知要盯哪些單元寫在設定範例（ops-notify deploy/ops-notify.env.example:59：run 與 publish-snapshot 兩個）；兩台都還沒裝、環境檔沒設。這格是部署狀態，裝好並設定後才改。"
         }
       }
     },
@@ -899,9 +898,9 @@
           "evidence": "通知附錯誤編號由共用庫的匯出檔組；V11 的錯誤條目已補（ERR-072 起），匯出檔由 deploy/trend-meteor-repair.service 每輪寫出，已在正式機分支；通知路徑A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6d",
-          "reason": "事件帶完整錯誤代碼（ETH.*），通知標題由維運通知依代碼組出；接上維運通知後驗證送出的通知附編號。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "事件帶完整錯誤代碼（ETH.*），匯出檔由共用庫 build_ops_export／write_ops_export 產生（eth_dual_ema/alerts.py:559），通知第一行的【ERR-編號】＋標題由共用庫依錯誤清單組出；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）讀匯出檔。還沒有送出過，手機上沒驗過。"
         }
       }
     },
@@ -1662,9 +1661,9 @@
           "limit": "A1 流星版帳本目前沒有真倉交易，沒有遇過 DIVERGED，告警路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6d",
-          "reason": "維運通知與觀察區還沒接上這支。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/status_merge.py 把兩條線的帳本報告合成 audit/ledger_status.json，reconcile 每 15 分鐘跑（deploy/eth-dual-ema-reconcile.timer）；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）的帳本軸讀它。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
         }
       },
       "emits_event": {
@@ -1720,9 +1719,9 @@
           "limit": "A1 還沒有交易，沒有遇過 DIVERGED，告警路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6d",
-          "reason": "維運通知與觀察區還沒接上這支。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "check-sheet 每 30 分鐘把帳戶的 Google 表核對結果驗證後放進 audit/google_reconcile_status.json（eth_dual_ema/status_merge.py，deploy/eth-dual-ema-check-sheet.timer）；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）的 Google 表軸讀它。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
         }
       },
       "emits_event": {
@@ -1778,9 +1777,9 @@
           "limit": "A1 只讀過 PAUSED，ERROR 與安全暫停的告警路徑沒被觸發過，只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6d",
-          "reason": "維運通知與觀察區還沒接上這支。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/snapshot.py:468 寫 strategy.runtime_status（publish-snapshot 每 5 分鐘）；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）的運行狀態軸讀它，要刻意暫停時停用 eth-dual-ema-run.timer 讀成 PAUSED（ops-notify deploy/ops-notify.env.example:61）。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
         }
       },
       "emits_event": {
@@ -1837,9 +1836,9 @@
           "limit": "A1 這些單元沒有失敗過，告警路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6d",
-          "reason": "維運通知與觀察區還沒接上這支。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "deploy/eth-dual-ema-run.service 與 deploy/eth-dual-ema-publish-snapshot.service 是設定範例裡要盯的兩個單元（ops-notify deploy/ops-notify.env.example:59）；其他單元的失敗已由帳本、Google 表軸或各自「連續 3 次」的事件處理，刻意不列。兩台都還沒裝、還沒設。"
         }
       },
       "emits_event": {
@@ -1896,9 +1895,9 @@
           "limit": "A1 匯出檔沒有讀不到過，告警路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6d",
-          "reason": "維運通知與觀察區還沒接上這支。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/alerts.py:559 每個指令與每輪結束時重建 audit/ops_export.json；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）打開匯出轉送後由匯出檔軸盯它讀不讀得到。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
         }
       },
       "emits_event": {
@@ -1954,9 +1953,9 @@
           "limit": "A1 的狀態檔沒有過期過，告警路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6d",
-          "reason": "維運通知與觀察區還沒接上這支。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "狀態檔寫出週期：帳本每 15 分鐘（checked_at 取兩條線較舊的，一條線沒被核對就會變舊）、Google 表每 30 分鐘、快照每 5 分鐘（deploy/eth-dual-ema-reconcile.timer、deploy/eth-dual-ema-check-sheet.timer、deploy/eth-dual-ema-publish-snapshot.timer）；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）超過 45 分鐘判 STALE（ops-notify deploy/ops-notify.env.example:47）。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
         }
       },
       "emits_event": {
@@ -2010,9 +2009,8 @@
           "reason": "主機層級：維運通知另外讀每台主機 clock-health 寫的狀態檔，不屬於單一策略（A1 時鐘軸讀回正常）。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-3.6d",
-          "reason": "維運通知與觀察區還沒接上這支。"
+          "state": "n/a",
+          "reason": "主機層級：維運通知另外讀每台主機 clock-health 寫的狀態檔，不屬於單一策略。"
         }
       },
       "emits_event": {
@@ -3712,31 +3710,87 @@
   "recent_changes": [
     {
       "kind": "cap",
-      "id": "ops_export.writer",
+      "id": "runtime.status_snapshot",
       "type": "updated",
       "project": "eth-dual-ema",
-      "note": "ETH雙均線組合：事件與匯出檔已在開發分支寫出（39 條錯誤條目的事件欄位改為已建好，2 條共用條目改為不適用）；帳本與 Google 表狀態合成一份；仍沒有部署、沒有通知送出"
+      "note": "ETH雙均線組合：維運通知的目標已建好（開發分支），運行狀態、帳本、Google 表、匯出檔都接上；兩台主機還沒裝，沒有通知送出"
     },
     {
       "kind": "cap",
-      "id": "reconcile.ledger_status",
+      "id": "notify.line_first_notice",
       "type": "updated",
       "project": "eth-dual-ema",
-      "note": "兩條線的帳本狀態合成通知目錄的一份"
-    },
-    {
-      "kind": "cap",
-      "id": "docs.glossary_adopted",
-      "type": "updated",
-      "project": "eth-dual-ema",
-      "note": "通知用正式名稱"
+      "note": "通知路徑已建好，等上線後第一則"
     },
     {
       "kind": "cap",
       "id": "notify.error_id",
       "type": "updated",
       "project": "eth-dual-ema",
-      "note": "改等維運通知接線（3.6d）後驗證"
+      "note": "通知附錯誤編號的路徑已建好，等上線後驗證"
+    },
+    {
+      "kind": "cap",
+      "id": "ops_notify.export_relay_enabled",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "改等上線時的部署設定"
+    },
+    {
+      "kind": "cap",
+      "id": "ops_notify.units_axis",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "改等上線時的部署設定"
+    },
+    {
+      "kind": "rule",
+      "id": "FLEET.OPS_LEDGER_DIVERGED",
+      "project": "eth-dual-ema",
+      "type": "updated",
+      "note": "維運通知目標已建好（開發分支）"
+    },
+    {
+      "kind": "rule",
+      "id": "FLEET.OPS_GOOGLE_DIVERGED",
+      "project": "eth-dual-ema",
+      "type": "updated",
+      "note": "維運通知目標已建好（開發分支）"
+    },
+    {
+      "kind": "rule",
+      "id": "FLEET.OPS_RUNTIME_ALERT",
+      "project": "eth-dual-ema",
+      "type": "updated",
+      "note": "維運通知目標已建好（開發分支）"
+    },
+    {
+      "kind": "rule",
+      "id": "FLEET.OPS_UNIT_FAILED",
+      "project": "eth-dual-ema",
+      "type": "updated",
+      "note": "維運通知目標已建好（開發分支）"
+    },
+    {
+      "kind": "rule",
+      "id": "FLEET.OPS_EXPORT_UNAVAILABLE",
+      "project": "eth-dual-ema",
+      "type": "updated",
+      "note": "維運通知目標已建好（開發分支）"
+    },
+    {
+      "kind": "rule",
+      "id": "FLEET.OPS_STATUS_STALE",
+      "project": "eth-dual-ema",
+      "type": "updated",
+      "note": "維運通知目標已建好（開發分支）"
+    },
+    {
+      "kind": "rule",
+      "id": "FLEET.OPS_CLOCK_DEGRADED",
+      "project": "eth-dual-ema",
+      "type": "updated",
+      "note": "主機層級，不適用"
     }
   ]
 }
