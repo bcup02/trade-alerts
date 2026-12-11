@@ -10,7 +10,6 @@ from __future__ import annotations
 import fcntl
 import json
 import logging
-import os
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
@@ -18,6 +17,7 @@ from pathlib import Path
 from typing import Any, Callable, Literal, Mapping
 from uuid import uuid4
 
+from ._jsonl import append_line, read_objects
 from .fleet_event_log import append_fleet_event
 from .ledger_integrity import LEDGER_PROJECTION_SCHEMA_VERSION, LedgerProvenance, LedgerUnreadableError
 
@@ -154,40 +154,14 @@ def _exclusive_outbox_lock(path: str | Path):
 
 
 def _append_locked(path: str | Path, record: Mapping[str, Any]) -> None:
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    """Append one record under the file's exclusive lock; a half-written last line from an earlier crash is
+    repaired first (``trade_alerts._jsonl``)."""
     encoded = json.dumps(dict(record), ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
-    with target.open("a+", encoding="utf-8") as handle:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-        try:
-            handle.write(encoded)
-            handle.flush()
-            os.fsync(handle.fileno())
-        finally:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    append_line(path, encoded, lock=lambda fd: fcntl.flock(fd, fcntl.LOCK_EX))
 
 
 def _read_records(path: str | Path) -> list[dict[str, Any]]:
-    target = Path(path)
-    if not target.exists():
-        return []
-    records: list[dict[str, Any]] = []
-    with target.open("r", encoding="utf-8") as handle:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_SH)
-        try:
-            for line_number, line in enumerate(handle, start=1):
-                if not line.strip():
-                    continue
-                try:
-                    value = json.loads(line)
-                except json.JSONDecodeError as exc:
-                    raise ValueError(f"projection outbox contains malformed JSON at line {line_number}") from exc
-                if not isinstance(value, dict):
-                    raise ValueError(f"projection outbox record at line {line_number} is not an object")
-                records.append(value)
-        finally:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-    return records
+    return read_objects(path, error=ValueError, label="projection outbox")
 
 
 def _intent_from_record(record: Mapping[str, Any]) -> ProjectionIntent:

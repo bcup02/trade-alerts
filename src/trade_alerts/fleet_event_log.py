@@ -13,13 +13,13 @@ strategy emits (``PROTECTION_UNVERIFIED``); ``catalog_code`` adds the project
 prefix when a reader joins events back to the catalog or aggregates across the
 fleet.  The record shape and its locking follow ``projection_outbox``: one
 JSON object per line, exclusive ``flock`` while appending, ``fsync`` before the
-lock is released, shared lock while reading.
+lock is released, shared lock while reading; a line a crashed write left half
+written is repaired by the next append (``trade_alerts._jsonl``).
 """
 from __future__ import annotations
 
 import fcntl
 import json
-import os
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -27,6 +27,8 @@ from importlib import resources
 from pathlib import Path
 from typing import Any, Iterator, Mapping
 from uuid import uuid4
+
+from ._jsonl import append_line, read_objects
 
 FLEET_EVENT_KIND = "fleet_event_v1"
 #: fleet-error-catalog/v2 (2026-09-18): R0 log / R1 auto, silent / R2 auto-retry,
@@ -131,16 +133,16 @@ def exclusive_log_lock(path: str | Path) -> Iterator[None]:
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
-def _lock_exclusive(handle: Any, timeout: float | None) -> None:
+def _lock_exclusive(fd: int, timeout: float | None) -> None:
     """Take the exclusive ``flock``.  ``timeout=None`` blocks as long as it takes (every existing caller);
     a number polls without blocking and raises ``FleetEventLogError`` once it has waited that many seconds."""
     if timeout is None:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        fcntl.flock(fd, fcntl.LOCK_EX)
         return
     deadline = time.monotonic() + timeout
     while True:
         try:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             return
         except BlockingIOError:
             if time.monotonic() >= deadline:
@@ -151,18 +153,13 @@ def _lock_exclusive(handle: Any, timeout: float | None) -> None:
 def append_jsonl(path: str | Path, record: Mapping[str, Any], *, lock_timeout: float | None = None) -> None:
     """Append one canonical JSON line under an exclusive lock, then fsync.
 
-    ``lock_timeout`` (seconds) bounds the wait for the lock; the default waits indefinitely, as before."""
+    ``lock_timeout`` (seconds) bounds the wait for the lock; the default waits indefinitely, as before.
+
+    A line an earlier write left half written is repaired first, inside the same lock (kept when it is a
+    whole record that only lost its newline, otherwise copied to ``<name>.torn.jsonl`` and cut off), and a
+    write that fails part way is cut back; see ``trade_alerts._jsonl``."""
     encoded = _canonical_line(record) + "\n"
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("a+", encoding="utf-8") as handle:
-        _lock_exclusive(handle, lock_timeout)
-        try:
-            handle.write(encoded)
-            handle.flush()
-            os.fsync(handle.fileno())
-        finally:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    append_line(path, encoded, lock=lambda fd: _lock_exclusive(fd, lock_timeout))
 
 
 def read_jsonl(path: str | Path, *, error: type[ValueError] = FleetEventLogError) -> list[dict[str, Any]]:
@@ -170,28 +167,12 @@ def read_jsonl(path: str | Path, *, error: type[ValueError] = FleetEventLogError
 
     A malformed line raises rather than being skipped: this file is evidence,
     and silently dropping part of it would make an audit read as complete when
-    it is not.
+    it is not.  The one exception is a last line with no newline that is not a
+    JSON object: every writer holds the file's exclusive lock until its line is
+    complete, so that is what a write interrupted part way left, never an
+    acknowledged record; the next append moves it to ``<name>.torn.jsonl``.
     """
-    target = Path(path)
-    if not target.exists():
-        return []
-    records: list[dict[str, Any]] = []
-    with target.open("r", encoding="utf-8") as handle:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_SH)
-        try:
-            for line_number, line in enumerate(handle, start=1):
-                if not line.strip():
-                    continue
-                try:
-                    value = json.loads(line)
-                except json.JSONDecodeError as exc:
-                    raise error(f"{target} contains malformed JSON at line {line_number}") from exc
-                if not isinstance(value, dict):
-                    raise error(f"{target} record at line {line_number} is not an object")
-                records.append(value)
-        finally:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-    return records
+    return read_objects(path, error=error, label=str(Path(path)))
 
 
 def append_fleet_event(
