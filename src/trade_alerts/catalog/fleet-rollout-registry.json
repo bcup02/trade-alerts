@@ -254,7 +254,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/snapshot.py:468 投資人快照寫兩條線合併的 strategy.runtime_status，publish-snapshot 每 5 分鐘寫一次（deploy/eth-dual-ema-publish-snapshot.timer）；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）的運行狀態軸讀它（快照目錄對照在 src/ops_notify/config.py:81）。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
+          "evidence": "eth_dual_ema/snapshot.py:468 投資人快照寫兩條線合併的 strategy.runtime_status，publish-snapshot 每 5 分鐘寫一次（deploy/eth-dual-ema-publish-snapshot.timer）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84，開發分支）的運行狀態軸讀它。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
         }
       }
     },
@@ -504,7 +504,7 @@
         "eth-dual-ema": {
           "state": "pending",
           "phase": "eth-golive",
-          "reason": "維運通知已有這支的目標與打開匯出轉送的設定寫法（ops-notify deploy/ops-notify.env.example:60），但兩台主機都還沒裝這支、環境檔沒打開；這格是部署狀態，裝好並打開後才改。"
+          "reason": "維運通知已有這支的目標與打開匯出轉送的設定寫法（ops-notify 的設定範例，bcup02/ops-notify PR #84），但兩台主機都還沒裝這支、環境檔沒打開；這格是部署狀態，裝好並打開後才改。"
         }
       }
     },
@@ -540,7 +540,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "事件寫進 fleet_event_log.jsonl，每個指令與每輪結束時轉成 ops_export.json（eth_dual_ema/alerts.py:559 write_ops_export）；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）讀匯出檔轉送。兩台都還沒裝，沒有送出過任何通知，LINE 第一則沒有驗過。"
+          "evidence": "事件寫進 fleet_event_log.jsonl，每個指令與每輪結束時轉成 ops_export.json（eth_dual_ema/alerts.py:559 write_ops_export）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84，開發分支）讀匯出檔轉送。兩台都還沒裝，沒有送出過任何通知，LINE 第一則沒有驗過。"
         }
       }
     },
@@ -605,7 +605,7 @@
         "eth-dual-ema": {
           "state": "pending",
           "phase": "eth-golive",
-          "reason": "服務單元與計時器已寫好（deploy/eth-dual-ema-run.service 等，安裝腳本 deploy/install_eth_dual_ema.sh），維運通知要盯哪些單元寫在設定範例（ops-notify deploy/ops-notify.env.example:59：run 與 publish-snapshot 兩個）；兩台都還沒裝、環境檔沒設。這格是部署狀態，裝好並設定後才改。"
+          "reason": "服務單元與計時器已寫好（deploy/eth-dual-ema-run.service 等，安裝腳本 deploy/install_eth_dual_ema.sh），維運通知要盯哪些單元寫在設定範例（ops-notify 的設定範例，bcup02/ops-notify PR #84：run 與 publish-snapshot 兩個）；兩台都還沒裝、環境檔沒設。這格是部署狀態，裝好並設定後才改。"
         }
       }
     },
@@ -900,7 +900,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "事件帶完整錯誤代碼（ETH.*），匯出檔由共用庫 build_ops_export／write_ops_export 產生（eth_dual_ema/alerts.py:559），通知第一行的【ERR-編號】＋標題由共用庫依錯誤清單組出；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）讀匯出檔。還沒有送出過，手機上沒驗過。"
+          "evidence": "事件帶完整錯誤代碼（ETH.*），匯出檔由共用庫 build_ops_export／write_ops_export 產生（eth_dual_ema/alerts.py:559），通知第一行的【ERR-編號】＋標題由共用庫依錯誤清單組出；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84，開發分支）讀匯出檔。還沒有送出過，手機上沒驗過。"
         }
       }
     },
@@ -1663,7 +1663,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/status_merge.py 把兩條線的帳本報告合成 audit/ledger_status.json，reconcile 每 15 分鐘跑（deploy/eth-dual-ema-reconcile.timer）；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）的帳本軸讀它。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
+          "evidence": "eth_dual_ema/status_merge.py 把兩條線的帳本報告合成 audit/ledger_status.json，reconcile 每 15 分鐘跑（deploy/eth-dual-ema-reconcile.timer）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84，開發分支）的帳本軸讀它。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
         }
       },
       "emits_event": {
@@ -1721,7 +1721,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "check-sheet 每 30 分鐘把帳戶的 Google 表核對結果驗證後放進 audit/google_reconcile_status.json（eth_dual_ema/status_merge.py，deploy/eth-dual-ema-check-sheet.timer）；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）的 Google 表軸讀它。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
+          "evidence": "check-sheet 每 30 分鐘把帳戶的 Google 表核對結果驗證後放進 audit/google_reconcile_status.json（eth_dual_ema/status_merge.py，deploy/eth-dual-ema-check-sheet.timer）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84，開發分支）的 Google 表軸讀它。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
         }
       },
       "emits_event": {
@@ -1779,7 +1779,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/snapshot.py:468 寫 strategy.runtime_status（publish-snapshot 每 5 分鐘）；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）的運行狀態軸讀它，要刻意暫停時停用 eth-dual-ema-run.timer 讀成 PAUSED（ops-notify deploy/ops-notify.env.example:61）。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
+          "evidence": "eth_dual_ema/snapshot.py:468 寫 strategy.runtime_status（publish-snapshot 每 5 分鐘）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84，開發分支）的運行狀態軸讀它，要刻意暫停時停用 eth-dual-ema-run.timer 讀成 PAUSED（ops-notify 的設定範例，bcup02/ops-notify PR #84）。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
         }
       },
       "emits_event": {
@@ -1838,7 +1838,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "deploy/eth-dual-ema-run.service 與 deploy/eth-dual-ema-publish-snapshot.service 是設定範例裡要盯的兩個單元（ops-notify deploy/ops-notify.env.example:59）；其他單元的失敗已由帳本、Google 表軸或各自「連續 3 次」的事件處理，刻意不列。兩台都還沒裝、還沒設。"
+          "evidence": "deploy/eth-dual-ema-run.service 與 deploy/eth-dual-ema-publish-snapshot.service 是設定範例裡要盯的兩個單元（ops-notify 的設定範例，bcup02/ops-notify PR #84）；其他單元的失敗已由帳本、Google 表軸或各自「連續 3 次」的事件處理，刻意不列。兩台都還沒裝、還沒設。"
         }
       },
       "emits_event": {
@@ -1897,7 +1897,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:559 每個指令與每輪結束時重建 audit/ops_export.json；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）打開匯出轉送後由匯出檔軸盯它讀不讀得到。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
+          "evidence": "eth_dual_ema/alerts.py:559 每個指令與每輪結束時重建 audit/ops_export.json；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84，開發分支）打開匯出轉送後由匯出檔軸盯它讀不讀得到。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
         }
       },
       "emits_event": {
@@ -1955,7 +1955,7 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "狀態檔寫出週期：帳本每 15 分鐘（checked_at 取兩條線較舊的，一條線沒被核對就會變舊）、Google 表每 30 分鐘、快照每 5 分鐘（deploy/eth-dual-ema-reconcile.timer、deploy/eth-dual-ema-check-sheet.timer、deploy/eth-dual-ema-publish-snapshot.timer）；維運通知（ops-notify）的 eth-dual-ema 目標（src/ops_notify/config.py:56，開發分支）超過 45 分鐘判 STALE（ops-notify deploy/ops-notify.env.example:49）。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
+          "evidence": "狀態檔寫出週期：帳本每 15 分鐘（checked_at 取兩條線較舊的，一條線沒被核對就會變舊）、Google 表每 30 分鐘、快照每 5 分鐘（deploy/eth-dual-ema-reconcile.timer、deploy/eth-dual-ema-check-sheet.timer、deploy/eth-dual-ema-publish-snapshot.timer）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84，開發分支）超過 45 分鐘判 STALE（ops-notify 的設定範例，bcup02/ops-notify PR #84）。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
         }
       },
       "emits_event": {
