@@ -107,7 +107,6 @@ def _allowed_paths() -> frozenset[str]:
         paths |= {audit(key, name) for name in ("ledger_status.json", "google_reconcile_status.json", "trading_ledger.jsonl")}
     paths |= {audit(key, "fleet_event_log.jsonl") for key in ("seykota", "momentum", "btc-competition")}
     paths |= {V11_STATE, V11_HEARTBEAT, V11_LEDGER_STATUS, V11_LEDGER}
-    paths.add(f"/opt/{REPOS['mycrypto']}/state/state.json")      # x5b: a moved stop shows up only as a new stop_plan_order_id
     paths |= {path for _, path in ETH_REBALANCE.values()}
     return frozenset(paths)
 
@@ -489,107 +488,6 @@ def check_dev_v11_cycle(ctx: Context) -> Result:
                   needs_human=True, key="cycle-ok")   # 固定值：成交列再增加（演練、真實訊號）不該讓已結案的里程碑重新通知；沿用 f-71：ack 過的同一結果從 WAITING 回來也不再通知（這個里程碑整個生命週期只通知到 ack 為止）
 
 
-_X5B_BASELINE = datetime(2026, 10, 18, 8, 0, tzinfo=timezone.utc)   # 台北 16:00: after the hand-made duplicate-send tests of that day
-
-
-def _own_dev_crypto_trades(events: Iterable[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """(entries, stop closes) the dev crypto strategy made by itself after the baseline: an ``entry_signal`` testnet entry,
-    and the native-stop close of one of those trades.  Hand-made test rows (``x5b_test``) and old trades never count."""
-    after = [e for e in events if (parse_time(e.get("event_time")) or _X5B_BASELINE) > _X5B_BASELINE
-             and str(e.get("execution_mode") or "").upper() == "DEMO"]
-    entries = [e for e in after if e.get("event_type") == "trade_open" and e.get("source") == "entry_signal"]
-    own = {e.get("trade_id") for e in entries}
-    stops = [e for e in after if e.get("event_type") == "trade_close" and str(e.get("source") or "").startswith("native_stop")
-             and e.get("trade_id") in own]
-    return entries, stops
-
-
-def _number(value: Any) -> float | None:
-    try:
-        number = float(value) if value is not None else None
-    except (TypeError, ValueError):
-        return None
-    return number if number is not None and math.isfinite(number) else None
-
-
-def _side(value: Any) -> str | None:
-    text = str(value or "").lower()
-    return "short" if text in ("short", "sell") else "long" if text in ("long", "buy") else None
-
-
-def _stop_memory(previous: Mapping[str, Any]) -> tuple[dict[str, list[str]], dict[str, float], dict[str, str]]:
-    """The stop-order ids seen per trade, the last stop price and the last order id, as stored by the previous run."""
-    seen = {k: list(v) for k, v in dict(previous.get("stops") or {}).items()}
-    prices = {k: float(v) for k, v in dict(previous.get("prices") or {}).items()}
-    last_ids = {k: str(v) for k, v in dict(previous.get("last_ids") or {}).items()}
-    return seen, prices, last_ids
-
-
-def _follow_stop(previous: Mapping[str, Any], state: Mapping[str, Any], entries: list[dict[str, Any]]
-                 ) -> tuple[dict[str, list[str]], dict[str, float], dict[str, str]]:
-    """Follow the open trade's native stop between two runs: a move is not ledgered, it shows only as a new
-    ``stop_plan_order_id`` in the strategy's state file.  Only the strategy tightening its stop (a short's goes down, a long's
-    up, against the price of the previous run) counts as a move; a changed id with the same or a looser price is somebody
-    else's order and only resets the baseline (the 10/20 dry-run accident).  Only trades in ``entries`` are kept."""
-    seen, prices, last_ids = _stop_memory(previous)
-    trade, order = state.get("trade_id"), state.get("stop_plan_order_id")
-    if trade and order is not None:
-        trade, order = str(trade), str(order)
-        ids = seen.setdefault(trade, [])
-        price = _number(state.get("active_stop_price"))
-        if order != last_ids.get(trade):
-            side = next((_side(e.get("side")) for e in reversed(entries) if str(e.get("trade_id")) == trade), None)
-            tightened = (price is not None and trade in prices and side is not None
-                         and (price < prices[trade] if side == "short" else price > prices[trade]))
-            if order not in ids and (not ids or tightened):
-                ids.append(order)
-            last_ids[trade] = order
-        if price is not None:
-            prices[trade] = price                     # every run, so an unchanged id with a new price moves the baseline too
-    own_trades = {e.get("trade_id") for e in entries}
-    seen = {t: ids for t, ids in seen.items() if t in own_trades}      # nothing else is ever looked at, so nothing else is kept
-    prices = {t: v for t, v in prices.items() if t in own_trades}
-    last_ids = {t: v for t, v in last_ids.items() if t in own_trades}
-    return seen, prices, last_ids
-
-
-def check_dev_crypto_x5b(ctx: Context) -> Result:
-    """x5b: what the dev host's crypto strategy has to do by itself before the last testnet checks can run --
-    open a position on a signal, move its stop (cancel the old order, place a new one), and get stopped out.
-
-    Nothing here closes the item: the clean take-over test and the checks of ledger, sheet and ids need a person (and the
-    user's per-item authorisation).  A move is seen as a changed ``stop_plan_order_id`` of the same trade between two runs
-    (the move is not ledgered) together with a stop price that tightened (down for a short, up for a long); a changed id with an
-    equal or looser price is somebody else's order and only resets the baseline.  A move and the close between two 30-minute
-    runs can be missed, and so can a stranger's order that happens to tighten the stop."""
-    events = list(jsonl(ctx.remote.read("dev", audit("mycrypto", "trading_ledger.jsonl"))))
-    entries, stops = _own_dev_crypto_trades(events)
-    if not entries:
-        seen, prices, last_ids = _stop_memory(ctx.previous)
-        return Result(WAITING, "開發機加密策略還沒有因進場訊號而下的測試網單。", extra={"stops": seen, "prices": prices, "last_ids": last_ids})
-    try:
-        state = load_json(ctx.remote, "dev", f"/opt/{REPOS['mycrypto']}/state/state.json")
-    except RemoteFileMissing:
-        state = {}                                    # flat: the strategy has no state file; nothing to learn about a stop
-    seen, prices, last_ids = _follow_stop(ctx.previous, state, entries)
-    moved = sorted(t for t, ids in seen.items() if len(ids) >= 2)
-    last = max(parse_time(e["event_time"]) for e in entries)
-    status = load_json(ctx.remote, "dev", audit("mycrypto", "google_reconcile_status.json"))
-    if reconcile_covers(status, last, ctx.now) == "diverged":
-        return Result(FAILED, "開發機加密策略有依訊號的進場，過了寬限之後 Google 表對帳仍對不上。", [f"對帳：{status.get('note')}"],
-                      extra={"stops": seen, "prices": prices, "last_ids": last_ids})
-    stages = ["entry"] + (["move"] if moved else []) + (["stop"] if stops else [])
-    done = len(stages) == 3
-    summary = ("開發機加密策略依訊號進場、移動停損撤舊再掛、停損也觸發過了：x5b 的三項都觀察到，可以逐項查證。" if done else
-               "開發機加密策略已依訊號進場，可以開始 x5b 測試（乾淨接手要你逐項授權）；" +
-               ("停損已移動過、" if moved else "還沒看到停損移動、") + ("停損已觸發。" if stops else "停損還沒觸發。"))
-    evidence = [f"{len(entries)} 筆進場；最近 {taipei(last)}（台北）；trade_id {entries[-1].get('trade_id')}",
-                f"停損單號變動：{', '.join(f'{t}={len(seen[t])} 個' for t in moved) or '尚無'}",
-                f"停損觸發的平倉：{', '.join(str(e.get('trade_id'))[:8] for e in stops) or '尚無'}"]
-    return Result(OBSERVED, summary, evidence, needs_human=True,
-                  key="|".join([*stages, *sorted(str(e.get("trade_id")) for e in entries)]), extra={"stops": seen, "prices": prices, "last_ids": last_ids})
-
-
 _NOTICE_LINE = re.compile(r"notices=(\d+) attempted=(\d+) sent=(\d+) consecutive_send_failures=(\d+)")
 # --- f-70: "AI check" items turned into automatic checks (batch 1) -----------------------------------------------
 
@@ -732,19 +630,18 @@ def check_competition_paxg(ctx: Context) -> Result:
 
 # --- f-70 batch 2: A1 stability, f-63 one entry a day, x5 stop, f-38 -----------------------------------------------------
 
-#: When A1's crypto strategy was reopened with the f-63 fix (2026-10-23 16:22 Taipei); nothing before it counts for f-63 / x5.
-CRYPTO_REOPENED = datetime(2026, 10, 23, 8, 22, tzinfo=timezone.utc)
 OPS_READING_FRESH_MINUTES = 90            # ops-notify polls every 10 minutes; the slowest reading (export, google) is a few polls old
 _HEALTHY_VALUES = frozenset({"OK", "RECONCILED", "HEALTHY"})
 #: 舊趨勢策略 2026-11-18 在 A1 下線（進度頁 4.1）：維運通知的 seykota 目標關掉（OPS_NOTIFY_SEYKOTA_AUDIT=off），不再有讀數。
 #: 動能策略 2026-11-06 停主服務、12/04 封存：之後在 A1 關掉維運通知的動能目標（OPS_NOTIFY_MOMENTUM_AUDIT=off）時，這裡不能還要求它的讀數。
-#: 穩定檢查只看還在運作的兩支策略與主機；停用的策略留在 REPOS 是因為登記冊 sources 與部署複本比對仍用它的名稱。
+#: 穩定檢查只看還在運作的策略（目前只有競賽策略）與主機；停用的策略留在 REPOS 是因為登記冊 sources 與部署複本比對仍用它的名稱。
+#: 舊加密策略（mycrypto）2026-12-11 在 A1 停掉輔助計時器、維運通知的目標關掉（OPS_NOTIFY_MYCRYPTO_AUDIT=off），由 ETH雙均線組合接手（新加密策略 P5）。
 #: 這個常數要和登記冊的 ``lifecycle`` 一致（測試鎖住）。
-_RETIRED_A1_STRATEGIES = frozenset({"seykota", "momentum"})
+_RETIRED_A1_STRATEGIES = frozenset({"seykota", "momentum", "mycrypto"})
 _ACTIVE_A1_STRATEGIES = tuple(k for k in REPOS if k not in _RETIRED_A1_STRATEGIES)
 _STABLE_TARGETS = _ACTIVE_A1_STRATEGIES + ("host",)
 _STRATEGY_AXES = ("runtime", "ledger", "google", "export", "units")
-#: Every reading the stability check needs: five axes per running strategy and the host clock (11 in all).
+#: Every reading the stability check needs: five axes per running strategy and the host clock.
 REQUIRED_READINGS = tuple(f"{t}:{a}" for t in _ACTIVE_A1_STRATEGIES for a in _STRATEGY_AXES) + ("host:clock",)
 #: The only axis that has no ``checked_at`` by design (ops-notify's units axis is a systemctl look at the moment of the poll).
 #: Every other required reading must carry a parseable, fresh ``checked_at``; this one is judged by the others being fresh.
@@ -752,7 +649,7 @@ _NO_TIMESTAMP_AXES = frozenset({"units"})
 
 
 def _ops_readings(ctx: Context) -> dict[str, Mapping[str, Any]]:
-    """The 11 ``REQUIRED_READINGS`` from ops-notify's state file on A1.  A missing reading, a reading that is not an object, a
+    """The ``REQUIRED_READINGS`` from ops-notify's state file on A1.  A missing reading, a reading that is not an object, a
     missing / unparseable / stale ``checked_at`` (except on the units axis) is an error: ops-notify itself is then not looking,
     and an unobservable state is never a quiet pass (review of #306)."""
     state = load_json(ctx.remote, "a1", "/var/lib/ops-notify/state.json")
@@ -782,12 +679,12 @@ def check_a1_stable(ctx: Context) -> Result:
                     if k.endswith(":runtime") and v.get("value") == "PAUSED" and v.get("severity") == "ok")
     bad = sorted(k for k, v in readings.items()
                  if v.get("severity") != "ok" or (v.get("value") not in _HEALTHY_VALUES and k not in paused))
-    evidence = [f"{len(readings)} 個必要讀數（兩支策略各 5 項＋主機時鐘）全部讀到且新鮮"]
+    evidence = [f"{len(readings)} 個必要讀數（運作中的策略各 5 項＋主機時鐘）全部讀到且新鮮"]
     paused_names = "、".join(k.partition(":")[0] for k in paused)
     if paused:
         evidence.append(f"暫停中的策略（運行狀態 PAUSED，不算穩定證據）：{paused_names}")
     # Who the wording below speaks for: with a strategy paused on purpose, only the running ones are vouched for.
-    scope = f"A1 運行中的策略與主機（不含暫停中的 {paused_names}）" if paused else "A1 兩支策略與主機"
+    scope = f"A1 運行中的策略與主機（不含暫停中的 {paused_names}）" if paused else "A1 運作中的策略與主機"
     scope_note = f"；暫停中的 {paused_names} 沒有被驗證，結案只對運行中的策略有效" if paused else ""
     if bad:
         return Result(WAITING, "A1 現在有讀數不正常，穩定時間重新算：" + "、".join(f"{k}={readings[k].get('value')}" for k in bad[:5]) + "。", evidence)
@@ -798,76 +695,6 @@ def check_a1_stable(ctx: Context) -> Result:
                       "停損價與停損單不變，我結案前會另外到主機查。",
                       evidence + [f"從 {taipei(since)}（台北）起每一輪偵測都看到全部正常"], closable=True, key="stable", extra=extra)
     return Result(WAITING, f"{scope}的讀數全部正常，已連續 {hours} 小時（滿 {int(STABLE_STREAK.total_seconds() // 3600)} 小時通知）{scope_note}。", evidence, extra=extra)
-
-
-def _live_crypto_entries(events: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [e for e in events if e.get("event_type") == "trade_open" and e.get("source") == "entry_signal"
-            and str(e.get("execution_mode") or "").upper() == "LIVE" and parse_time(e.get("event_time"))]
-
-
-def check_crypto_one_entry_a_day(ctx: Context) -> Result:
-    """f-63: A1's crypto strategy enters at most once per UTC day (the 10/22 same-day re-entry must not come back).
-
-    A day with entries of two different trades is ``failed`` at once.  Closable only when an entry made after the reopening
-    lies on a UTC day that is over and held exactly one entry -- the strategy then lived through a UTC midnight (the daily-candle
-    judgement) with the fix.  Entries before the reopening never count."""
-    events = list(jsonl(ctx.remote.read("a1", audit("mycrypto", "trading_ledger.jsonl"))))
-    entries = [e for e in _live_crypto_entries(events) if parse_time(e["event_time"]) > CRYPTO_REOPENED]
-    closes = [e for e in events if e.get("event_type") == "trade_close" and str(e.get("execution_mode") or "").upper() == "LIVE"
-              and (parse_time(e.get("event_time")) or CRYPTO_REOPENED) > CRYPTO_REOPENED]
-    days: dict[str, set[str]] = {}
-    for entry in entries:
-        days.setdefault(parse_time(entry["event_time"]).strftime("%Y-%m-%d"), set()).add(str(entry.get("trade_id")))
-    twice = sorted(d for d, trades in days.items() if len(trades) > 1)
-    if twice:
-        return Result(FAILED, "A1 加密策略在同一個 UTC 日進場超過一次（f-63 的修法沒擋住）。",
-                      [f"{d}（UTC）：{len(days[d])} 筆進場，trade_id {', '.join(sorted(t[:8] for t in days[d]))}" for d in twice], key=",".join(twice))
-    today = ctx.now.strftime("%Y-%m-%d")
-    over = sorted(d for d in days if d < today)
-    if not entries:
-        return Result(WAITING, "A1 加密策略自 f-63 重開後還沒有新的進場。")
-    close_days = {parse_time(e["event_time"]).strftime("%Y-%m-%d") for e in closes}
-    evidence = [f"重開後進場 {len(entries)} 筆，落在 {len(days)} 個 UTC 日（{', '.join(sorted(days))}），每天只有一筆",
-                "其中有出場的日子：" + (", ".join(sorted(close_days & set(days))) or "（沒有，還沒測到出場後同日再進場的情形）")]
-    if not over:
-        return Result(WAITING, "A1 加密策略重開後有進場，但進場那天（UTC）還沒結束，等過了 UTC 午夜才能確認同一天只進一次。", evidence)
-    return Result(OBSERVED, "A1 加密策略重開後，已有 UTC 日結束且當天只進場一次。", evidence, closable=True, key=",".join(over))
-
-
-def check_crypto_stop(ctx: Context) -> Result:
-    """x5 (first two parts): on A1 the crypto stop really triggers, and the stop is moved by cancel-and-place.
-
-    A trigger is a LIVE ``trade_close`` whose ``source`` starts with ``native_stop`` after the reopening; it is only counted once the
-    ledger-vs-exchange check after it (past its grace) says RECONCILED -- ``DIVERGED`` is ``failed``.  A move is seen as the dev
-    check sees it (``_follow_stop``: a tightened stop with a new order id, between two runs; a move and the close inside one 30-minute
-    gap are missed).  That the old order was cancelled and the new one placed WITHOUT a gap cannot be seen from these files, so this
-    check never closes: it says what it saw, and the gap is looked at on the exchange when the item is closed."""
-    events = list(jsonl(ctx.remote.read("a1", audit("mycrypto", "trading_ledger.jsonl"))))
-    entries = _live_crypto_entries(events)
-    stops = [e for e in events if e.get("event_type") == "trade_close" and str(e.get("source") or "").startswith("native_stop")
-             and str(e.get("execution_mode") or "").upper() == "LIVE" and (parse_time(e.get("event_time")) or CRYPTO_REOPENED) > CRYPTO_REOPENED]
-    try:
-        state = load_json(ctx.remote, "a1", f"/opt/{REPOS['mycrypto']}/state/state.json")
-    except RemoteFileMissing:
-        state = {}                                    # flat: no state file, so no stop to follow
-    seen, prices, last_ids = _follow_stop(ctx.previous, state, entries)
-    extra = {"stops": seen, "prices": prices, "last_ids": last_ids}
-    moved = sorted(t for t, ids in seen.items() if len(ids) >= 2)
-    stop_ok = False
-    if stops:
-        last = max(parse_time(e["event_time"]) for e in stops)
-        verdict = reconcile_covers(load_json(ctx.remote, "a1", audit("mycrypto", "ledger_status.json")), last, ctx.now)
-        if verdict == "diverged":
-            return Result(FAILED, "A1 加密策略的停損觸發後，帳本對交易所對帳對不上。",
-                          [f"停損平倉 {len(stops)} 筆，最近 {taipei(last)}（台北）"], key=f"diverged:{len(stops)}", extra=extra)
-        stop_ok = verdict == "covered"
-    if not moved and not stop_ok:
-        return Result(WAITING, "A1 加密策略重開後還沒看到移動停損，也還沒有（對帳確認過的）停損觸發。", extra=extra)
-    summary = ("A1 加密策略" + ("移動停損了（停損單號換新、價格收緊）" if moved else "還沒看到移動停損") + "；"
-               + ("停損觸發並已對帳一致" if stop_ok else "停損還沒觸發") + "。撤舊再掛有沒有空窗，檔案看不出來，要到交易所查。")
-    evidence = [f"停損單號變動：{', '.join(f'{t[:8]}={len(seen[t])} 個' for t in moved) or '尚無'}",
-                f"停損平倉：{', '.join(str(e.get('trade_id'))[:8] for e in stops) or '尚無'}"]
-    return Result(OBSERVED, summary, evidence, needs_human=True, key="|".join([*(["move"] if moved else []), *(["stop"] if stop_ok else [])]), extra=extra)
 
 
 #: ops-notify forgets a delivered id this long after it was sent (export_relay.py: "kept for window_days + 7 days (at least 14)").  An event older than
@@ -1537,7 +1364,6 @@ check_eth_rebalance_dev = _eth_rebalance_check("dev")
 CHECKS: tuple[Check, ...] = (
     Check("sheet-tab-names", "兩支策略的新交易走新分頁名", ("f-26",), check_sheet_tab_names),
     Check("competition-fill", "競賽策略現貨成交送上表", ("e-2",), check_competition_fill),
-    Check("dev-crypto-x5b", "開發機加密策略依訊號進場、移動停損、停損觸發（x5b）", ("phase-x5b",), check_dev_crypto_x5b),
     Check("dev-v11-cycle", "開發機 V11（競賽策略・流星版）在測試網完整跑一個日循環", ("phase-v10-p3",), check_dev_v11_cycle),
     Check("health-publish", "維運讀數發布單元兩台連續正常", ("f-45",), check_health_publish),
     Check("dust-convert", "競賽策略第一次真實粉塵轉換", ("f-66",), check_dust_convert),
@@ -1545,9 +1371,7 @@ CHECKS: tuple[Check, ...] = (
     Check("eth-rebalance-a1", "ETH雙均線組合年度再平衡：正式機真倉", ("f-111",), check_eth_rebalance_a1),
     Check("eth-rebalance-dev", "ETH雙均線組合年度再平衡：開發機測試網", ("f-111",), check_eth_rebalance_dev),
     Check("competition-paxg", "A1 競賽策略第一批 PAXG 成交：帳本、Google 表對帳，請人工看表與幣安 App", ("phase-r033-p4",), check_competition_paxg),
-    Check("a1-stable", "A1 兩支策略與主機讀數連續正常（x8、f-63、x5 的穩定天數）", ("phase-x8", "f-63", "phase-x5"), check_a1_stable),
-    Check("crypto-one-entry-a-day", "A1 加密策略同一個 UTC 日只進場一次", ("f-63",), check_crypto_one_entry_a_day),
-    Check("crypto-stop", "A1 加密策略停損觸發與移動停損", ("phase-x5",), check_crypto_stop),
+    Check("a1-stable", "A1 運作中的策略與主機讀數連續正常（x8、f-63、x5 的穩定天數）", ("phase-x8", "f-63", "phase-x5"), check_a1_stable),
     Check("status-alerts", "A1 第一則真實狀態告警", ("f-23", "f-40", "f-41"), check_status_alerts),
     Check("reminders", "A1 持續提醒", ("f-39",), check_reminders),
     Check("pending-expired", "對帳標記逾時通知", ("f-30",), check_pending_expired),
