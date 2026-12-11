@@ -1273,11 +1273,17 @@ def test_eth_dual_ema_has_its_column_and_nothing_in_it_is_live(registry, catalog
     for entry in entries:
         assert rows[f"{entry['code']}:behaviour"]["state"] == "built", entry["code"]
         assert rows[f"{entry['code']}:emits_event"]["state"] == "built", entry["code"]
-    for key in ("capability:ops_notify.export_relay_enabled", "capability:notify.line_first_notice", "capability:notify.error_id",
-                "capability:repair_bot.verified_close", "capability:runtime.status_snapshot"):
+    for key in ("capability:ops_notify.export_relay_enabled", "capability:ops_notify.units_axis", "capability:repair_bot.verified_close"):
         assert rows[key]["state"] == "pending", key
-    for key in ("capability:ops_export.writer", "capability:reconcile.ledger_status", "capability:docs.glossary_adopted"):
+    for key in ("capability:ops_export.writer", "capability:reconcile.ledger_status", "capability:docs.glossary_adopted",
+                "capability:notify.line_first_notice", "capability:notify.error_id", "capability:runtime.status_snapshot"):
         assert rows[key]["state"] == "built", key
+    # 3.6d-5：維運通知的目標寫好了（ops-notify 開發分支），讀狀態檔的 FLEET.OPS_* 是已建好；時鐘是主機層級、不適用；
+    # 「維運通知要不要轉送／盯哪些單元」是主機環境檔的部署狀態，兩台都還沒裝，所以仍是未做、等上線。
+    for row in (r for r in registry["catalog"] if r["code"].startswith("FLEET.OPS_")):
+        assert rows[f"{row['code']}:behaviour"]["state"] == ("n/a" if row["code"] == "FLEET.OPS_CLOCK_DEGRADED" else "built"), row["code"]
+    assert "eth-3.6d" not in registry["phases"]
+    assert all(r.get("phase") != "eth-3.6d" for r in rows.values())
 
 
 def test_every_safety_pause_the_eth_strategy_publishes_has_an_entry(catalog):
