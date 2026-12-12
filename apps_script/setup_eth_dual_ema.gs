@@ -15,7 +15,7 @@
  */
 const ETH_SETUP = {
   tab: 'ETH雙均線組合',
-  headerFrom: '競賽策略',
+  headerFrom: '加密策略',
   headerWidth: 21,                                   // the shared A~U ledger columns
   projectId: 'eth-dual-ema',
   sourceId: 'eth-dual-ema-prod',
