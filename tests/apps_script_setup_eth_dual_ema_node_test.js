@@ -15,8 +15,8 @@ const TEMP = 'ETH_DUAL_EMA_HMAC_SECRET';
 const entry = (secret, more = {}) => ({hmac_secret: secret, project_id: 'eth-dual-ema', sheet_id: 4242, ...more});
 const source = name => fs.readFileSync(__dirname + '/../apps_script/' + name, 'utf8');
 
-function world({registry = PROD, given = SECRET, ethRows = [], tabs = true, fromRows = null, withReceiver = false} = {}) {
-  const props = {};
+function world({registry = PROD, given = SECRET, ethRows = [], tabs = true, fromRows = null, more = {}} = {}) {
+  const props = {...more};
   if (registry !== null) props[REGISTRY] = typeof registry === 'string' ? registry : JSON.stringify(registry);
   if (given !== null) props[TEMP] = given;
   const eth = {id: 4242, rows: ethRows.map(r => r.slice()), frozen: 0};
@@ -47,12 +47,13 @@ function world({registry = PROD, given = SECRET, ethRows = [], tabs = true, from
     Logger: {log: text => logs.push(String(text))},
     LockService: {getScriptLock: () => ({
       waitLock: () => { act('waitLock', ''); lock.held += 1; lock.taken += 1; },
-      releaseLock: () => { lock.held -= 1; },
+      releaseLock: () => { lock.held -= 1; act('releaseLock', JSON.stringify(props)); },
     })},
     PropertiesService: {getScriptProperties: () => ({
       getProperty: key => { act('getProperty', JSON.stringify(props)); return Object.prototype.hasOwnProperty.call(props, key) ? props[key] : null; },
       setProperty: (key, value) => { act('setProperty', value); writes.push('set ' + key); props[key] = value; },
       deleteProperty: key => { act('deleteProperty', props[key]); delete props[key]; },
+      getProperties: () => { act('getProperties', JSON.stringify(props)); return {...props}; },
     })},
     Utilities: {newBlob: text => ({getBytes: () => Array.from(Buffer.from(text, 'utf8'))})},
     SpreadsheetApp: {flush: () => act('flush', ''), getActiveSpreadsheet: () => ({getSheetByName: name => {
@@ -61,7 +62,7 @@ function world({registry = PROD, given = SECRET, ethRows = [], tabs = true, from
     }})},
   };
   vm.createContext(context);
-  if (withReceiver) vm.runInContext(source('google_ledger_receiver.gs'), context);
+  vm.runInContext(source('google_ledger_receiver.gs'), context);     // one script project: the setup uses its rule
   vm.runInContext(source('setup_eth_dual_ema.gs'), context);
   return {run: () => context.setupOnceEthDualEma(), context, props, eth, writes, logs, fail, during, lock};
 }
@@ -70,7 +71,7 @@ const registryOf = w => JSON.parse(w.props[REGISTRY]);
 const quiet = err => !String(err.message).includes('zzleak');
 
 // first run; the receiver, loaded beside it, accepts what was written
-let w = world({withReceiver: true});
+let w = world();
 let done = w.run();
 assert.deepStrictEqual([done.header, done.registration], ['written', 'written']);
 assert.deepStrictEqual(w.eth.rows, [HEADER]);
@@ -115,6 +116,10 @@ const bad = {
   'entry secret is no text': {registry: {...PROD, 'eth-dual-ema-prod': entry(12345678901234567890)}},
   'entry is null': {registry: {...PROD, 'eth-dual-ema-prod': null}},
   'project bound elsewhere by another source': {registry: {...PROD, 'eth-old': entry(SECRET, {sheet_id: 7})}},
+  'entry label is no text': {registry: {...PROD, 'eth-dual-ema-prod': entry(SECRET, {sheet_name: 123})}},
+  'entry label is no text, new secret': {registry: {...PROD, 'eth-dual-ema-prod': entry(SECRET, {sheet_name: 123})}, given: NEXT},
+  'entry actions are no list': {registry: {...PROD, 'eth-dual-ema-prod': entry(SECRET, {allowed_actions: 'append_open_v2'})}},
+  'all properties together would be too large': {more: {another: 'x'.repeat(449900)}},
   'registry would be too large': {registry: {...PROD, big: {hmac_secret: 'zzleak', project_id: 'p', sheet_name: '大'.repeat(2950)}}},
 };
 for (const [name, options] of Object.entries(bad)) {
@@ -127,7 +132,7 @@ for (const [name, options] of Object.entries(bad)) {
 }
 
 // a service fails, quoting what it was given: the message is ours, and running again finishes the work
-for (const name of ['waitLock', 'getProperty', 'copyTo', 'setFrozenRows', 'flush', 'setProperty', 'deleteProperty']) {
+for (const name of ['waitLock', 'getProperty', 'getProperties', 'copyTo', 'setFrozenRows', 'flush', 'setProperty', 'deleteProperty']) {
   const b = world();
   b.fail[name] = true;
   assert.throws(() => b.run(), err => quiet(err) && err.message.includes('設定沒有完成'), name);
@@ -139,6 +144,22 @@ for (const name of ['waitLock', 'getProperty', 'copyTo', 'setFrozenRows', 'flush
   assert.deepStrictEqual(registryOf(b), {...PROD, 'eth-dual-ema-prod': entry(SECRET)}, name);
   assert.ok(!(TEMP in b.props), name);
 }
+
+// releasing the lock fails: after a run that worked it changes nothing, after one that did not the reason still shows
+w = world();
+w.fail.releaseLock = true;
+assert.strictEqual(w.run().registration, 'written');
+assert.ok(!w.logs.join('').includes('zzleak'));
+w = world({given: null});
+w.fail.releaseLock = true;
+assert.throws(() => w.run(), err => quiet(err) && err.message.includes(TEMP));
+
+// a source whose name an object treats specially stays, and so does such a field of the entry that is there
+const odd = '{"btc-competition-wsl-prod":' + JSON.stringify(OTHER) + ',"__proto__":{"project_id":"odd"},"eth-dual-ema-prod":{"__proto__":{"k":1},'
+  + JSON.stringify(entry(SECRET)).slice(1) + '}';
+w = world({registry: odd, given: NEXT, ethRows: [HEADER]});
+w.run();
+assert.strictEqual(w.props[REGISTRY], odd.replace(SECRET, NEXT));
 
 // someone edits the registry while it runs: theirs stays, ours is not written, and the next run adds ours to theirs
 w = world();

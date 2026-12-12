@@ -23,6 +23,7 @@ const ETH_SETUP = {
   secretProperty: 'ETH_DUAL_EMA_HMAC_SECRET',
   registryProperty: 'GOOGLE_LEDGER_V2_SOURCES',
   maxRegistryBytes: 9000,                            // Apps Script allows 9 KB for one property value
+  maxStoreBytes: 450000,                             // and 500 KB for all the properties together
 };
 
 function setupOnceEthDualEma() {
@@ -78,7 +79,7 @@ function setupOnceEthDualEma() {
     Object.keys(registry).forEach(id => {
       const other = registry[id];
       if (id !== ETH_SETUP.sourceId && isObject(other) && other.project_id === ETH_SETUP.projectId && other.sheet_id !== sheetId) {
-        throw refuse('另一個來源 ' + id + ' 把這個專案登記到別的分頁，沒有改任何東西');
+        throw refuse('另一個來源把這個專案登記到別的分頁，沒有改任何東西');
       }
     });
     const existing = has(registry, ETH_SETUP.sourceId) ? registry[ETH_SETUP.sourceId] : null;
@@ -89,13 +90,25 @@ function setupOnceEthDualEma() {
     }
     const secret = given || (existing && existing.hmac_secret);
     if (!secret) throw refuse('請先在指令碼屬性填 ' + ETH_SETUP.secretProperty);
-    // an entry that is there keeps every field it has (its allowed_actions above all); only the secret may be replaced
-    const entry = existing ? Object.assign({}, existing, {hmac_secret: secret})
-      : {hmac_secret: secret, project_id: ETH_SETUP.projectId, sheet_id: sheetId};
+    // an entry that is there keeps every field it has (its allowed_actions above all); only the secret may be replaced.
+    // The registry is changed in place: copying it would drop a source whose name an object treats specially.
     const changed = !existing || existing.hmac_secret !== secret;
-    const next = JSON.stringify(Object.assign({}, registry, {[ETH_SETUP.sourceId]: entry}));
-    if (changed && Utilities.newBlob(next).getBytes().length > ETH_SETUP.maxRegistryBytes) {
-      throw refuse('加入後 ' + ETH_SETUP.registryProperty + ' 超過單一屬性的容量，沒有改任何東西');
+    const entry = existing || {hmac_secret: secret, project_id: ETH_SETUP.projectId, sheet_id: sheetId};
+    entry.hmac_secret = secret;
+    // judged by the receiver's own rule (the same script project), so that what is written is what it accepts
+    if (!validRegistration(entry) || (has(entry, 'allowed_actions') && !Array.isArray(entry.allowed_actions))) {
+      throw refuse('來源 ' + ETH_SETUP.sourceId + ' 的登記接收端不會接受，請人工核對；沒有改任何東西');
+    }
+    registry[ETH_SETUP.sourceId] = entry;
+    const next = JSON.stringify(registry);
+    if (changed) {
+      const bytes = text => Utilities.newBlob(text).getBytes().length;
+      if (bytes(next) > ETH_SETUP.maxRegistryBytes) {
+        throw refuse('加入後 ' + ETH_SETUP.registryProperty + ' 超過單一屬性的容量，沒有改任何東西');
+      }
+      const all = Object.assign(properties.getProperties(), {[ETH_SETUP.registryProperty]: next});
+      const total = Object.keys(all).reduce((sum, name) => sum + bytes(name) + bytes(String(all[name])), 0);
+      if (total > ETH_SETUP.maxStoreBytes) throw refuse('指令碼屬性的總容量不夠，沒有改任何東西；請人工處理，不要刪別人的屬性');
     }
 
     step = '寫欄位列';
@@ -120,6 +133,13 @@ function setupOnceEthDualEma() {
     if (err && err.ethSetup) throw err;
     throw new Error('設定沒有完成，停在「' + step + '」（原始錯誤不轉述，避免帶出密鑰）。請再執行一次；仍失敗就回報停在哪一步');
   } finally {
-    if (locked) lock.releaseLock();
+    if (locked) {
+      try {
+        lock.releaseLock();
+      } catch (err) {
+        // the lock ends with the run anyway; letting this out would pass on a service's message and hide our own
+        Logger.log('指令碼鎖沒有正常釋放（執行結束時會自動釋放）');
+      }
+    }
   }
 }
