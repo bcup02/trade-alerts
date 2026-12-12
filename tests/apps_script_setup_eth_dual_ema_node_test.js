@@ -1,94 +1,154 @@
-// setupOnceEthDualEma: header on the empty tab, source registered by sheet id, the rest of the registry untouched,
-// nothing written when a check fails, and no secret in any log line or error.
+// setupOnceEthDualEma: header on the empty tab, source registered by sheet id in a form the receiver accepts, nothing
+// else in the registry touched, nothing written when a check fails, a run stopped half way finished by the next one,
+// and no secret in any log line or error -- a service's own error included.
 const assert = require('assert');
 const fs = require('fs');
 const vm = require('vm');
 
 const SECRET = 'zzleak-' + 'a'.repeat(40);
+const NEXT = 'zzleak-' + 'b'.repeat(40);
 const OTHER = {hmac_secret: 'zzleak-other', project_id: 'btc-competition', sheet_name: '競賽策略'};
-const HEADER = ['trade_id', 'execution_mode', 'symbol'];
+const PROD = {'btc-competition-wsl-prod': OTHER};
+const HEADER = ['trade_id', ...Array.from({length: 20}, (_, i) => 'col' + (i + 2))];
+const REGISTRY = 'GOOGLE_LEDGER_V2_SOURCES';
+const TEMP = 'ETH_DUAL_EMA_HMAC_SECRET';
+const entry = (secret, more = {}) => ({hmac_secret: secret, project_id: 'eth-dual-ema', sheet_id: 4242, ...more});
+const source = name => fs.readFileSync(__dirname + '/../apps_script/' + name, 'utf8');
 
-function world({registry = {'btc-competition-wsl-prod': OTHER}, given = SECRET, ethRows = [], tabs = true} = {}) {
+function world({registry = PROD, given = SECRET, ethRows = [], tabs = true, fromRows = null, withReceiver = false} = {}) {
   const props = {};
-  if (registry !== null) props.GOOGLE_LEDGER_V2_SOURCES = typeof registry === 'string' ? registry : JSON.stringify(registry);
-  if (given !== null) props.ETH_DUAL_EMA_HMAC_SECRET = given;
+  if (registry !== null) props[REGISTRY] = typeof registry === 'string' ? registry : JSON.stringify(registry);
+  if (given !== null) props[TEMP] = given;
   const eth = {id: 4242, rows: ethRows.map(r => r.slice()), frozen: 0};
-  const from = {id: 1, rows: [HEADER.slice(), ['T-1', 'LIVE', 'BTCUSDT']], frozen: 1};
-  const writes = [], logs = [];
+  const from = {id: 1, rows: fromRows || [HEADER.slice(), ['T-1', 'LIVE', 'BTCUSDT']], frozen: 1};
+  const writes = [], logs = [], fail = {}, during = {}, lock = {held: 0, taken: 0};
+  const act = (name, value) => {                       // a service call that may be made to fail, quoting its input
+    if (fail[name]) throw new Error(name + ' failed: ' + value);
+    if (during[name]) during[name]();
+  };
   const api = sheet => ({
     sheet,
     getSheetId: () => sheet.id,
     getLastRow: () => sheet.rows.length,
     getLastColumn: () => Math.max(0, ...sheet.rows.map(r => r.length)),
     getFrozenRows: () => sheet.frozen,
-    setFrozenRows: n => { writes.push('freeze'); sheet.frozen = n; },
+    setFrozenRows: n => { act('setFrozenRows', JSON.stringify(props)); writes.push('freeze'); sheet.frozen = n; },
     getRange: (row, column, height = 1, width = 1) => ({
       sheet, row, column,
       getValues: () => Array.from({length: height}, (_, i) => Array.from({length: width}, (_, j) => (sheet.rows[row - 1 + i] || [])[column - 1 + j] ?? '')),
       copyTo: target => {
+        act('copyTo', JSON.stringify(props));
         writes.push('copy');
         target.sheet.rows[target.row - 1] = Array.from({length: width}, (_, j) => sheet.rows[row - 1][column - 1 + j]);
       },
     }),
   });
-  const context = {JSON, Object, Array, Error, Math,
+  const context = {
     Logger: {log: text => logs.push(String(text))},
-    LockService: {getScriptLock: () => ({waitLock: () => {}, releaseLock: () => {}})},
-    PropertiesService: {getScriptProperties: () => ({
-      getProperty: key => Object.prototype.hasOwnProperty.call(props, key) ? props[key] : null,
-      setProperty: (key, value) => { writes.push('set ' + key); props[key] = value; },
-      deleteProperty: key => { delete props[key]; },
+    LockService: {getScriptLock: () => ({
+      waitLock: () => { act('waitLock', ''); lock.held += 1; lock.taken += 1; },
+      releaseLock: () => { lock.held -= 1; },
     })},
-    SpreadsheetApp: {getActiveSpreadsheet: () => ({getSheetByName: name => {
+    PropertiesService: {getScriptProperties: () => ({
+      getProperty: key => { act('getProperty', JSON.stringify(props)); return Object.prototype.hasOwnProperty.call(props, key) ? props[key] : null; },
+      setProperty: (key, value) => { act('setProperty', value); writes.push('set ' + key); props[key] = value; },
+      deleteProperty: key => { act('deleteProperty', props[key]); delete props[key]; },
+    })},
+    Utilities: {newBlob: text => ({getBytes: () => Array.from(Buffer.from(text, 'utf8'))})},
+    SpreadsheetApp: {flush: () => act('flush', ''), getActiveSpreadsheet: () => ({getSheetByName: name => {
       if (!tabs && name === 'ETH雙均線組合') return null;
       return name === 'ETH雙均線組合' ? api(eth) : name === '競賽策略' ? api(from) : null;
     }})},
   };
   vm.createContext(context);
-  vm.runInContext(fs.readFileSync(__dirname + '/../apps_script/setup_eth_dual_ema.gs', 'utf8'), context);
-  return {run: () => context.setupOnceEthDualEma(), props, eth, writes, logs};
+  if (withReceiver) vm.runInContext(source('google_ledger_receiver.gs'), context);
+  vm.runInContext(source('setup_eth_dual_ema.gs'), context);
+  return {run: () => context.setupOnceEthDualEma(), context, props, eth, writes, logs, fail, during, lock};
 }
 
-const registryOf = w => JSON.parse(w.props.GOOGLE_LEDGER_V2_SOURCES);
-const entry = secret => ({hmac_secret: secret, project_id: 'eth-dual-ema', sheet_id: 4242});
+const registryOf = w => JSON.parse(w.props[REGISTRY]);
+const quiet = err => !String(err.message).includes('zzleak');
 
-// first run
-let w = world();
-assert.strictEqual(w.run().header, 'written');
+// first run; the receiver, loaded beside it, accepts what was written
+let w = world({withReceiver: true});
+let done = w.run();
+assert.deepStrictEqual([done.header, done.registration], ['written', 'written']);
 assert.deepStrictEqual(w.eth.rows, [HEADER]);
 assert.strictEqual(w.eth.frozen, 1);
-assert.deepStrictEqual(registryOf(w), {'btc-competition-wsl-prod': OTHER, 'eth-dual-ema-prod': entry(SECRET)});
-assert.ok(!('ETH_DUAL_EMA_HMAC_SECRET' in w.props));
+assert.deepStrictEqual(registryOf(w), {...PROD, 'eth-dual-ema-prod': entry(SECRET)});
+assert.ok(!(TEMP in w.props));
 assert.ok(!w.logs.join('').includes('zzleak'));
+assert.deepStrictEqual([w.lock.held, w.lock.taken], [0, 1]);
+assert.strictEqual(w.context.validRegistration(registryOf(w)['eth-dual-ema-prod']), true);
+assert.strictEqual(w.context.sourceRegistration('eth-dual-ema-prod').sheet_id, 4242);
+assert.ok(!source('google_ledger_receiver.gs').match(/ETH_SETUP|setupOnceEthDualEma/));
 
-// run again without the property: same registry, header not rewritten
-const writesBefore = w.writes.filter(x => x === 'copy').length;
-assert.strictEqual(w.run().header, 'already there');
-assert.strictEqual(w.writes.filter(x => x === 'copy').length, writesBefore);
-assert.deepStrictEqual(registryOf(w)['eth-dual-ema-prod'], entry(SECRET));
+// run again without the property: nothing is written
+const before = w.writes.length;
+done = w.run();
+assert.deepStrictEqual([done.header, done.registration], ['already there', 'unchanged']);
+assert.strictEqual(w.writes.length, before);
 
-// a new secret replaces the old one
-const next = 'zzleak-' + 'b'.repeat(40);
-w.props.ETH_DUAL_EMA_HMAC_SECRET = next;
+// a new secret replaces the old one and nothing else of the entry
+w = world({registry: {...PROD, 'eth-dual-ema-prod': entry(SECRET, {allowed_actions: ['read_reconciliation_v2'], sheet_name: 'label'})},
+  given: NEXT, ethRows: [HEADER]});
 w.run();
-assert.deepStrictEqual(registryOf(w)['eth-dual-ema-prod'], entry(next));
+assert.deepStrictEqual(registryOf(w)['eth-dual-ema-prod'], entry(NEXT, {allowed_actions: ['read_reconciliation_v2'], sheet_name: 'label'}));
+assert.deepStrictEqual(registryOf(w)['btc-competition-wsl-prod'], OTHER);
 
-// every failed check writes nothing and says nothing secret
-for (const [name, options] of Object.entries({
+// every failed check writes nothing, releases the lock and says nothing secret
+const bad = {
   'no registry': {registry: null},
   'broken registry': {registry: '{"x": "zzleak-broken'},
   'registry is a list': {registry: '[]'},
+  'not the production registry': {registry: {'eth-dual-ema-dev': entry(SECRET)}},
   'no secret': {given: null},
   'short secret': {given: 'zzleak-short'},
   'no tab': {tabs: false},
   'other header': {ethRows: [['something', 'else']]},
-  'taken source id': {registry: {'eth-dual-ema-prod': {hmac_secret: 'zzleak-x', project_id: 'another', sheet_id: 1}}},
-})) {
-  const bad = world(options);
-  const before = JSON.stringify(bad.props);
-  assert.throws(() => bad.run(), err => !String(err.message).includes('zzleak'), name);
-  assert.deepStrictEqual(bad.writes, [], name);
-  assert.strictEqual(JSON.stringify(bad.props), before, name);
+  'source tab is narrow': {fromRows: [HEADER.slice(0, 5)]},
+  'source tab has no header': {fromRows: [HEADER.map(x => x === 'trade_id' ? 'T-9' : x)]},
+  'entry is another project': {registry: {...PROD, 'eth-dual-ema-prod': entry(SECRET, {project_id: 'another'})}},
+  'entry is another tab': {registry: {...PROD, 'eth-dual-ema-prod': entry(SECRET, {sheet_id: 1})}},
+  'entry is by name': {registry: {...PROD, 'eth-dual-ema-prod': {hmac_secret: SECRET, project_id: 'eth-dual-ema', sheet_name: 'ETH雙均線組合'}}},
+  'entry secret is short': {registry: {...PROD, 'eth-dual-ema-prod': entry('zzleak-short')}},
+  'entry secret is no text': {registry: {...PROD, 'eth-dual-ema-prod': entry(12345678901234567890)}},
+  'entry is null': {registry: {...PROD, 'eth-dual-ema-prod': null}},
+  'project bound elsewhere by another source': {registry: {...PROD, 'eth-old': entry(SECRET, {sheet_id: 7})}},
+  'registry would be too large': {registry: {...PROD, big: {hmac_secret: 'zzleak', project_id: 'p', sheet_name: '大'.repeat(2950)}}},
+};
+for (const [name, options] of Object.entries(bad)) {
+  const b = world(options);
+  const was = JSON.stringify(b.props);
+  assert.throws(() => b.run(), quiet, name);
+  assert.deepStrictEqual(b.writes, [], name);
+  assert.strictEqual(JSON.stringify(b.props), was, name);
+  assert.strictEqual(b.lock.held, 0, name);
 }
+
+// a service fails, quoting what it was given: the message is ours, and running again finishes the work
+for (const name of ['waitLock', 'getProperty', 'copyTo', 'setFrozenRows', 'flush', 'setProperty', 'deleteProperty']) {
+  const b = world();
+  b.fail[name] = true;
+  assert.throws(() => b.run(), err => quiet(err) && err.message.includes('設定沒有完成'), name);
+  assert.strictEqual(b.lock.held, 0, name);
+  delete b.fail[name];
+  b.run();
+  assert.deepStrictEqual(b.eth.rows, [HEADER], name);
+  assert.strictEqual(b.eth.frozen, 1, name);
+  assert.deepStrictEqual(registryOf(b), {...PROD, 'eth-dual-ema-prod': entry(SECRET)}, name);
+  assert.ok(!(TEMP in b.props), name);
+}
+
+// someone edits the registry while it runs: theirs stays, ours is not written, and the next run adds ours to theirs
+w = world();
+const theirs = {...PROD, added: {hmac_secret: 'zzleak-new', project_id: 'x', sheet_id: 9}};
+w.during.flush = () => { w.props[REGISTRY] = JSON.stringify(theirs); };
+assert.throws(() => w.run(), err => quiet(err) && err.message.includes('被改過'));
+assert.deepStrictEqual(registryOf(w), theirs);
+assert.ok(TEMP in w.props);
+delete w.during.flush;
+w.run();
+assert.deepStrictEqual(registryOf(w), {...theirs, 'eth-dual-ema-prod': entry(SECRET)});
 
 console.log('apps_script_setup_eth_dual_ema_node_test: ok');
