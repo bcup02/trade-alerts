@@ -1916,12 +1916,14 @@ def test_a1_stable_paused_is_accepted_only_as_runtime_with_severity_ok(override)
 
 def test_a1_stable_a_stale_reading_or_a_missing_target_is_an_error_not_a_pass():
     stale = ops_remote(**{"btc-competition__export": {"checked_at": iso(B2_NOW - timedelta(hours=3))}})
-    with pytest.raises(ow.RemoteError):
+    with pytest.raises(ow.RemoteError) as raised:
         ow.check_a1_stable(b2_ctx(stale))
+    assert str(raised.value).startswith("競賽策略的匯出檔軸（btc-competition:export）的檢查時間")
     r = FakeRemote()
     r.files[("a1", OPS_STATE)] = json.dumps({k: v for k, v in ops_readings().items() if not k.startswith("btc-competition")})
-    with pytest.raises(ow.RemoteError):
+    with pytest.raises(ow.RemoteError) as raised:
         ow.check_a1_stable(b2_ctx(r))
+    assert "競賽策略的運行狀態軸" in str(raised.value) and "btc-competition" not in str(raised.value)
     with pytest.raises(ow.RemoteError):
         ow.check_a1_stable(b2_ctx(FakeRemote()))
 
