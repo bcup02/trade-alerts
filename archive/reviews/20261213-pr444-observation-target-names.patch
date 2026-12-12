@@ -1,0 +1,33 @@
+diff --git a/scripts/observation_watch.py b/scripts/observation_watch.py
+index 3370870..41b4ed8 100644
+--- a/scripts/observation_watch.py
++++ b/scripts/observation_watch.py
+@@ -755,7 +755,8 @@ def check_status_alerts(ctx: Context) -> Result:
+ 
+ 
+ #: ``<target>:<axis>`` of a status alert -> the words the operator sees.  The names are the glossary's / the axes table's.
+-_TARGET_NAMES = {"momentum": "動能策略", "mycrypto": "加密策略", "seykota": "趨勢策略", "btc-competition": "競賽策略", "host": "主機"}
++_TARGET_NAMES = {"momentum": "動能策略", "mycrypto": "加密策略", "seykota": "舊趨勢策略", "btc-competition": "競賽策略",
++                 "trend-meteor": "競賽策略・流星版", "eth-dual-ema": "ETH雙均線組合", "host": "主機"}
+ _AXIS_NAMES = {"ledger": "帳本軸", "google": "Google 表軸", "runtime": "運行狀態軸", "units": "服務單元軸", "export": "匯出檔軸", "clock": "時鐘軸"}
+ #: axis -> the catalog error(s) its alert is announced under (the runtime axis has two, told apart by the reading's value)
+ _AXIS_ERRORS = {"ledger": (("ERR-043", "帳本跟交易所對不上"),),
+diff --git a/tests/test_observation_watch.py b/tests/test_observation_watch.py
+index ac4905e..d7027dd 100644
+--- a/tests/test_observation_watch.py
++++ b/tests/test_observation_watch.py
+@@ -208,6 +208,14 @@ def test_reminders_wait_until_one_has_gone_out_then_remember_it_ended():
+     assert ended.state == ow.OBSERVED and "已停止提醒" in ended.evidence[0] and ended.key.endswith(":ended")
+ 
+ 
++@pytest.mark.parametrize("target, name", [("eth-dual-ema", "ETH雙均線組合"), ("trend-meteor", "競賽策略・流星版"),
++                                          ("btc-competition", "競賽策略")])
++def test_a_reminder_names_the_strategy_in_chinese_never_by_its_project_id(target, name):
++    result = ow.check_reminders(ctx(reminder_remote({f"{target}:google": {"since": "t", "count": 2, "last_at": "t2"}})))
++    assert result.evidence[0].startswith(f"{name}的Google 表軸（")
++    assert target not in result.summary + "".join(result.evidence)
++
++
+ def _reminded(ended=False, count=2):
+     return {"since": "2026-10-14T00:00:00+00:00", "max_count": count, "last_at": "2026-10-14T01:00:00+00:00", "ended": ended, "value": "STALE"}
+ 
