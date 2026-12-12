@@ -208,6 +208,14 @@ def test_reminders_wait_until_one_has_gone_out_then_remember_it_ended():
     assert ended.state == ow.OBSERVED and "已停止提醒" in ended.evidence[0] and ended.key.endswith(":ended")
 
 
+@pytest.mark.parametrize("target, name", [("eth-dual-ema", "ETH雙均線組合"), ("trend-meteor", "競賽策略・流星版"),
+                                          ("btc-competition", "競賽策略")])
+def test_a_reminder_names_the_strategy_in_chinese_never_by_its_project_id(target, name):
+    result = ow.check_reminders(ctx(reminder_remote({f"{target}:google": {"since": "t", "count": 2, "last_at": "t2"}})))
+    assert result.evidence[0].startswith(f"{name}的Google 表軸（")
+    assert target not in result.summary + "".join(result.evidence)
+
+
 def _reminded(ended=False, count=2):
     return {"since": "2026-10-14T00:00:00+00:00", "max_count": count, "last_at": "2026-10-14T01:00:00+00:00", "ended": ended, "value": "STALE"}
 
