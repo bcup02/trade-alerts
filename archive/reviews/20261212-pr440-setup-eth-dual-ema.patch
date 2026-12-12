@@ -1,0 +1,332 @@
+diff --git a/apps_script/setup_eth_dual_ema.gs b/apps_script/setup_eth_dual_ema.gs
+new file mode 100644
+index 0000000..4c45454
+--- /dev/null
++++ b/apps_script/setup_eth_dual_ema.gs
+@@ -0,0 +1,145 @@
++/**
++ * One-time sheet setup for the ETH dual-EMA strategy (project eth-dual-ema), for the production spreadsheet.
++ * Run setupOnceEthDualEma() by hand in the Apps Script editor; it is never routed from a request.
++ *
++ * Before the first run: add the Script Property ETH_DUAL_EMA_HMAC_SECRET with the secret the host holds
++ * (GOOGLE_LEDGER_V2_HMAC_SECRET, at least 32 characters).  The function moves it into GOOGLE_LEDGER_V2_SOURCES and
++ * deletes the property.  Running it again with that property set replaces the secret, and nothing else of the entry.
++ * While it runs, nobody else may edit the Script Properties (the lock below only holds off this function itself).
++ *
++ * It puts the header row on the empty strategy tab (copied from another strategy tab, format and frozen rows) and then
++ * registers the source by the tab's fixed id.  Everything that can be checked is checked before anything is written.
++ * The registration is written last, so the receiver accepts nothing from this source until the tab is ready, and a run
++ * that stopped half way is finished by running it again.  No secret is logged, and no service's own error message is
++ * passed on: it might quote what it was given.
++ */
++const ETH_SETUP = {
++  tab: 'ETH雙均線組合',
++  headerFrom: '競賽策略',
++  headerWidth: 21,                                   // the shared A~U ledger columns
++  projectId: 'eth-dual-ema',
++  sourceId: 'eth-dual-ema-prod',
++  productionSource: 'btc-competition-wsl-prod',      // only the production registry has it: not the DEV spreadsheet
++  secretProperty: 'ETH_DUAL_EMA_HMAC_SECRET',
++  registryProperty: 'GOOGLE_LEDGER_V2_SOURCES',
++  maxRegistryBytes: 9000,                            // Apps Script allows 9 KB for one property value
++  maxStoreBytes: 450000,                             // and 500 KB for all the properties together
++};
++
++function setupOnceEthDualEma() {
++  let step = '取得指令碼鎖';
++  let lock = null;
++  let locked = false;
++  const refuse = message => {
++    const error = new Error(message);
++    error.ethSetup = true;                           // our own words, safe to show
++    return error;
++  };
++  try {
++    lock = LockService.getScriptLock();
++    lock.waitLock(30000);
++    locked = true;
++
++    step = '讀取指令碼屬性';
++    const properties = PropertiesService.getScriptProperties();
++    const raw = properties.getProperty(ETH_SETUP.registryProperty);
++    const given = (properties.getProperty(ETH_SETUP.secretProperty) || '').trim();
++    let registry = null;
++    try {
++      registry = JSON.parse(raw);
++    } catch (err) {
++      registry = null;                               // the parse error would quote the property, secrets and all
++    }
++    const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
++    const has = (object, name) => Object.prototype.hasOwnProperty.call(object, name);
++    if (!isObject(registry)) throw refuse('指令碼屬性 ' + ETH_SETUP.registryProperty + ' 不存在或不是 JSON 物件，沒有改任何東西');
++    if (!has(registry, ETH_SETUP.productionSource)) {
++      throw refuse('這份來源登記沒有 ' + ETH_SETUP.productionSource + '，不像正式機試算表，沒有改任何東西');
++    }
++    if (given && given.length < 32) throw refuse(ETH_SETUP.secretProperty + ' 少於 32 個字元，沒有改任何東西');
++
++    step = '讀取分頁';
++    const book = SpreadsheetApp.getActiveSpreadsheet();
++    const tab = book.getSheetByName(ETH_SETUP.tab);
++    const from = book.getSheetByName(ETH_SETUP.headerFrom);
++    if (!tab) throw refuse('找不到分頁：' + ETH_SETUP.tab);
++    if (!from || from.getLastRow() < 1 || from.getLastColumn() < ETH_SETUP.headerWidth) {
++      throw refuse('找不到可抄欄位列的分頁：' + ETH_SETUP.headerFrom);
++    }
++    const header = sheet => sheet.getRange(1, 1, 1, ETH_SETUP.headerWidth).getValues()[0];
++    const wanted = header(from);
++    if (wanted[0] !== 'trade_id') throw refuse(ETH_SETUP.headerFrom + ' 的第一列不是欄位列，沒有改任何東西');
++    const empty = tab.getLastRow() === 0;
++    if (!empty && JSON.stringify(header(tab)) !== JSON.stringify(wanted)) {
++      throw refuse('分頁 ' + ETH_SETUP.tab + ' 已有內容，但第一列和 ' + ETH_SETUP.headerFrom + ' 的欄位列不同，沒有改任何東西');
++    }
++    const sheetId = tab.getSheetId();
++
++    step = '檢查來源登記';
++    Object.keys(registry).forEach(id => {
++      const other = registry[id];
++      if (id !== ETH_SETUP.sourceId && isObject(other) && other.project_id === ETH_SETUP.projectId && other.sheet_id !== sheetId) {
++        throw refuse('另一個來源把這個專案登記到別的分頁，沒有改任何東西');
++      }
++    });
++    const existing = has(registry, ETH_SETUP.sourceId) ? registry[ETH_SETUP.sourceId] : null;
++    if (has(registry, ETH_SETUP.sourceId)
++        && !(isObject(existing) && existing.project_id === ETH_SETUP.projectId && existing.sheet_id === sheetId
++             && typeof existing.hmac_secret === 'string' && existing.hmac_secret.length >= 32)) {
++      throw refuse('已有來源 ' + ETH_SETUP.sourceId + '，但專案、分頁或密鑰和預期不同，請人工核對；沒有改任何東西');
++    }
++    const secret = given || (existing && existing.hmac_secret);
++    if (!secret) throw refuse('請先在指令碼屬性填 ' + ETH_SETUP.secretProperty);
++    // an entry that is there keeps every field it has (its allowed_actions above all); only the secret may be replaced.
++    // The registry is changed in place: copying it would drop a source whose name an object treats specially.
++    const changed = !existing || existing.hmac_secret !== secret;
++    const entry = existing || {hmac_secret: secret, project_id: ETH_SETUP.projectId, sheet_id: sheetId};
++    entry.hmac_secret = secret;
++    // judged by the receiver's own rule (the same script project), so that what is written is what it accepts
++    if (!validRegistration(entry) || (has(entry, 'allowed_actions') && !Array.isArray(entry.allowed_actions))) {
++      throw refuse('來源 ' + ETH_SETUP.sourceId + ' 的登記接收端不會接受，請人工核對；沒有改任何東西');
++    }
++    registry[ETH_SETUP.sourceId] = entry;
++    const next = JSON.stringify(registry);
++    if (changed) {
++      const bytes = text => Utilities.newBlob(text).getBytes().length;
++      if (bytes(next) > ETH_SETUP.maxRegistryBytes) {
++        throw refuse('加入後 ' + ETH_SETUP.registryProperty + ' 超過單一屬性的容量，沒有改任何東西');
++      }
++      const all = Object.assign(properties.getProperties(), {[ETH_SETUP.registryProperty]: next});
++      const total = Object.keys(all).reduce((sum, name) => sum + bytes(name) + bytes(String(all[name])), 0);
++      if (total > ETH_SETUP.maxStoreBytes) throw refuse('指令碼屬性的總容量不夠，沒有改任何東西；請人工處理，不要刪別人的屬性');
++    }
++
++    step = '寫欄位列';
++    if (empty) from.getRange(1, 1, 1, ETH_SETUP.headerWidth).copyTo(tab.getRange(1, 1));
++    step = '凍結欄位列';
++    if (tab.getFrozenRows() < from.getFrozenRows()) tab.setFrozenRows(from.getFrozenRows());
++    SpreadsheetApp.flush();
++
++    step = '寫來源登記';
++    if (properties.getProperty(ETH_SETUP.registryProperty) !== raw) {
++      throw refuse(ETH_SETUP.registryProperty + ' 在執行中被改過，沒有寫登記；確認沒有人在改之後再執行一次');
++    }
++    if (changed) properties.setProperty(ETH_SETUP.registryProperty, next);
++    step = '刪除暫存密鑰屬性';
++    properties.deleteProperty(ETH_SETUP.secretProperty);
++
++    const done = {header: empty ? 'written' : 'already there', registration: changed ? 'written' : 'unchanged',
++      source_id: ETH_SETUP.sourceId, sheet_id: sheetId, sources: Object.keys(JSON.parse(next)).sort()};
++    Logger.log(JSON.stringify(done));
++    return done;
++  } catch (err) {
++    if (err && err.ethSetup) throw err;
++    throw new Error('設定沒有完成，停在「' + step + '」（原始錯誤不轉述，避免帶出密鑰）。請再執行一次；仍失敗就回報停在哪一步');
++  } finally {
++    if (locked) {
++      try {
++        lock.releaseLock();
++      } catch (err) {
++        // the lock ends with the run anyway; letting this out would pass on a service's message and hide our own
++        Logger.log('指令碼鎖沒有正常釋放（執行結束時會自動釋放）');
++      }
++    }
++  }
++}
+diff --git a/tests/apps_script_setup_eth_dual_ema_node_test.js b/tests/apps_script_setup_eth_dual_ema_node_test.js
+new file mode 100644
+index 0000000..69593ec
+--- /dev/null
++++ b/tests/apps_script_setup_eth_dual_ema_node_test.js
+@@ -0,0 +1,175 @@
++// setupOnceEthDualEma: header on the empty tab, source registered by sheet id in a form the receiver accepts, nothing
++// else in the registry touched, nothing written when a check fails, a run stopped half way finished by the next one,
++// and no secret in any log line or error -- a service's own error included.
++const assert = require('assert');
++const fs = require('fs');
++const vm = require('vm');
++
++const SECRET = 'zzleak-' + 'a'.repeat(40);
++const NEXT = 'zzleak-' + 'b'.repeat(40);
++const OTHER = {hmac_secret: 'zzleak-other', project_id: 'btc-competition', sheet_name: '競賽策略'};
++const PROD = {'btc-competition-wsl-prod': OTHER};
++const HEADER = ['trade_id', ...Array.from({length: 20}, (_, i) => 'col' + (i + 2))];
++const REGISTRY = 'GOOGLE_LEDGER_V2_SOURCES';
++const TEMP = 'ETH_DUAL_EMA_HMAC_SECRET';
++const entry = (secret, more = {}) => ({hmac_secret: secret, project_id: 'eth-dual-ema', sheet_id: 4242, ...more});
++const source = name => fs.readFileSync(__dirname + '/../apps_script/' + name, 'utf8');
++
++function world({registry = PROD, given = SECRET, ethRows = [], tabs = true, fromRows = null, more = {}} = {}) {
++  const props = {...more};
++  if (registry !== null) props[REGISTRY] = typeof registry === 'string' ? registry : JSON.stringify(registry);
++  if (given !== null) props[TEMP] = given;
++  const eth = {id: 4242, rows: ethRows.map(r => r.slice()), frozen: 0};
++  const from = {id: 1, rows: fromRows || [HEADER.slice(), ['T-1', 'LIVE', 'BTCUSDT']], frozen: 1};
++  const writes = [], logs = [], fail = {}, during = {}, lock = {held: 0, taken: 0};
++  const act = (name, value) => {                       // a service call that may be made to fail, quoting its input
++    if (fail[name]) throw new Error(name + ' failed: ' + value);
++    if (during[name]) during[name]();
++  };
++  const api = sheet => ({
++    sheet,
++    getSheetId: () => sheet.id,
++    getLastRow: () => sheet.rows.length,
++    getLastColumn: () => Math.max(0, ...sheet.rows.map(r => r.length)),
++    getFrozenRows: () => sheet.frozen,
++    setFrozenRows: n => { act('setFrozenRows', JSON.stringify(props)); writes.push('freeze'); sheet.frozen = n; },
++    getRange: (row, column, height = 1, width = 1) => ({
++      sheet, row, column,
++      getValues: () => Array.from({length: height}, (_, i) => Array.from({length: width}, (_, j) => (sheet.rows[row - 1 + i] || [])[column - 1 + j] ?? '')),
++      copyTo: target => {
++        act('copyTo', JSON.stringify(props));
++        writes.push('copy');
++        target.sheet.rows[target.row - 1] = Array.from({length: width}, (_, j) => sheet.rows[row - 1][column - 1 + j]);
++      },
++    }),
++  });
++  const context = {
++    Logger: {log: text => logs.push(String(text))},
++    LockService: {getScriptLock: () => ({
++      waitLock: () => { act('waitLock', ''); lock.held += 1; lock.taken += 1; },
++      releaseLock: () => { lock.held -= 1; act('releaseLock', JSON.stringify(props)); },
++    })},
++    PropertiesService: {getScriptProperties: () => ({
++      getProperty: key => { act('getProperty', JSON.stringify(props)); return Object.prototype.hasOwnProperty.call(props, key) ? props[key] : null; },
++      setProperty: (key, value) => { act('setProperty', value); writes.push('set ' + key); props[key] = value; },
++      deleteProperty: key => { act('deleteProperty', props[key]); delete props[key]; },
++      getProperties: () => { act('getProperties', JSON.stringify(props)); return {...props}; },
++    })},
++    Utilities: {newBlob: text => ({getBytes: () => Array.from(Buffer.from(text, 'utf8'))})},
++    SpreadsheetApp: {flush: () => act('flush', ''), getActiveSpreadsheet: () => ({getSheetByName: name => {
++      if (!tabs && name === 'ETH雙均線組合') return null;
++      return name === 'ETH雙均線組合' ? api(eth) : name === '競賽策略' ? api(from) : null;
++    }})},
++  };
++  vm.createContext(context);
++  vm.runInContext(source('google_ledger_receiver.gs'), context);     // one script project: the setup uses its rule
++  vm.runInContext(source('setup_eth_dual_ema.gs'), context);
++  return {run: () => context.setupOnceEthDualEma(), context, props, eth, writes, logs, fail, during, lock};
++}
++
++const registryOf = w => JSON.parse(w.props[REGISTRY]);
++const quiet = err => !String(err.message).includes('zzleak');
++
++// first run; the receiver, loaded beside it, accepts what was written
++let w = world();
++let done = w.run();
++assert.deepStrictEqual([done.header, done.registration], ['written', 'written']);
++assert.deepStrictEqual(w.eth.rows, [HEADER]);
++assert.strictEqual(w.eth.frozen, 1);
++assert.deepStrictEqual(registryOf(w), {...PROD, 'eth-dual-ema-prod': entry(SECRET)});
++assert.ok(!(TEMP in w.props));
++assert.ok(!w.logs.join('').includes('zzleak'));
++assert.deepStrictEqual([w.lock.held, w.lock.taken], [0, 1]);
++assert.strictEqual(w.context.validRegistration(registryOf(w)['eth-dual-ema-prod']), true);
++assert.strictEqual(w.context.sourceRegistration('eth-dual-ema-prod').sheet_id, 4242);
++assert.ok(!source('google_ledger_receiver.gs').match(/ETH_SETUP|setupOnceEthDualEma/));
++
++// run again without the property: nothing is written
++const before = w.writes.length;
++done = w.run();
++assert.deepStrictEqual([done.header, done.registration], ['already there', 'unchanged']);
++assert.strictEqual(w.writes.length, before);
++
++// a new secret replaces the old one and nothing else of the entry
++w = world({registry: {...PROD, 'eth-dual-ema-prod': entry(SECRET, {allowed_actions: ['read_reconciliation_v2'], sheet_name: 'label'})},
++  given: NEXT, ethRows: [HEADER]});
++w.run();
++assert.deepStrictEqual(registryOf(w)['eth-dual-ema-prod'], entry(NEXT, {allowed_actions: ['read_reconciliation_v2'], sheet_name: 'label'}));
++assert.deepStrictEqual(registryOf(w)['btc-competition-wsl-prod'], OTHER);
++
++// every failed check writes nothing, releases the lock and says nothing secret
++const bad = {
++  'no registry': {registry: null},
++  'broken registry': {registry: '{"x": "zzleak-broken'},
++  'registry is a list': {registry: '[]'},
++  'not the production registry': {registry: {'eth-dual-ema-dev': entry(SECRET)}},
++  'no secret': {given: null},
++  'short secret': {given: 'zzleak-short'},
++  'no tab': {tabs: false},
++  'other header': {ethRows: [['something', 'else']]},
++  'source tab is narrow': {fromRows: [HEADER.slice(0, 5)]},
++  'source tab has no header': {fromRows: [HEADER.map(x => x === 'trade_id' ? 'T-9' : x)]},
++  'entry is another project': {registry: {...PROD, 'eth-dual-ema-prod': entry(SECRET, {project_id: 'another'})}},
++  'entry is another tab': {registry: {...PROD, 'eth-dual-ema-prod': entry(SECRET, {sheet_id: 1})}},
++  'entry is by name': {registry: {...PROD, 'eth-dual-ema-prod': {hmac_secret: SECRET, project_id: 'eth-dual-ema', sheet_name: 'ETH雙均線組合'}}},
++  'entry secret is short': {registry: {...PROD, 'eth-dual-ema-prod': entry('zzleak-short')}},
++  'entry secret is no text': {registry: {...PROD, 'eth-dual-ema-prod': entry(12345678901234567890)}},
++  'entry is null': {registry: {...PROD, 'eth-dual-ema-prod': null}},
++  'project bound elsewhere by another source': {registry: {...PROD, 'eth-old': entry(SECRET, {sheet_id: 7})}},
++  'entry label is no text': {registry: {...PROD, 'eth-dual-ema-prod': entry(SECRET, {sheet_name: 123})}},
++  'entry label is no text, new secret': {registry: {...PROD, 'eth-dual-ema-prod': entry(SECRET, {sheet_name: 123})}, given: NEXT},
++  'entry actions are no list': {registry: {...PROD, 'eth-dual-ema-prod': entry(SECRET, {allowed_actions: 'append_open_v2'})}},
++  'all properties together would be too large': {more: {another: 'x'.repeat(449900)}},
++  'registry would be too large': {registry: {...PROD, big: {hmac_secret: 'zzleak', project_id: 'p', sheet_name: '大'.repeat(2950)}}},
++};
++for (const [name, options] of Object.entries(bad)) {
++  const b = world(options);
++  const was = JSON.stringify(b.props);
++  assert.throws(() => b.run(), quiet, name);
++  assert.deepStrictEqual(b.writes, [], name);
++  assert.strictEqual(JSON.stringify(b.props), was, name);
++  assert.strictEqual(b.lock.held, 0, name);
++}
++
++// a service fails, quoting what it was given: the message is ours, and running again finishes the work
++for (const name of ['waitLock', 'getProperty', 'getProperties', 'copyTo', 'setFrozenRows', 'flush', 'setProperty', 'deleteProperty']) {
++  const b = world();
++  b.fail[name] = true;
++  assert.throws(() => b.run(), err => quiet(err) && err.message.includes('設定沒有完成'), name);
++  assert.strictEqual(b.lock.held, 0, name);
++  delete b.fail[name];
++  b.run();
++  assert.deepStrictEqual(b.eth.rows, [HEADER], name);
++  assert.strictEqual(b.eth.frozen, 1, name);
++  assert.deepStrictEqual(registryOf(b), {...PROD, 'eth-dual-ema-prod': entry(SECRET)}, name);
++  assert.ok(!(TEMP in b.props), name);
++}
++
++// releasing the lock fails: after a run that worked it changes nothing, after one that did not the reason still shows
++w = world();
++w.fail.releaseLock = true;
++assert.strictEqual(w.run().registration, 'written');
++assert.ok(!w.logs.join('').includes('zzleak'));
++w = world({given: null});
++w.fail.releaseLock = true;
++assert.throws(() => w.run(), err => quiet(err) && err.message.includes(TEMP));
++
++// a source whose name an object treats specially stays, and so does such a field of the entry that is there
++const odd = '{"btc-competition-wsl-prod":' + JSON.stringify(OTHER) + ',"__proto__":{"project_id":"odd"},"eth-dual-ema-prod":{"__proto__":{"k":1},'
++  + JSON.stringify(entry(SECRET)).slice(1) + '}';
++w = world({registry: odd, given: NEXT, ethRows: [HEADER]});
++w.run();
++assert.strictEqual(w.props[REGISTRY], odd.replace(SECRET, NEXT));
++
++// someone edits the registry while it runs: theirs stays, ours is not written, and the next run adds ours to theirs
++w = world();
++const theirs = {...PROD, added: {hmac_secret: 'zzleak-new', project_id: 'x', sheet_id: 9}};
++w.during.flush = () => { w.props[REGISTRY] = JSON.stringify(theirs); };
++assert.throws(() => w.run(), err => quiet(err) && err.message.includes('被改過'));
++assert.deepStrictEqual(registryOf(w), theirs);
++assert.ok(TEMP in w.props);
++delete w.during.flush;
++w.run();
++assert.deepStrictEqual(registryOf(w), {...theirs, 'eth-dual-ema-prod': entry(SECRET)});
++
++console.log('apps_script_setup_eth_dual_ema_node_test: ok');
