@@ -648,6 +648,12 @@ REQUIRED_READINGS = tuple(f"{t}:{a}" for t in _ACTIVE_A1_STRATEGIES for a in _ST
 _NO_TIMESTAMP_AXES = frozenset({"units"})
 
 
+def _reading_name(key: str) -> str:
+    """``<target>:<axis>`` in the operator's words."""
+    target, _, axis = key.partition(":")
+    return f"{_TARGET_NAMES.get(target, target)}的{_AXIS_NAMES.get(axis, axis)}"
+
+
 def _ops_readings(ctx: Context) -> dict[str, Mapping[str, Any]]:
     """The ``REQUIRED_READINGS`` from ops-notify's state file on A1.  A missing reading, a reading that is not an object, a
     missing / unparseable / stale ``checked_at`` (except on the units axis) is an error: ops-notify itself is then not looking,
@@ -655,13 +661,13 @@ def _ops_readings(ctx: Context) -> dict[str, Mapping[str, Any]]:
     state = load_json(ctx.remote, "a1", "/var/lib/ops-notify/state.json")
     missing = [k for k in REQUIRED_READINGS if not isinstance(state.get(k), Mapping)]
     if missing:
-        raise RemoteError(f"ops-notify 狀態檔缺少 {len(missing)} 個必要讀數：{', '.join(missing[:6])}")
+        raise RemoteError(f"ops-notify 狀態檔缺少 {len(missing)} 個必要讀數：{'、'.join(map(_reading_name, missing[:6]))}")
     for key in REQUIRED_READINGS:
         raw = state[key].get("checked_at")
         if key.partition(":")[2] in _NO_TIMESTAMP_AXES and raw is None:
             continue
         if not _fresh(parse_time(raw), ctx.now, OPS_READING_FRESH_MINUTES):
-            raise RemoteError(f"{key} 的檢查時間缺少、讀不懂或太舊，維運通知可能沒在檢查（{taipei_text(raw)}）")
+            raise RemoteError(f"{_reading_name(key)}（{key}）的檢查時間缺少、讀不懂或太舊，維運通知可能沒在檢查（{taipei_text(raw)}）")
     return {k: state[k] for k in REQUIRED_READINGS}
 
 
