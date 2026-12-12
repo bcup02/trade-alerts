@@ -1,0 +1,26 @@
+diff --git a/apps_script/setup_eth_dual_ema.gs b/apps_script/setup_eth_dual_ema.gs
+index 4c45454..c87abef 100644
+--- a/apps_script/setup_eth_dual_ema.gs
++++ b/apps_script/setup_eth_dual_ema.gs
+@@ -15,7 +15,7 @@
+  */
+ const ETH_SETUP = {
+   tab: 'ETH雙均線組合',
+-  headerFrom: '競賽策略',
++  headerFrom: '加密策略',
+   headerWidth: 21,                                   // the shared A~U ledger columns
+   projectId: 'eth-dual-ema',
+   sourceId: 'eth-dual-ema-prod',
+diff --git a/tests/apps_script_setup_eth_dual_ema_node_test.js b/tests/apps_script_setup_eth_dual_ema_node_test.js
+index 69593ec..25bef3a 100644
+--- a/tests/apps_script_setup_eth_dual_ema_node_test.js
++++ b/tests/apps_script_setup_eth_dual_ema_node_test.js
+@@ -58,7 +58,7 @@ function world({registry = PROD, given = SECRET, ethRows = [], tabs = true, from
+     Utilities: {newBlob: text => ({getBytes: () => Array.from(Buffer.from(text, 'utf8'))})},
+     SpreadsheetApp: {flush: () => act('flush', ''), getActiveSpreadsheet: () => ({getSheetByName: name => {
+       if (!tabs && name === 'ETH雙均線組合') return null;
+-      return name === 'ETH雙均線組合' ? api(eth) : name === '競賽策略' ? api(from) : null;
++      return name === 'ETH雙均線組合' ? api(eth) : name === '加密策略' ? api(from) : null;
+     }})},
+   };
+   vm.createContext(context);
