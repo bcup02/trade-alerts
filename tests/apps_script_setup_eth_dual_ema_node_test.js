@@ -58,7 +58,7 @@ function world({registry = PROD, given = SECRET, ethRows = [], tabs = true, from
     Utilities: {newBlob: text => ({getBytes: () => Array.from(Buffer.from(text, 'utf8'))})},
     SpreadsheetApp: {flush: () => act('flush', ''), getActiveSpreadsheet: () => ({getSheetByName: name => {
       if (!tabs && name === 'ETH雙均線組合') return null;
-      return name === 'ETH雙均線組合' ? api(eth) : name === '競賽策略' ? api(from) : null;
+      return name === 'ETH雙均線組合' ? api(eth) : name === '加密策略' ? api(from) : null;
     }})},
   };
   vm.createContext(context);
