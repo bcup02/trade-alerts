@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+import requests
 
 from trade_alerts import (
     RUNNER_CODES,
@@ -288,6 +289,18 @@ def test_an_exchange_that_cannot_be_queried_counts_as_a_failure(host):
 
     assert result["escalated"][0]["reasons"] == ["evidence fetch failed: ConnectionError: api.binance.com timed out"]
     assert len(_export(host)["notices"]) == 1
+
+
+def test_a_failed_evidence_fetch_keeps_no_signature_in_requests_events_or_export(host, caplog):
+    _seed(host, _open())
+    exchange = _Exchange(host.ledger, {"T1": [requests.ConnectionError("url: /fapi/v1/userTrades?signature=deadbeefcafe")]})
+
+    for _ in range(3):
+        result = _round(exchange, host)
+
+    assert result["escalated"][0]["reasons"] == ["evidence fetch failed: ConnectionError: request failed"]
+    written = "".join(p.read_text(encoding="utf-8") for p in Path(host.ledger).parent.rglob("*") if p.is_file())
+    assert "deadbeef" not in written + caplog.text + repr(result)
 
 
 def test_a_still_open_round_neither_counts_nor_resets(host):

@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Protocol
 
+from .error_text import describe_error
+
 log = logging.getLogger("trade_alerts")
 
 
@@ -69,8 +71,9 @@ class AlertDispatcher:
             try:
                 channel.send(text, timeout=getattr(channel, "policy", RetryPolicy()).timeout_seconds)
                 delivered = True
-            except Exception:
-                log.exception("alert channel failed: %s", getattr(channel, "name", "unknown"))
+            except Exception as exc:
+                # not log.exception: the traceback of a failed send carries the request URL, and Telegram's holds the bot token
+                log.warning("alert channel failed: %s error=%s", getattr(channel, "name", "unknown"), describe_error(exc))
         return delivered
 
     @staticmethod

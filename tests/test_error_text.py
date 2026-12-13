@@ -7,6 +7,7 @@ import logging
 import pytest
 import requests
 
+from trade_alerts.core import AlertDispatcher
 from trade_alerts.binance_reconcile_fetch import BinanceReconcileParams, fetch
 from trade_alerts.error_text import describe_error, error_message
 
@@ -25,9 +26,56 @@ def _http_error(status):
     (_http_error(503), "HTTPError: status=503"),
     (RuntimeError(f"wrapped: {_URL}"), "RuntimeError: wrapped: /fapi/v2/balance?timestamp=1&recvWindow=5000&signature=<redacted>"),
     (ValueError("no trade t1"), "ValueError: no trade t1"),
+    (RuntimeError('exchange error: {"signature": "deadbeefcafe"}'), 'RuntimeError: exchange error: {"signature": "<redacted>"}'),
+    (RuntimeError("wrapped request: signature%3Ddeadbeefcafe&x=1"), "RuntimeError: wrapped request: signature%3D<redacted>&x=1"),
+    (RuntimeError("twice: signature%253Ddeadbeefcafe"), "RuntimeError: twice: signature%253D<redacted>"),
+    (RuntimeError("{'signature': 'deadbeefcafe'}"), "RuntimeError: {'signature': '<redacted>'}"),
+    (RuntimeError("POST https://api.telegram.org/bot123:deadbeef-_x/sendMessage"),
+     "RuntimeError: POST https://api.telegram.org/bot<redacted>/sendMessage"),
 ])
 def test_describe_error(exc, expected):
     assert describe_error(exc) == expected and "deadbeef" not in error_message(exc)
+
+
+def _raise_from(inner, *, cause=True):
+    """A wrapper that quotes the transport error in a shape no pattern would recognise."""
+    try:
+        try:
+            raise inner
+        except requests.RequestException as exc:
+            if cause:
+                raise RuntimeError(f"lookup failed: sig={_URL}") from exc
+            raise RuntimeError(f"lookup failed: sig={_URL}")
+    except RuntimeError as outer:
+        return outer
+
+
+@pytest.mark.parametrize("cause", [True, False])
+def test_a_wrapped_transport_error_drops_the_wrappers_text_too(cause):
+    assert describe_error(_raise_from(requests.ConnectionError(_URL), cause=cause)) == "RuntimeError: wraps ConnectionError: request failed"
+    assert describe_error(_raise_from(_http_error(401), cause=cause)) == "RuntimeError: wraps HTTPError: status=401"
+
+
+def test_a_suppressed_context_keeps_the_domain_message():
+    try:
+        try:
+            raise requests.ConnectionError(_URL)
+        except requests.ConnectionError:
+            raise ValueError("no trade t1") from None
+    except ValueError as exc:
+        assert describe_error(exc) == "ValueError: no trade t1"
+
+
+def test_a_failed_alert_logs_no_bot_token_and_no_traceback(caplog):
+    class Channel:
+        name = "telegram"
+
+        def send(self, text, *, timeout=None):
+            raise requests.ConnectionError("Max retries exceeded with url: /bot123:deadbeefcafe/sendMessage")
+
+    with caplog.at_level(logging.WARNING):
+        assert AlertDispatcher(channels=[Channel()])._send_text("x") is False
+    assert "alert channel failed: telegram" in caplog.text and "deadbeef" not in caplog.text and "Traceback" not in caplog.text
 
 
 class _Down:

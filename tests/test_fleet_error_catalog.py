@@ -660,11 +660,14 @@ _METEOR_OTHER_HALTS = [f"ERR-{n:03d}" for n in (80, 81, 82, 83, 84, 85, 89, 91, 
 @pytest.mark.parametrize("error_id", _METEOR_OTHER_HALTS)
 def test_every_other_meteor_halt_checks_pending_orders_then_previews_then_resumes(catalog, error_id):
     steps = _steps(catalog, error_id)
-    at = [next(i for i, s in enumerate(steps) if needle in s) for needle in
-          ("列出全部待處理", "trend-meteor-resume preview", "trend-meteor-resume resume --confirm", "解除後不用手動啟動每日單元")]
-    assert at == list(range(at[0], at[0] + 4))
-    assert steps[at[0]] == next(s for s in _steps(catalog, "ERR-090") if "列出全部待處理" in s)        # one pending gate for all
-    assert "全部待處理單都查清" in steps[at[2]] and "就停下，不要啟動每日單元" in steps[at[2]] and "下真單" in steps[at[3]]
+    pending = next(s for s in _steps(catalog, "ERR-090") if "列出全部待處理" in s)
+    # nothing is placed, cancelled or closed before every pending order has been looked up (#454 review)
+    assert steps[0] == pending and "下單、撤單、補掛、平倉都不要做" in steps[1]
+    preview = next(i for i, s in enumerate(steps) if "trend-meteor-resume preview" in s)
+    verify = steps[preview - 1]
+    assert "核對全部持倉" in verify and "每個持倉都有強平條件單" in verify and "不要解除" in verify
+    assert steps[preview + 1] == next(s for s in _steps(catalog, "ERR-090") if "trend-meteor-resume resume --confirm" in s)
+    assert "解除後不用手動啟動每日單元" in steps[preview + 2] and "下真單" in steps[preview + 2]
     spans = [span for _, span in _command_spans(next(e for e in catalog["entries"] if e["error_id"] == error_id))]
     assert any(span.endswith(".venv/bin/trend-meteor-resume preview'") for span in spans)
     assert any('trend-meteor-resume resume --confirm "<確認碼>" --exchange-verified' in span for span in spans)
