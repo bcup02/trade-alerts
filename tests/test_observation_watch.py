@@ -289,14 +289,18 @@ def event(code, tier="R3", hours=3, test=False, event_id=None):
     return row
 
 
+def sentinel(scope, value="RECONCILED", checked=None):
+    return json.dumps({"scope": scope, "value": value, "checked_at": checked or iso(NOW - timedelta(minutes=10))})
+
+
 def events_remote(delivered=None, ai_pending=None, baseline=None, competition=None, **by_strategy):
     r = FakeRemote()
     if competition is not None:
         by_strategy["btc-competition"] = competition
     for key in ("seykota", "momentum", "btc-competition"):
         put(r, "a1", key, "fleet_event_log.jsonl", by_strategy.get(key, []), jsonl=True)
-    for key, _, folder in ow.EXTRA_EVENT_LOGS:
-        r.files[("a1", f"{folder}/ledger_status.json")] = "{}"
+    for key, _, folder, scope in ow.EXTRA_EVENT_LOGS:
+        r.files[("a1", f"{folder}/ledger_status.json")] = sentinel(scope)
         if key in by_strategy:                                       # the log exists only once there has been an event
             r.files[("a1", f"{folder}/fleet_event_log.jsonl")] = "".join(json.dumps(row) + "\n" for row in by_strategy[key])
     export = {key: {"baseline_at": (baseline or {}).get(key, "2026-09-23T19:10:05+00:00"),
@@ -1960,7 +1964,10 @@ def NOW_AT(hours):
 
 def aged_ctx(remote, *, past_retention_by_hours, previous=None):
     """Context whose clock is ``past_retention_by_hours`` after an event recorded 2 h before NOW has been around for the retention (negative = still inside)."""
-    return ow.Context(remote, NOW - timedelta(hours=2) + ow.DELIVERY_RECORD_RETENTION + timedelta(hours=past_retention_by_hours), previous or {})
+    now = NOW - timedelta(hours=2) + ow.DELIVERY_RECORD_RETENTION + timedelta(hours=past_retention_by_hours)
+    for _, _, folder, scope in ow.EXTRA_EVENT_LOGS:                      # the strategies still write their status by then
+        remote.files[("a1", f"{folder}/ledger_status.json")] = sentinel(scope, checked=iso(now - timedelta(minutes=10)))
+    return ow.Context(remote, now, previous or {})
 
 
 def test_strategy_event_notice_a_pruned_record_never_hides_an_owed_second_message_or_proves_a_delivery():
@@ -2629,13 +2636,15 @@ def test_the_first_notice_is_the_earliest_one_whichever_strategy_sent_it():
     r = events_remote(competition=[event("PROTECTION_UNVERIFIED", hours=2, event_id="late")],
                       **{"eth-dual-ema": [event("PROTECTION_UNVERIFIED", hours=5, event_id="early")]},
                       delivered={"btc-competition": ["late"], "eth-dual-ema": ["early"]})
-    assert ow.check_safe_halt_notice(ctx(r)).key == "early"
+    result = ow.check_safe_halt_notice(ctx(r))
+    assert result.key == "late+eth-dual-ema:early"
+    assert [line.split("：")[0] for line in result.evidence] == ["競賽策略", "ETH雙均線組合"]
 
 
 def test_no_log_yet_is_waiting_but_a_missing_directory_is_not():
     r = events_remote()                                                  # no event log for the two, their status files are there
     assert ow.check_safe_halt_notice(ctx(r)).state == ow.WAITING
-    for _, _, folder in ow.EXTRA_EVENT_LOGS:
+    for _, _, folder, _ in ow.EXTRA_EVENT_LOGS:
         broken = events_remote()
         del broken.files[("a1", f"{folder}/ledger_status.json")]
         with pytest.raises(ow.RemoteFileMissing):
@@ -2644,3 +2653,45 @@ def test_no_log_yet_is_waiting_but_a_missing_directory_is_not():
     del gone.files[("a1", ow.audit("btc-competition", "fleet_event_log.jsonl"))]
     with pytest.raises(ow.RemoteFileMissing):
         ow.check_safe_halt_notice(ctx(gone))
+
+
+@pytest.mark.parametrize("status", [
+    "", "{}", "not json", "[]",
+    sentinel("some-other-scope"),
+    sentinel("real-ledger-vs-exchange", value="OK"),
+    sentinel("real-ledger-vs-exchange", checked=iso(NOW - timedelta(days=2))),
+])
+def test_a_status_file_that_is_not_current_and_its_own_does_not_vouch_for_a_missing_log(status):
+    r = events_remote()
+    r.files[("a1", f"{ow.EXTRA_EVENT_LOGS[0][2]}/ledger_status.json")] = status
+    with pytest.raises(ow.RemoteError):
+        ow.check_safe_halt_notice(ctx(r))
+
+
+def test_a_log_that_was_read_before_and_is_gone_is_not_no_events():
+    e = event("PROTECTION_UNVERIFIED", hours=3, event_id="m1")
+    first = ow.check_safe_halt_notice(ctx(events_remote(delivered={"trend-meteor": ["m1"]}, **{"trend-meteor": [e]})))
+    assert first.extra["logs_read"] == ["trend-meteor"]
+    with pytest.raises(ow.RemoteFileMissing):
+        ow.check_safe_halt_notice(ctx(events_remote(), previous=first.extra))
+
+
+def test_five_notices_of_one_strategy_do_not_hide_another_strategys():
+    competition = [event("PROTECTION_UNVERIFIED", hours=20 - n, event_id=f"b{n}") for n in range(6)]
+    unsent = event("PROTECTION_UNVERIFIED", hours=3, event_id="m1")
+    r = events_remote(delivered={"btc-competition": [f"b{n}" for n in range(6)]}, competition=competition, **{"eth-dual-ema": [unsent]})
+    result = ow.check_safe_halt_notice(ctx(r))
+    assert result.state == ow.FAILED and result.key == "overdue:eth-dual-ema:m1"
+    assert len(result.evidence) == 6                                      # the competition's earliest five, and ETH's
+
+
+def test_another_strategys_first_notice_is_not_silenced_by_an_earlier_acknowledgement():
+    competition = [event("PROTECTION_UNVERIFIED", hours=9, event_id="same")]
+    before = ow.check_safe_halt_notice(ctx(events_remote(delivered={"btc-competition": ["same"]}, competition=competition)))
+    later = events_remote(delivered={"btc-competition": ["same"], "trend-meteor": ["same"]}, competition=competition,
+                          **{"trend-meteor": [event("PROTECTION_UNVERIFIED", hours=2, event_id="same")]})
+    after = ow.check_safe_halt_notice(ctx(later, previous=before.extra))
+    assert before.key == "same" and after.key == "same+trend-meteor:same"
+    assert set(after.extra["proven"]) == {"same", "trend-meteor:same"}
+    assert ow.check_safe_halt_notice(ctx(later, previous=after.extra)).key == after.key     # stable on a re-read
+
