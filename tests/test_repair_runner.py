@@ -101,7 +101,7 @@ class _Exchange:
         self.projections.append(trade_id)
         return f"intent-{trade_id}"
 
-    def adapter(self, project="mycrypto"):
+    def adapter(self, project="trend-meteor"):
         return RepairAdapter(project=project, fetch_evidence=self.fetch, staging_ledger=self.staging,
                              queue_projection=self.project)
 
@@ -138,7 +138,7 @@ def _export(paths):
 
 def _round(exchange, paths, **kwargs):
     kwargs.setdefault("paused", False)
-    return run_repair_round(exchange.adapter(kwargs.pop("project", "mycrypto")), paths, **kwargs)
+    return run_repair_round(exchange.adapter(kwargs.pop("project", "trend-meteor")), paths, **kwargs)
 
 
 FAILED, REPAIRED, BLOCKED = "VERIFIED_CLOSE_REPAIR_FAILED", "VERIFIED_CLOSE_AUTO_REPAIRED", "VERIFIED_CLOSE_REPAIR_BLOCKED"
@@ -264,7 +264,7 @@ def test_structural_failures_escalate_on_the_third_and_notify_exactly_once(host)
     assert (request["code"], request["risk_tier"]) == (FAILED, "R2")
     assert events[-1]["details"]["request_id"] == request["request_id"]
     [notice] = _export(host)["notices"]
-    assert notice["code"] == "MYC.VERIFIED_CLOSE_REPAIR_FAILED" and notice["critical"] is False
+    assert notice["code"] == "MET.VERIFIED_CLOSE_REPAIR_FAILED" and notice["critical"] is False
     assert "給 AI 的追查指令" in notice["text"]
     assert "not this trade's close" in notice["text"]
 
@@ -427,7 +427,7 @@ def test_paused_does_nothing_but_keep_the_export_fresh(host):
     exchange = _Exchange(host.ledger, {"T1": [[_fill()]]})
     before = Path(host.ledger).read_text(encoding="utf-8")
 
-    result = run_repair_round(exchange.adapter(), host, environ={"MYCRYPTO_REPAIR_PAUSED": "true"})
+    result = run_repair_round(exchange.adapter(), host, environ={"TREND_METEOR_REPAIR_PAUSED": "true"})
 
     assert result["paused"] is True
     assert result["candidates"] == []
@@ -435,12 +435,12 @@ def test_paused_does_nothing_but_keep_the_export_fresh(host):
     assert Path(host.ledger).read_text(encoding="utf-8") == before
     assert _events(host) == []
     assert result["ops_export_written"] is True
-    assert _export(host)["project"] == "mycrypto"
+    assert _export(host)["project"] == "trend-meteor"
 
 
 @pytest.mark.parametrize("project, name", [
     ("momentum", "MOMENTUM_REPAIR_PAUSED"), ("seykota", "SEYKOTA_REPAIR_PAUSED"),
-    ("mycrypto", "MYCRYPTO_REPAIR_PAUSED"), ("btc-competition", "BTC_COMPETITION_REPAIR_PAUSED"),
+    ("trend-meteor", "TREND_METEOR_REPAIR_PAUSED"), ("btc-competition", "BTC_COMPETITION_REPAIR_PAUSED"),
 ])
 def test_one_brake_name_per_strategy(project, name):
     assert pause_env_name(project) == name
@@ -487,7 +487,7 @@ def test_a_strategy_without_the_runner_codes_is_refused_before_anything_runs(hos
     assert not Path(host.ops_export).exists()
 
 
-def test_mycrypto_runs_the_same_round_for_a_pyramided_short(host):
+def test_trend_meteor_runs_the_same_round_for_a_pyramided_short(host):
     """Pyramided entry, short side, the strategy's own catalog codes（舊趨勢 2026-11-18 退役，原本用 seykota 的案例改用加密策略）。"""
     entry = {**_open(side="short"), "volume": 27375.0}
     add = {**_open(side="short"), "event_id": "add-1", "volume": 1.0, "fee": 0.0,
@@ -495,12 +495,12 @@ def test_mycrypto_runs_the_same_round_for_a_pyramided_short(host):
     _seed(host, entry, add)
     exchange = _Exchange(host.ledger, {"T1": [[_fill(side="buy", realized_pnl="23.81712")]]})
 
-    result = _round(exchange, host, project="mycrypto")
+    result = _round(exchange, host, project="trend-meteor")
 
     assert [item["trade_id"] for item in result["repaired"]] == ["T1"]
-    assert _events(host)[0]["project"] == "mycrypto"
+    assert _events(host)[0]["project"] == "trend-meteor"
     assert read_ledger(host.ledger)[-2]["entry_volume"] == 27376.0
-    assert _export(host)["project"] == "mycrypto"
+    assert _export(host)["project"] == "trend-meteor"
 
 
 def test_the_runner_codes_are_catalogued_the_same_for_every_strategy_that_runs_it():
@@ -508,12 +508,15 @@ def test_the_runner_codes_are_catalogued_the_same_for_every_strategy_that_runs_i
     strategy using it -- or the rollout register shows one strategy's repair
     activity and hides the other's."""
     catalog = load_error_catalog()
-    for code in RUNNER_CODES:
-        myc, met = (catalog_entry(catalog, project, code) for project in ("mycrypto", "trend-meteor"))
-        for key in ("verdict", "risk_tier", "resume"):
-            assert myc[key] == met[key], (code, key)
-    tiers = {code: catalog_entry(catalog, "mycrypto", code)["risk_tier"] for code in RUNNER_CODES}
-    assert tiers == {REPAIRED: "R1", FAILED: "R2", BLOCKED: "R3", "VERIFIED_CLOSE_REPAIR_RECURRING": "R3"}
+    expected = {REPAIRED: ("MECHANICAL", "R1", "n/a"), FAILED: ("JUDGEMENT", "R2", "n/a"),
+                BLOCKED: ("JUDGEMENT", "R3", "n/a"), "VERIFIED_CLOSE_REPAIR_RECURRING": ("JUDGEMENT", "R3", "n/a")}
+    assert set(expected) == set(RUNNER_CODES)
+    # every strategy that catalogues any runner code, so a second one is held to the same values the moment it appears
+    running = {entry["project"] for entry in catalog["entries"] if entry["code"].split(".", 1)[1] in RUNNER_CODES}
+    assert "trend-meteor" in running
+    for project in running:
+        found = {code: catalog_entry(catalog, project, code) for code in RUNNER_CODES}
+        assert {code: (e["verdict"], e["risk_tier"], e["resume"]) for code, e in found.items()} == expected, project
 
 
 def test_catalog_sources_in_this_repo_point_at_the_call_that_emits_the_code():
@@ -536,11 +539,11 @@ def test_catalog_sources_in_this_repo_point_at_the_call_that_emits_the_code():
                             if name.startswith("CODE_") and value == bare)
             assert f"code={constant}" in call, source
             cited += 1
-    # mycrypto: 4 runner codes, FAILED is emitted from two call sites (5).  舊趨勢（SEY）2026-11-18、動能（MOM）2026-12-04 退役。
-    # g1: UNRECORDED_FILL_CORRECTED and UNRESOLVED for mycrypto and btc-competition (4).
-    # v0.30.25: trend-meteor (V11) cites the same shared call sites: 4 runner codes (FAILED from two sites = 5) + CORRECTED + UNRESOLVED = 7.
+    # 舊趨勢（SEY）2026-11-18、動能（MOM）2026-12-04、舊加密（MYC）2026-12-13 退役。
+    # btc-competition: UNRECORDED_FILL_CORRECTED and UNRESOLVED (2).
+    # v0.30.25: trend-meteor (V11): 4 runner codes (FAILED from two sites = 5) + CORRECTED + UNRESOLVED = 7.
     # f-30 的待結清標記通知原本只有動能條目引用；現役條目沒有人引用它（現役策略不寫位置對帳標記）。
-    assert cited == 5 + 4 + 7
+    assert cited == 2 + 7
 
 
 # --------------------------------------------------------------------------- #
@@ -581,7 +584,7 @@ def test_an_escalation_killed_before_its_notice_is_announced_next_round(host, mo
     replayed = [e for e in _events(host, FAILED) if e["details"].get("replayed")]
     assert len(replayed) == 1 and replayed[0]["details"]["escalated"] is True and replayed[0]["risk_tier"] == "R2"
     [notice] = _export(host)["notices"]
-    assert notice["code"] == "MYC.VERIFIED_CLOSE_REPAIR_FAILED" and "補發" in notice["text"]
+    assert notice["code"] == "MET.VERIFIED_CLOSE_REPAIR_FAILED" and "補發" in notice["text"]
     assert "not this trade's close" in notice["text"]
     assert _round(exchange, host)["replayed"] == [] and len(_export(host)["notices"]) == 1
 
@@ -637,7 +640,7 @@ def test_the_second_automatic_repair_in_a_week_tells_the_operator_once(host):
     assert event["evidence"]["trade_ids"] == ["T1", "T2"] and event["evidence"]["window_days"] == 7
     assert outstanding_error_requests(host.request_queue) == []   # a notice, not a request
     [notice] = _export(host)["notices"]
-    assert notice["code"] == "MYC.VERIFIED_CLOSE_REPAIR_RECURRING" and notice["risk_tier"] == "R3"
+    assert notice["code"] == "MET.VERIFIED_CLOSE_REPAIR_RECURRING" and notice["risk_tier"] == "R3"
     assert "trade_id: T1" in notice["text"] and "trade_id: T2" in notice["text"]
     assert "給 AI 的追查指令" in notice["text"]
 
@@ -660,9 +663,9 @@ def test_the_notice_comes_again_after_a_quiet_week_if_it_is_still_happening(host
     now = datetime(2026, 10, 20, 12, 0, tzinfo=timezone.utc)
     stamp = lambda days: utc_now_iso(now - timedelta(days=days))
     for trade_id, days in (("T1", 6.5), ("T2", 6.0)):
-        append_fleet_event(host.fleet_event_log, project="mycrypto", code=REPAIRED, risk_tier="R1",
+        append_fleet_event(host.fleet_event_log, project="trend-meteor", code=REPAIRED, risk_tier="R1",
                            evidence={"trade_id": trade_id}, recorded_at=stamp(days))
-    append_fleet_event(host.fleet_event_log, project="mycrypto", code=RECURRING, risk_tier="R3",
+    append_fleet_event(host.fleet_event_log, project="trend-meteor", code=RECURRING, risk_tier="R3",
                        recorded_at=stamp(7.2))       # last announced 7.2 days ago: outside the quiet week
     _seed(host)
     result = _round(_Exchange(host.ledger, {}), host, now=now)
@@ -676,9 +679,9 @@ def test_the_notice_waits_while_its_own_week_has_not_passed(host):
     now = datetime(2026, 10, 20, 12, 0, tzinfo=timezone.utc)
     stamp = lambda days: utc_now_iso(now - timedelta(days=days))
     for trade_id, days in (("T1", 5), ("T2", 4)):
-        append_fleet_event(host.fleet_event_log, project="mycrypto", code=REPAIRED, risk_tier="R1",
+        append_fleet_event(host.fleet_event_log, project="trend-meteor", code=REPAIRED, risk_tier="R1",
                            evidence={"trade_id": trade_id}, recorded_at=stamp(days))
-    append_fleet_event(host.fleet_event_log, project="mycrypto", code=RECURRING, risk_tier="R3", recorded_at=stamp(3))
+    append_fleet_event(host.fleet_event_log, project="trend-meteor", code=RECURRING, risk_tier="R3", recorded_at=stamp(3))
     _seed(host)
     assert _round(_Exchange(host.ledger, {}), host, now=now)["recurring"] is None
 
@@ -688,9 +691,9 @@ def test_repairs_older_than_a_week_and_other_strategies_do_not_count(host):
     from trade_alerts.fleet_event_log import append_fleet_event, utc_now_iso
 
     now = datetime(2026, 10, 20, 12, 0, tzinfo=timezone.utc)
-    append_fleet_event(host.fleet_event_log, project="mycrypto", code=REPAIRED, risk_tier="R1",
+    append_fleet_event(host.fleet_event_log, project="trend-meteor", code=REPAIRED, risk_tier="R1",
                        evidence={"trade_id": "OLD"}, recorded_at=utc_now_iso(now - timedelta(days=8)))
-    append_fleet_event(host.fleet_event_log, project="mycrypto", code=REPAIRED, risk_tier="R1",
+    append_fleet_event(host.fleet_event_log, project="trend-meteor", code=REPAIRED, risk_tier="R1",
                        evidence={"trade_id": "NEW"}, recorded_at=utc_now_iso(now - timedelta(days=1)))
     append_fleet_event(host.fleet_event_log, project="seykota", code=REPAIRED, risk_tier="R1",
                        evidence={"trade_id": "OTHER"}, recorded_at=utc_now_iso(now - timedelta(days=1)))
@@ -704,7 +707,7 @@ def test_the_quiet_week_holds_under_an_injected_clock_across_rounds(host):
 
     now = datetime(2026, 10, 20, 12, 0, tzinfo=timezone.utc)
     for trade_id in ("T1", "T2"):
-        append_fleet_event(host.fleet_event_log, project="mycrypto", code=REPAIRED, risk_tier="R1",
+        append_fleet_event(host.fleet_event_log, project="trend-meteor", code=REPAIRED, risk_tier="R1",
                            evidence={"trade_id": trade_id}, recorded_at=utc_now_iso(now - timedelta(days=1)))
     _seed(host)
     exchange = _Exchange(host.ledger, {})
@@ -726,8 +729,8 @@ def trade_pending_catalog(monkeypatch):
     LEDGER_PENDING_EXPIRED 條目。這裡把退役的條目原文掛到範例策略（mycrypto）名下，功能的覆蓋不跟著消失。"""
     entry = json.loads((Path(__file__).parent / "fixtures" / "retired_mom_ledger_pending_expired.json").read_text("utf-8"))
     catalog = load_error_catalog()
-    assert not any(e["code"] == f"MYC.{PENDING_EXPIRED}" for e in catalog["entries"])
-    catalog["entries"].append({**entry, "code": f"MYC.{PENDING_EXPIRED}", "project": "mycrypto"})
+    assert not any(e["code"] == f"MET.{PENDING_EXPIRED}" for e in catalog["entries"])
+    catalog["entries"].append({**entry, "code": f"MET.{PENDING_EXPIRED}", "project": "trend-meteor"})
     monkeypatch.setattr(repair_runner, "load_error_catalog", lambda *a, **k: catalog)
     return catalog
 
@@ -761,7 +764,7 @@ def test_an_expired_marker_is_announced_once_with_the_steps(host):
     assert (event["risk_tier"], event["evidence"]) == ("R3", {"trade_ids": ["T1"]})
     assert outstanding_error_requests(host.request_queue) == []     # a notice, not a request
     [notice] = _export(host)["notices"]
-    assert notice["code"] == "MYC.LEDGER_PENDING_EXPIRED" and notice["risk_tier"] == "R3"
+    assert notice["code"] == "MET.LEDGER_PENDING_EXPIRED" and notice["risk_tier"] == "R3"
     assert "交易編號：T1" in notice["text"] and "reconcile_apply.py" in notice["text"]
     assert "給 AI 的追查指令" in notice["text"]
     # the next rounds, the same status: nothing more

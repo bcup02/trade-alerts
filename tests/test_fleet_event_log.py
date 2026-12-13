@@ -125,9 +125,9 @@ def test_catalog_lookup_resolves_a_tier_from_a_bare_condition_name():
     catalog = load_error_catalog(CATALOG_PATH)
     assert risk_tier_for(catalog, "trend-meteor", "PROTECTION_UNVERIFIED") == "R3"
     assert risk_tier_for(catalog, "trend-meteor", "RUNTIME_CYCLE_FAILED") == "R0"
-    assert catalog_entry(catalog, "mycrypto", "RUNTIME_CYCLE_FAILED")["resume"] == "automatic"
+    assert catalog_entry(catalog, "btc-competition", "RUNTIME_CYCLE_FAILED")["resume"] == "automatic"
     with pytest.raises(FleetEventLogError, match="no catalog entry"):
-        risk_tier_for(catalog, "mycrypto", "NOT_A_REAL_CONDITION")
+        risk_tier_for(catalog, "btc-competition", "NOT_A_REAL_CONDITION")
 
 
 def test_load_error_catalog_rejects_a_document_that_is_not_a_catalog(tmp_path):
