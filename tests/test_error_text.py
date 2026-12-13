@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+from urllib.parse import quote, quote_plus
 
 import pytest
 import requests
@@ -24,12 +25,13 @@ def _http_error(status):
     (requests.ConnectionError(f"Max retries exceeded with url: {_URL}"), "ConnectionError: request failed"),
     (requests.ReadTimeout(f"timed out: {_URL}"), "ReadTimeout: request failed"),
     (_http_error(503), "HTTPError: status=503"),
-    (RuntimeError(f"wrapped: {_URL}"), "RuntimeError: wrapped: /fapi/v2/balance?timestamp=1&recvWindow=5000&signature=<redacted>"),
+    (RuntimeError(f"wrapped: {_URL}"), "RuntimeError: wrapped: /fapi/v2/balance?timestamp=1&recvWindow=5000&signature<redacted>"),
     (ValueError("no trade t1"), "ValueError: no trade t1"),
-    (RuntimeError('exchange error: {"signature": "deadbeefcafe"}'), 'RuntimeError: exchange error: {"signature": "<redacted>"}'),
-    (RuntimeError("wrapped request: signature%3Ddeadbeefcafe&x=1"), "RuntimeError: wrapped request: signature%3D<redacted>&x=1"),
-    (RuntimeError("twice: signature%253Ddeadbeefcafe"), "RuntimeError: twice: signature%253D<redacted>"),
-    (RuntimeError("{'signature': 'deadbeefcafe'}"), "RuntimeError: {'signature': '<redacted>'}"),
+    (RuntimeError('exchange error: {"signature": "deadbeefcafe"}'), 'RuntimeError: exchange error: {"signature<redacted>'),
+    (RuntimeError("wrapped request: signature%3Ddeadbeefcafe&x=1"), "RuntimeError: wrapped request: signature<redacted>"),
+    (RuntimeError("Signature for this request is not valid."), "RuntimeError: Signature for this request is not valid."),
+    (RuntimeError("bad value " + "ab" * 32 + " in row"), "RuntimeError: bad value <redacted> in row"),
+    (RuntimeError("path %2Fbot123%3Adeadbeef-_x/send"), "RuntimeError: path %2Fbot<redacted>/send"),
     (RuntimeError("POST https://api.telegram.org/bot123:deadbeef-_x/sendMessage"),
      "RuntimeError: POST https://api.telegram.org/bot<redacted>/sendMessage"),
 ])
@@ -76,6 +78,21 @@ def test_a_failed_alert_logs_no_bot_token_and_no_traceback(caplog):
     with caplog.at_level(logging.WARNING):
         assert AlertDispatcher(channels=[Channel()])._send_text("x") is False
     assert "alert channel failed: telegram" in caplog.text and "deadbeef" not in caplog.text and "Traceback" not in caplog.text
+
+
+_SHAPES = ["a=1&signature={}", '{{"signature": "{}"}}', "{{'signature': '{}'}}", '{{\\"signature\\": \\"{}\\"}}',
+           "signature = {}", "signature: {}", "('signature', '{}')"]
+
+
+@pytest.mark.parametrize("depth", [0, 1, 2, 3])
+@pytest.mark.parametrize("encode", [lambda t: quote(t, safe=""), quote_plus], ids=["percent", "plus"])
+@pytest.mark.parametrize("shape", _SHAPES)
+@pytest.mark.parametrize("value", ["deadbeefcafe", "c0ffee" * 11])
+def test_no_quoting_or_encoding_of_a_signature_survives(shape, encode, depth, value):
+    text = shape.format(value)
+    for _ in range(depth):
+        text = encode(text)
+    assert value not in error_message(RuntimeError(f"exchange error: {text}"))
 
 
 class _Down:
