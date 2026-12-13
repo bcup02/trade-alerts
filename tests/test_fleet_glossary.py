@@ -71,7 +71,7 @@ def test_the_four_strategies_have_their_agreed_names(glossary):
     assert "strategy.trend-meteor" not in names
     assert names["strategy.seykota"] == "舊趨勢策略（已停用、待封存）"
     assert names["strategy.momentum"] == "動能策略"
-    assert names["strategy.mycrypto"] == "加密策略"
+    assert names["strategy.mycrypto"] == "舊加密策略（已停用、已封存）"
     assert names["strategy.btc-competition"] == "競賽策略"
     assert names["host.main"] == "正式機" and names["host.dev"] == "開發機"
 

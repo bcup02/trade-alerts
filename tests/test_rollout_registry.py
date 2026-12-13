@@ -104,12 +104,15 @@ def test_project_rows_covers_every_claim_about_one_strategy(registry):
     mom = project_rows(registry, "momentum")                        # 動能的 MOM.* 條目 2026-12-04 退役，同樣只剩能力與 FLEET.*
     assert not any(key.startswith("MOM.") for key in mom) and any(key.startswith("FLEET.") for key in mom)
     assert not any(row["code"].startswith("MOM.") for row in registry["catalog"])
-    myc = project_rows(registry, "mycrypto")
-    myc_codes = [row["code"] for row in registry["catalog"] if row["code"].startswith("MYC.")]
-    assert myc_codes
-    for code in myc_codes:
-        assert f"{code}:behaviour" in myc and f"{code}:emits_event" in myc
-    assert not any(key.startswith("MYC.") for key in rows)
+    myc = project_rows(registry, "mycrypto")                        # 舊加密的 MYC.* 條目 2026-12-13 退役，同上
+    assert not any(key.startswith("MYC.") for key in myc) and any(key.startswith("FLEET.") for key in myc)
+    assert not any(row["code"].startswith("MYC.") for row in registry["catalog"])
+    btc = project_rows(registry, "btc-competition")
+    btc_codes = [row["code"] for row in registry["catalog"] if row["code"].startswith("BTC.")]
+    assert btc_codes
+    for code in btc_codes:
+        assert f"{code}:behaviour" in btc and f"{code}:emits_event" in btc
+    assert not any(key.startswith("BTC.") for key in rows)
 
 
 def test_project_rows_returns_copies(registry):
@@ -257,11 +260,11 @@ def test_row_for_an_unknown_code_is_caught(registry, catalog):
 
 def test_row_claiming_another_strategy_is_caught(registry, catalog):
     def add_foreign(r):
-        row = next(row for row in r["catalog"] if row["code"].startswith("MYC."))
-        row["behaviour"]["btc-competition"] = {"state": "n/a", "reason": "not mine"}
+        row = next(row for row in r["catalog"] if row["code"].startswith("BTC."))
+        row["behaviour"]["trend-meteor"] = {"state": "n/a", "reason": "not mine"}
 
     problems = _problems_after(registry, catalog, add_foreign)
-    assert any("behaviour: must list exactly ['mycrypto']" in p for p in problems)
+    assert any("behaviour: must list exactly ['btc-competition']" in p for p in problems)
 
 
 def test_retired_code_marked_done_is_caught(registry, catalog):
@@ -272,7 +275,7 @@ def test_retired_code_marked_done_is_caught(registry, catalog):
     retired = [item["code"] for item in catalog.get("retired_codes") or []]
     assert retired, "the v2 catalog retires codes; this test needs one"
     live = {entry["code"].split(".")[0] for entry in catalog["entries"]}
-    code = next(item for item in retired if item.split(".")[0] in live)   # 整支策略退役的前綴（SEY、MOM）沒有範本可抄
+    code = next(item for item in retired if item.split(".")[0] in live)   # 整支策略退役的前綴（SEY、MOM、MYC）沒有範本可抄
     template = next(entry for entry in catalog["entries"] if entry["code"].split(".")[0] == code.split(".")[0])
     catalog = copy.deepcopy(catalog)
     catalog["entries"].append({**copy.deepcopy(template), "code": code})
@@ -1161,7 +1164,7 @@ def test_v11_is_called_competition_meteor_and_the_old_one_is_marked_retired(regi
     assert registry["projects"]["seykota"] == "舊趨勢策略（已停用、待封存）"
     assert RETIRED_PROJECTS == ("seykota", "momentum", "mycrypto") and not set(RETIRED_PROJECTS) & set(ACTIVE_PROJECTS)
     assert registry["projects"]["momentum"] == "動能策略（已停用）"
-    assert registry["projects"]["mycrypto"] == "加密策略（已停用）"
+    assert registry["projects"]["mycrypto"] == "舊加密策略（已停用）"
     assert set(ACTIVE_PROJECTS) | set(RETIRED_PROJECTS) == set(STRATEGY_PROJECTS)
 
 
@@ -1203,11 +1206,11 @@ def test_a_new_capability_or_fleet_row_need_not_fill_the_retired_cell(registry, 
 
 
 def test_a_single_owner_rule_still_needs_its_own_cell(registry, catalog):
-    myc = next(row["code"] for row in registry["catalog"] if row["code"].startswith("MYC."))
+    btc = next(row["code"] for row in registry["catalog"] if row["code"].startswith("BTC."))
 
     def drop(reg):
-        next(r for r in reg["catalog"] if r["code"] == myc)["behaviour"].pop("mycrypto")
-    assert any(myc in p and "behaviour" in p for p in _problems_after(registry, catalog, drop))
+        next(r for r in reg["catalog"] if r["code"] == btc)["behaviour"].pop("btc-competition")
+    assert any(btc in p and "behaviour" in p for p in _problems_after(registry, catalog, drop))
 
 
 def test_the_ledger_write_stuck_entry_notifies_once_and_never_halts(catalog, registry):

@@ -60,7 +60,7 @@ REPOS = {
     "mycrypto": "my-crypto-bot",
     "btc-competition": "btc-bull-market-competition",
 }
-SHEET_NAMES = {"seykota": "舊趨勢策略", "momentum": "動能策略", "mycrypto": "加密策略", "btc-competition": "競賽策略"}
+SHEET_NAMES = {"seykota": "舊趨勢策略", "momentum": "動能策略", "mycrypto": "舊加密策略", "btc-competition": "競賽策略"}
 LABELS = SHEET_NAMES  # the glossary's Chinese names are also the sheet tab names (the retired strategy's tab was renamed 舊趨勢策略 on 2026-11-17; 競賽策略・流星版 has its own tab)
 
 
@@ -761,7 +761,7 @@ def check_status_alerts(ctx: Context) -> Result:
 
 
 #: ``<target>:<axis>`` of a status alert -> the words the operator sees.  The names are the glossary's / the axes table's.
-_TARGET_NAMES = {"momentum": "動能策略", "mycrypto": "加密策略", "seykota": "舊趨勢策略", "btc-competition": "競賽策略",
+_TARGET_NAMES = {"momentum": "動能策略", "mycrypto": "舊加密策略", "seykota": "舊趨勢策略", "btc-competition": "競賽策略",
                  "trend-meteor": "競賽策略・流星版", "eth-dual-ema": "ETH雙均線組合", "host": "主機"}
 _AXIS_NAMES = {"ledger": "帳本軸", "google": "Google 表軸", "runtime": "運行狀態軸", "units": "服務單元軸", "export": "匯出檔軸", "clock": "時鐘軸"}
 #: axis -> the catalog error(s) its alert is announced under (the runtime axis has two, told apart by the reading's value)

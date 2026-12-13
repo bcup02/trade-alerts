@@ -1,12 +1,12 @@
 {
   "registry_version": "fleet-rollout-registry/v1",
   "catalog_version": "fleet-error-catalog/v2",
-  "updated_at": "2026-12-11",
-  "note": "Which fleet capability each strategy actually has. A capability or catalog behaviour that a strategy does not have yet must be listed here as pending (with the phase it lands in and why) or n/a (with why) -- CI fails otherwise. Seeded 2026-09-18 from a read of all four repos. 'done' means present on the branch the live host deploys from (sources: operations), not merely merged to development or running on the dev host; file:line evidence refers to the commit recorded in sources. The human page docs/guides/fleet-rollout-register.html is generated from this file. A pending cell that waits for a deployment names the commit it waits for (awaits_commit); the observation watch flags it once A1 runs that commit (docs/observation-watch.md). A done cell's evidence is what the code does with its file:line citations (max 700 characters); verified_at is the date of the last check against A1, limit is one sentence on what the claim does not show; the long A1 verification text lives in docs/registry-a1-checks.json. Retired projects (trade_alerts.rollout_registry.RETIRED_PROJECTS: 舊趨勢策略 and 動能策略) keep their existing cells and own rows as evidence but get no column on the rollout register page, and a new capability or FLEET.* row need not fill their cell.",
+  "updated_at": "2026-12-13",
+  "note": "Which fleet capability each strategy actually has. A capability or catalog behaviour that a strategy does not have yet must be listed here as pending (with the phase it lands in and why) or n/a (with why) -- CI fails otherwise. Seeded 2026-09-18 from a read of all four repos. 'done' means present on the branch the live host deploys from (sources: operations), not merely merged to development or running on the dev host; file:line evidence refers to the commit recorded in sources. The human page docs/guides/fleet-rollout-register.html is generated from this file. A pending cell that waits for a deployment names the commit it waits for (awaits_commit); the observation watch flags it once A1 runs that commit (docs/observation-watch.md). A done cell's evidence is what the code does with its file:line citations (max 700 characters); verified_at is the date of the last check against A1, limit is one sentence on what the claim does not show; the long A1 verification text lives in docs/registry-a1-checks.json. Retired projects (trade_alerts.rollout_registry.RETIRED_PROJECTS: 舊趨勢策略, 動能策略 and 舊加密策略) keep their existing cells and own rows as evidence but get no column on the rollout register page, and a new capability or FLEET.* row need not fill their cell.",
   "projects": {
     "momentum": "動能策略（已停用）",
     "seykota": "舊趨勢策略（已停用、待封存）",
-    "mycrypto": "加密策略（已停用）",
+    "mycrypto": "舊加密策略（已停用）",
     "btc-competition": "競賽策略",
     "trend-meteor": "競賽策略・流星版",
     "eth-dual-ema": "ETH雙均線組合"
@@ -25,7 +25,7 @@
     "mycrypto": {
       "state": "retired",
       "since": "2026-12-11",
-      "reason": "舊加密策略 2026-11-21 停主服務；2026-12-11 起由 ETH雙均線組合接手兩個子帳戶（新加密策略 P5：A1 的輔助計時器停用、維運通知關掉它的目標）。程式留在 my-crypto-bot（與 ETH雙均線組合同 repo），證據留作歷史，觀察區不再拿 A1 部署複本比對它的檔案。"
+      "reason": "舊加密策略 2026-11-21 停主服務；2026-12-11 起由 ETH雙均線組合接手兩個子帳戶（新加密策略 P5：A1 的輔助計時器停用、維運通知關掉它的目標）。2026-12-13 使用者確定不再上線，程式移出開發分支（tag btc-strategy-final）；證據留作歷史，觀察區不再拿 A1 部署複本比對它的檔案。"
     }
   },
   "phases": {
@@ -1459,120 +1459,6 @@
       }
     },
     {
-      "code": "MYC.RECONCILE_DELTA_EXCEEDED",
-      "behaviour": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "mexc_futures_bot.py:645 只記錄差額，不影響交易（Phase 4e 定案）"
-        }
-      },
-      "emits_event": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "mexc_futures_bot.py:645 append_fleet_event（R0）"
-        }
-      }
-    },
-    {
-      "code": "MYC.RUNTIME_CYCLE_FAILED",
-      "behaviour": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "mexc_futures_bot.py:2286 run_forever 整輪例外下一輪照常重試，連續 3 輪失敗才升格並通知一次（failure_episodes.py:135；從 R2 的『3 次』規則）；2026-10-14 台北 12:05 隨 A1 正式機（新）部署（operations 0757c6f；A1 /opt 內根目錄 .py 與 deploy 檔逐檔雜湊與該 commit 相同，部署前後單元清單只多了新的匯出計時器與服務、0 個失敗單元）。",
-          "limit": "A1 加密 2026-10-17 台北 17:30 起是 Binance 主網真倉運作（第一筆持倉中），這條路徑到目前還沒被實際觸發過，只有測試（CI 與開發機測試網）驗證。"
-        }
-      },
-      "emits_event": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "mexc_futures_bot.py:2286 _count_failure(RUNTIME_CYCLE_FAILED) → mexc_futures_bot.py:1348 _emit_escalation 寫 R2 已升格事件（等級 fleet_events.py:45，有測試核對等於錯誤目錄），匯出檔轉給維運通知。只數真倉與測試網的失敗。限制同上：A1 沒被觸發過。"
-        }
-      }
-    },
-    {
-      "code": "MYC.PROTECTION_PLACEMENT_REJECTED",
-      "behaviour": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "mexc_futures_bot.py:1914 其他被拒原因只通知、不自動下單（現行行為即符合 v2）；Binance 回 -2021（停損觸發價已被越過）時 mexc_futures_bot.py:1901 改走 mexc_futures_bot.py:1905 _close_position_for_breached_stop：reduce-only 市價平倉，讀交易所部位確認空手後才記帳本、清狀態，不留沒停損的部位（f-54，my-crypto-bot #104）。",
-          "limit": "A1 沒有真的觸發過 -2021 市價平倉，只有測試與開發機測試網實測（2026-10-18）；這條路徑只發一般出場通知，沒有錯誤碼、不寫事件日誌。",
-          "verified_at": "2026-10-19"
-        }
-      },
-      "emits_event": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "mexc_futures_bot.py:1926 開倉後停損單被拒（-2021 觸發價被越過除外，那種改市價平倉）時立刻寫 R3 事件（fleet_events.py:39 RISK_TIER），匯出檔轉給維運通知；事件文字只含交易對、方向、trade_id、停損價與已遮金鑰並截斷的交易所錯誤訊息。my-crypto-bot #71。2026-10-14 台北 12:05 隨 A1 正式機（新）部署（operations 0757c6f；A1 /opt 內根目錄 .py 與 deploy 檔逐檔雜湊與該 commit 相同，部署前後單元清單只多了新的匯出計時器與服務、0 個失敗單元）。",
-          "limit": "A1 加密 2026-10-17 台北 17:30 起是 Binance 主網真倉運作（第一筆持倉中），這條路徑到目前還沒被實際觸發過，只有測試（CI 與開發機測試網）驗證。"
-        }
-      }
-    },
-    {
-      "code": "MYC.PROTECTION_PLACEMENT_NO_POSITION",
-      "behaviour": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "mexc_futures_bot.py:1938 開倉後查不到部位時記一次失敗；下一輪本來就會重查部位並補掛停損（原有行為），與搬移停損失敗共用同一段失敗期間，連續 3 輪沒掛成功才升格；停損掛上、交易所看得到停損或空手就結束。2026-10-14 台北 12:05 隨 A1 正式機（新）部署（operations 0757c6f；A1 /opt 內根目錄 .py 與 deploy 檔逐檔雜湊與該 commit 相同，部署前後單元清單只多了新的匯出計時器與服務、0 個失敗單元）。",
-          "limit": "A1 加密 2026-10-17 台北 17:30 起是 Binance 主網真倉運作（第一筆持倉中），這條路徑到目前還沒被實際觸發過，只有測試（CI 與開發機測試網）驗證。"
-        }
-      },
-      "emits_event": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "mexc_futures_bot.py:1938 _protection_failed(PROTECTION_PLACEMENT_NO_POSITION) → mexc_futures_bot.py:1348 _emit_escalation 寫 R2 已升格事件（fleet_events.py:42）。限制同上：A1 沒被觸發過。"
-        }
-      }
-    },
-    {
-      "code": "MYC.PROTECTION_PLACEMENT_ERROR",
-      "behaviour": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "mexc_futures_bot.py:1942 只通知、不自動下單（現行行為即符合 v2）"
-        }
-      },
-      "emits_event": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "mexc_futures_bot.py:1947 掛開倉停損單時拋例外，立刻寫 R3 事件（fleet_events.py:39 RISK_TIER），匯出檔轉給維運通知。my-crypto-bot #71。2026-10-14 台北 12:05 隨 A1 正式機（新）部署（operations 0757c6f；A1 /opt 內根目錄 .py 與 deploy 檔逐檔雜湊與該 commit 相同，部署前後單元清單只多了新的匯出計時器與服務、0 個失敗單元）。",
-          "limit": "A1 加密 2026-10-17 台北 17:30 起是 Binance 主網真倉運作（第一筆持倉中），這條路徑到目前還沒被實際觸發過，只有測試（CI 與開發機測試網）驗證。"
-        }
-      }
-    },
-    {
-      "code": "MYC.PROTECTION_REPLACE_FAILED",
-      "behaviour": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "mexc_futures_bot.py:2215 搬移（或重新掛）停損失敗清掉失效單號，下一輪自動重掛（原有行為）；mexc_futures_bot.py:2227 例外分支同；連續 3 輪沒掛成功才升格通知一次；Binance 回 -2021（新停損觸發價已被越過，舊單已先取消）時 mexc_futures_bot.py:2187 改走 mexc_futures_bot.py:2190 _close_position_for_breached_stop 以 reduce-only 市價平倉（f-54，#104），平倉本身出錯才落到本錯誤碼。2026-10-14 台北 12:05 隨 A1 正式機（新）部署（operations 0757c6f；A1 /opt 內根目錄 .py 與 deploy 檔逐檔雜湊與該 commit 相同，部署前後單元清單只多了新的匯出計時器與服務、0 個失敗單元）。",
-          "limit": "A1 沒有真的觸發過 -2021 市價平倉或停損搬移失敗，只有測試與開發機測試網實測（2026-10-18）；A1 現有停損單是舊程式的舊編號，新程式移動停損換成 mc-t- 編號的路徑沒有案例。",
-          "verified_at": "2026-10-19"
-        }
-      },
-      "emits_event": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "mexc_futures_bot.py:2215 _protection_failed(PROTECTION_REPLACE_FAILED) → mexc_futures_bot.py:1348 _emit_escalation 寫 R2 已升格事件（fleet_events.py:43）。限制同上：A1 沒被觸發過。"
-        }
-      }
-    },
-    {
-      "code": "MYC.PROTECTION_ORPHAN_CANCEL_FAILED",
-      "behaviour": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "mexc_futures_bot.py:2142 平倉後取消殘留停損單失敗時記住單號；mexc_futures_bot.py:1392 _retry_orphan_cancels 空手時每輪重試（先看交易所停損清單，已不在清單就算完成，清單讀不出來算一次失敗），只取消自己記錄的單號；連續 3 次失敗才升格；mexc_futures_bot.py:1425 重試前又開了新部位則條件不成立、立刻通知。2026-10-14 台北 12:05 隨 A1 正式機（新）部署（operations 0757c6f；A1 /opt 內根目錄 .py 與 deploy 檔逐檔雜湊與該 commit 相同，部署前後單元清單只多了新的匯出計時器與服務、0 個失敗單元）。",
-          "limit": "A1 加密 2026-10-17 台北 17:30 起是 Binance 主網真倉運作（第一筆持倉中），這條路徑到目前還沒被實際觸發過，只有測試（CI 與開發機測試網）驗證。"
-        }
-      },
-      "emits_event": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "mexc_futures_bot.py:2142 _orphan_failed → mexc_futures_bot.py:1348 _emit_escalation 寫 R2 已升格事件（fleet_events.py:44）。限制同上：A1 沒被觸發過。"
-        }
-      }
-    },
-    {
       "code": "BTC.UNRECORDED_FILL_CORRECTED",
       "behaviour": {
         "btc-competition": {
@@ -1599,44 +1485,6 @@
         "btc-competition": {
           "state": "done",
           "evidence": "src/btc_competition/unrecorded_fill.py:285 共用處理程式直接寫事件日誌與請求佇列，同一輪刷新 audit/ops_export.json（:219 跳過時也刷新）交給維運通知。2026-09-26 01:16 UTC 上正式機（operations 9559897），手動第一輪 0 筆、無錯誤。"
-        }
-      }
-    },
-    {
-      "code": "MYC.UNRECORDED_FILL_CORRECTED",
-      "behaviour": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "repair_bot.py:360 run_unrecorded_fill_round 搭配 repair_bot.py:327 client_ids=True 與 repair_bot.py:331 owns_client_order_id=is_own_client_id（client_ids.py:45）：多出來的成交與帳本已記某張單自訂編號相同（確定是自己重複送單）且已平倉，才用交易所成交重述整筆交易、追加 trade_correction 並立刻通知（R3，ERR-067）；不確定的一律不寫（ERR-042）。my-crypto-bot #102（g1-6）。",
-          "verified_at": "2026-10-19",
-          "limit": "A1 沒有發生過重複送單，自動更正只有測試與開發機測試網實測（2026-10-18 故意重複送單，整條通過）；A1 現有停損單是舊編號，新程式移動停損後才換成 mc-t- 編號，此路徑沒有案例。"
-        }
-      },
-      "emits_event": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "repair_bot.py:360 共用處理程式 trade_alerts.unrecorded_fill 自動更正時直接把 ERR-067 事件寫進事件日誌、請求寫進請求佇列，同一輪修復機器人刷新 audit/ops_export.json 交給維運通知（A1 的加密匯出軸 2026-10-14 台北 12:05 已開）。my-crypto-bot #102（g1-6）。",
-          "verified_at": "2026-10-19",
-          "limit": "A1 沒有發生過自動更正，ERR-067 事件與手機通知只在測試與開發機測試網（2026-10-18 寫出事件）驗證，A1 這段沒有實機跑過。"
-        }
-      }
-    },
-    {
-      "code": "MYC.UNRECORDED_FILL_UNRESOLVED",
-      "behaviour": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "repair_bot.py:327 Binance 時 client_ids=True、repair_bot.py:360 run_unrecorded_fill_round：交易所有成交而帳本沒記，只要不能確定是策略自己重複送單（例如手動在交易所下的單、舊式隨機編號停損單）就不寫帳本、不下單，開一個請求（同一張單只開一次）並通知（R3，ERR-042）；帳本之後記到那張單時請求自動撤回。非 Binance 時 repair_bot.py:221 client_ids=False 只通知。自動更正見 MYC.UNRECORDED_FILL_CORRECTED。",
-          "verified_at": "2026-10-19",
-          "limit": "A1 沒有發生過少記成交，通知只在測試驗證。"
-        }
-      },
-      "emits_event": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "repair_bot.py:360 共用處理程式 trade_alerts.unrecorded_fill 直接把事件寫進事件日誌、請求寫進請求佇列，同一輪刷新 audit/ops_export.json 交給維運通知（ERR-042）。",
-          "verified_at": "2026-10-14",
-          "limit": "事件到手機的最後一段沒有實機跑過。"
         }
       }
     },
@@ -2230,23 +2078,6 @@
       }
     },
     {
-      "code": "MYC.FUNDING_SHEET_WRITE_FAILED",
-      "behaviour": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "sync_funding_fees_entry.py:60 EXIT_SHEET_FAILED = 3；:442 寫入未確認時服務以結束碼 3 結束，服務顯示失敗（ERR-046 服務失敗那一條路）；:91 SIGALRM 牆鐘硬限制 100 秒、deploy/my-crypto-bot-funding-sync.service TimeoutStartSec 180。",
-          "limit": "放棄分支沒有在 A1 真實觸發過；事件管道已在 2026-10-14 台北 12:05 隨 x3c 上 A1（見 emits_event 格）。"
-        }
-      },
-      "emits_event": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "sync_funding_fees_entry.py:427 失敗期間第一次放棄時 fleet_events.record(FUNDING_SHEET_WRITE_FAILED) 寫一則 R2 已升格事件，一段期間只寫一次（事件編號由失敗期間身分推導：sync_funding_fees_entry.py:244；寫前先查日誌：sync_funding_fees_entry.py:345；只在重啟後認得出編號時才寫：sync_funding_fees_entry.py:421）。my-crypto-bot #74（審閱 2 輪）。2026-10-14 台北 12:05 隨 A1 正式機（新）部署（operations 0757c6f；A1 /opt 內根目錄 .py 與 deploy 檔逐檔雜湊與該 commit 相同，部署前後單元清單只多了新的匯出計時器與服務、0 個失敗單元）。",
-          "limit": "A1 沒有發生過資金費寫表失敗；舊格式且已『放棄』的狀態檔升級後會補寫一則事件（A1 部署時狀態檔正常，沒有發生）。"
-        }
-      }
-    },
-    {
       "code": "BTC.LEDGER_PENDING_EXPIRED",
       "behaviour": {
         "btc-competition": {
@@ -2262,101 +2093,6 @@
           "evidence": "src/btc_competition/unrecorded_fill.py:246 通知先於 _run_round，所以該輪結尾 refresh_ops_export（:219）寫的匯出檔 audit/ops_export.json 已帶出 ERR-061 通知，由維運通知轉送；事件寫進 audit/fleet_event_log.jsonl。",
           "verified_at": "2026-10-11",
           "limit": "A1 的競賽目前沒有超過 24 小時未結算的批次，ERR-061 通知在 A1 沒有實際被觸發過，只在測試驗證（競賽 tests/test_unrecorded_fill_pending_expired.py、tests/test_reconcile_compare.py 的 f-30 測試）；開發機同樣沒有逾時案例。競賽沒有結清工具，通知的步驟是追查為什麼沒收尾。"
-        }
-      }
-    },
-    {
-      "code": "MYC.VERIFIED_CLOSE_AUTO_REPAIRED",
-      "behaviour": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "共用修復執行器（trade-alerts v0.30.7 repair_runner）經 repair_bot.py:354 run_repair_round 運作：證據對得上就以交易所為準補寫、不通知（R1）。",
-          "verified_at": "2026-10-14",
-          "limit": "A1 加密 2026-10-17 台北 17:30 起是 Binance 主網真倉（exchange.env 是 binance，目前持倉中），但 Binance 補寫路徑（成交證據、補寫帳本、排入 Google 投影佇列）到目前沒有被實際跑到（沒有漏記的平倉）；開發機測試網的 x5 也只看到它因為還有持倉而略過，其餘只有單元測試（假客戶端）。"
-        }
-      },
-      "emits_event": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "repair_bot.py:354 同一輪寫進 audit/fleet_event_log.jsonl（R1 事件 VERIFIED_CLOSE_AUTO_REPAIRED）並刷新匯出檔。",
-          "verified_at": "2026-10-14",
-          "limit": "A1 加密 2026-10-17 台北 17:30 起是 Binance 主網真倉（exchange.env 是 binance，目前持倉中），但 Binance 補寫路徑（成交證據、補寫帳本、排入 Google 投影佇列）到目前沒有被實際跑到（沒有漏記的平倉）；開發機測試網的 x5 也只看到它因為還有持倉而略過，其餘只有單元測試（假客戶端）。"
-        }
-      }
-    },
-    {
-      "code": "MYC.VERIFIED_CLOSE_REPAIR_BLOCKED",
-      "behaviour": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "共用修復執行器（trade-alerts v0.30.7 repair_runner）經 repair_bot.py:354 run_repair_round 運作：帳本已有修復痕跡或整批寫入失敗就停手、開請求並通知（R3）。",
-          "verified_at": "2026-10-14",
-          "limit": "A1 加密 2026-10-17 台北 17:30 起是 Binance 主網真倉（exchange.env 是 binance，目前持倉中），但 Binance 補寫路徑（成交證據、補寫帳本、排入 Google 投影佇列）到目前沒有被實際跑到（沒有漏記的平倉）；開發機測試網的 x5 也只看到它因為還有持倉而略過，其餘只有單元測試（假客戶端）。"
-        }
-      },
-      "emits_event": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "repair_bot.py:354 同一輪寫事件日誌與請求佇列，匯出檔經維運通知轉送（ERR-063）。",
-          "verified_at": "2026-10-14",
-          "limit": "A1 加密 2026-10-17 台北 17:30 起是 Binance 主網真倉（exchange.env 是 binance，目前持倉中），但 Binance 補寫路徑（成交證據、補寫帳本、排入 Google 投影佇列）到目前沒有被實際跑到（沒有漏記的平倉）；開發機測試網的 x5 也只看到它因為還有持倉而略過，其餘只有單元測試（假客戶端）。"
-        }
-      }
-    },
-    {
-      "code": "MYC.VERIFIED_CLOSE_REPAIR_FAILED",
-      "behaviour": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "共用修復執行器（trade-alerts v0.30.7 repair_runner）經 repair_bot.py:354 run_repair_round 運作：查不到或結構對不上每輪記一次失敗，同一筆連續 3 次才升格通知（R2，ERR-064）。",
-          "verified_at": "2026-10-14",
-          "limit": "A1 加密 2026-10-17 台北 17:30 起是 Binance 主網真倉（exchange.env 是 binance，目前持倉中），但 Binance 補寫路徑（成交證據、補寫帳本、排入 Google 投影佇列）到目前沒有被實際跑到（沒有漏記的平倉）；開發機測試網的 x5 也只看到它因為還有持倉而略過，其餘只有單元測試（假客戶端）。"
-        }
-      },
-      "emits_event": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "repair_bot.py:354 同一輪寫事件日誌（升格時標已重試用盡）並刷新匯出檔，由維運通知轉送。",
-          "verified_at": "2026-10-14",
-          "limit": "A1 加密 2026-10-17 台北 17:30 起是 Binance 主網真倉（exchange.env 是 binance，目前持倉中），但 Binance 補寫路徑（成交證據、補寫帳本、排入 Google 投影佇列）到目前沒有被實際跑到（沒有漏記的平倉）；開發機測試網的 x5 也只看到它因為還有持倉而略過，其餘只有單元測試（假客戶端）。"
-        }
-      }
-    },
-    {
-      "code": "MYC.VERIFIED_CLOSE_REPAIR_RECURRING",
-      "behaviour": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "共用修復執行器（trade-alerts v0.30.7 repair_runner）經 repair_bot.py:354 run_repair_round 運作：7 天內自動補寫達 2 次通知一次、之後 7 天不重發（R3，ERR-065）。",
-          "verified_at": "2026-10-14",
-          "limit": "A1 加密 2026-10-17 台北 17:30 起是 Binance 主網真倉（exchange.env 是 binance，目前持倉中），但 Binance 補寫路徑（成交證據、補寫帳本、排入 Google 投影佇列）到目前沒有被實際跑到（沒有漏記的平倉）；開發機測試網的 x5 也只看到它因為還有持倉而略過，其餘只有單元測試（假客戶端）。"
-        }
-      },
-      "emits_event": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "repair_bot.py:354 同一輪寫事件日誌並刷新匯出檔，由維運通知轉送。",
-          "verified_at": "2026-10-14",
-          "limit": "A1 加密 2026-10-17 台北 17:30 起是 Binance 主網真倉（exchange.env 是 binance，目前持倉中），但 Binance 補寫路徑（成交證據、補寫帳本、排入 Google 投影佇列）到目前沒有被實際跑到（沒有漏記的平倉）；開發機測試網的 x5 也只看到它因為還有持倉而略過，其餘只有單元測試（假客戶端）。"
-        }
-      }
-    },
-    {
-      "code": "MYC.POSITION_ADOPTED_AFTER_INTERRUPTION",
-      "behaviour": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "mexc_futures_bot.py:1202 _record_adoption_event 把重啟接管寫成 R3 事件並通知：進場被中斷接管 mexc_futures_bot.py:1622（interrupted_entry），找不到追蹤紀錄而重建 mexc_futures_bot.py:2025（unknown_origin）；同一次接管只通知一次（事件編號由 trade_id 或方向|數量|進場價推導，寫前查日誌）；舊版 state.json 補欄位不通知。",
-          "verified_at": "2026-10-14",
-          "limit": "A1 沒有發生過被中斷的進場或遺失狀態，只有單元測試；接管本身（沿用 trade_id、補掛停損）自 f-12 起就在 A1。"
-        }
-      },
-      "emits_event": {
-        "mycrypto": {
-          "state": "done",
-          "evidence": "fleet_events.py:32 POSITION_ADOPTED_AFTER_INTERRUPTION、fleet_events.py:47 風險分級 R3；mexc_futures_bot.py:1202 經 _record_fleet_event 寫入（永不丟例外，記警告失敗也被吞），由修復機器人與匯出檔計時器刷新 audit/ops_export.json 交給維運通知；測試 tests/test_graceful_stop.py 以 build_ops_export 驗證變成 critical 的 ERR-066 通知。",
-          "verified_at": "2026-10-14",
-          "limit": "2026-10-18 台北 A1 受控測試：人工寫入、標明【測試】的 ERR-066 事件經匯出檔與維運通知送到手機（見 notify.line_first_notice），事件到手機的最後一段已實機跑過；策略自己偵測到接管並寫出事件的路徑在 A1 還沒發生過。"
         }
       }
     },
