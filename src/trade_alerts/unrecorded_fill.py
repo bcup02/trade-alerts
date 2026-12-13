@@ -51,6 +51,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 
 from .error_request_queue import open_error_request, outstanding_error_requests, record_request_outcome
+from .error_text import describe_error, error_message
 from .fleet_event_log import append_fleet_event, load_error_catalog, read_fleet_events, risk_tier_for
 from .ledger_reconcile import (
     atomic_write,
@@ -209,7 +210,7 @@ def _refresh_ops_export(project: str, paths: UnrecordedFillPaths, catalog: Mappi
             paths.fleet_event_log, paths.request_queue, project=project, catalog=catalog,
         ))
     except Exception as exc:  # noqa: BLE001 -- best-effort, same as the repair runner
-        LOGGER.warning("ops_export_refresh_failed path=%s error=%s: %s", paths.ops_export, type(exc).__name__, exc)
+        LOGGER.warning("ops_export_refresh_failed path=%s error=%s", paths.ops_export, describe_error(exc))
         return False
     return True
 
@@ -287,8 +288,8 @@ def _first_seen(path: str, directory: str, moment_ms: int) -> tuple[int, str | N
     try:
         atomic_write(state_path, state)
     except Exception as exc:  # noqa: BLE001
-        LOGGER.warning("unrecorded_fill_replay_state_write_failed path=%s: %s", state_path, exc)
-        return moment_ms - LOOKUP_GRACE_MS, f"期限狀態無法保存（{type(exc).__name__}: {exc}），不再等待"
+        LOGGER.warning("unrecorded_fill_replay_state_write_failed path=%s: %s", state_path, error_message(exc))
+        return moment_ms - LOOKUP_GRACE_MS, f"期限狀態無法保存（{describe_error(exc)}），不再等待"
     return moment_ms, None
 
 
@@ -372,8 +373,8 @@ class _Round:
             if self.adapter.client_ids:
                 self._replay_corrections(ledger_events)
         except Exception as exc:  # noqa: BLE001 -- a replay must never fail the round
-            LOGGER.warning("unrecorded_fill_replay_failed error=%s: %s", type(exc).__name__, exc)
-            self.result["replayed"].append({"error": f"{type(exc).__name__}: {exc}"})
+            LOGGER.warning("unrecorded_fill_replay_failed error=%s", describe_error(exc))
+            self.result["replayed"].append({"error": describe_error(exc)})
 
     def _replay_corrections(self, ledger_events: list[dict[str, Any]]) -> None:
         fleet_events = read_fleet_events(self.paths.fleet_event_log)
@@ -491,7 +492,7 @@ class _Round:
         try:
             outcome = dict(hook(correction) or {})
         except Exception as exc:  # noqa: BLE001 -- the ledger stands; the sheet check reports a gap
-            return f"{type(exc).__name__}: {exc}"
+            return describe_error(exc)
         self.result["replayed"].append({"code": "PROJECTION", "order_ids": ids, **outcome})
         return None
 
@@ -507,9 +508,9 @@ class _Round:
         except Exception as exc:  # noqa: BLE001 -- a lookup failure is retried, then reported
             age = self.moment_ms - int(order["time_ms"] or 0)
             if age < LOOKUP_GRACE_MS:
-                self.result["deferred"].append({"order_id": oid, "reason": f"{type(exc).__name__}: {exc}"})
+                self.result["deferred"].append({"order_id": oid, "reason": describe_error(exc)})
                 return {}
-            self._unresolved(order, LOOKUP_FAILED, f"查不到這張單的自訂編號（已持續 {age // 60000} 分鐘）：{type(exc).__name__}: {exc}")
+            self._unresolved(order, LOOKUP_FAILED, f"查不到這張單的自訂編號（已持續 {age // 60000} 分鐘）：{describe_error(exc)}")
             return {}
         if match is None:
             self._unresolved(order, ORIGIN_UNKNOWN, "這張單的自訂編號跟帳本已記的任何一張單都不同，來源不明（例如在交易所 App 手動下的單）。")
@@ -603,9 +604,9 @@ class _Round:
         except Exception as exc:  # noqa: BLE001 -- fail closed, retried like any lookup failure
             age = self.moment_ms - int(order["time_ms"] or 0)
             if age < LOOKUP_GRACE_MS:
-                self.result["deferred"].append({"order_id": order["order_id"], "reason": f"{type(exc).__name__}: {exc}"})
+                self.result["deferred"].append({"order_id": order["order_id"], "reason": describe_error(exc)})
                 return {"order_ids": group_ids}
-            self._unresolved(order, LOOKUP_FAILED, f"查不到同一筆交易其他未記訂單的自訂編號：{type(exc).__name__}: {exc}",
+            self._unresolved(order, LOOKUP_FAILED, f"查不到同一筆交易其他未記訂單的自訂編號：{describe_error(exc)}",
                              match=match, order_ids=group_ids)
             return {"order_ids": group_ids}
         if unattributed:
@@ -633,9 +634,9 @@ class _Round:
             if isinstance(exc, TradeNotFlatError) and self.moment_ms - newest < SETTLE_GRACE_MS:
                 self.result["deferred"].append({
                     "order_id": order["order_id"],
-                    "reason": f"waiting for the trade's newest fills to settle: {exc}"})
+                    "reason": f"waiting for the trade's newest fills to settle: {error_message(exc)}"})
                 return {"order_ids": group_ids}
-            self._unresolved(order, NOT_RESTATABLE, f"交易所成交無法完整重述交易 {trade_id}：{type(exc).__name__}: {exc}",
+            self._unresolved(order, NOT_RESTATABLE, f"交易所成交無法完整重述交易 {trade_id}：{describe_error(exc)}",
                              match=match, order_ids=group_ids)
             return {"order_ids": group_ids}
 
@@ -655,7 +656,7 @@ class _Round:
             if set(group_ids) - recorded_order_ids(read_ledger(self.paths.ledger)):
                 raise RuntimeError("the appended correction does not account for every order")
         except Exception as exc:  # noqa: BLE001 -- a failed or unverifiable write is never retried
-            self._unresolved(order, WRITE_FAILED, f"帳本更正寫入失敗或無法確認：{type(exc).__name__}: {exc}",
+            self._unresolved(order, WRITE_FAILED, f"帳本更正寫入失敗或無法確認：{describe_error(exc)}",
                              match=match, order_ids=group_ids, extra={"evidence_path": evidence_path})
             return {"order_ids": group_ids, "wrote": True}
         post: dict[str, Any] = {}
@@ -663,7 +664,7 @@ class _Round:
             try:
                 post = dict(self.adapter.after_trade_correction(fields, event_id) or {})
             except Exception as exc:  # noqa: BLE001 -- the ledger stands; the sheet check reports a gap
-                post = {"error": f"{type(exc).__name__}: {exc}"}
+                post = {"error": describe_error(exc)}
         previous, corrected = fields["previous"], fields["corrected"]
         notice = "\n".join([
             "策略自己重複送單，帳本漏記的成交已照交易所自動更正（只追加、不改舊紀錄）。",
@@ -695,7 +696,7 @@ class _Round:
             if not fills:
                 raise RuntimeError("the exchange returned no fills for the order")
         except Exception as exc:  # noqa: BLE001
-            self._unresolved(order, NOT_RESTATABLE, f"查不到這張單的成交明細：{type(exc).__name__}: {exc}", match=match)
+            self._unresolved(order, NOT_RESTATABLE, f"查不到這張單的成交明細：{describe_error(exc)}", match=match)
             return {}
         evidence_path = self._persist_evidence(oid, {"order_ids": [oid], "duplicate_of": match["order_id"],
                                                      "client_order_id": match["client_order_id"], "fills": fills})
@@ -710,7 +711,7 @@ class _Round:
             if oid not in recorded_order_ids(read_ledger(self.paths.ledger)):
                 raise RuntimeError("the appended rows do not account for the order")
         except Exception as exc:  # noqa: BLE001
-            self._unresolved(order, WRITE_FAILED, f"補記成交寫入失敗或無法確認：{type(exc).__name__}: {exc}",
+            self._unresolved(order, WRITE_FAILED, f"補記成交寫入失敗或無法確認：{describe_error(exc)}",
                              match=match, extra={"evidence_path": evidence_path})
             return {"wrote": True}
         notice = "\n".join([
@@ -782,7 +783,7 @@ class _Round:
         try:
             atomic_write(path, evidence)
         except Exception as exc:  # noqa: BLE001 -- nothing written to the ledger yet
-            LOGGER.warning("unrecorded_fill_evidence_write_failed path=%s: %s", path, exc)
+            LOGGER.warning("unrecorded_fill_evidence_write_failed path=%s: %s", path, error_message(exc))
             return None
         return str(path)
 

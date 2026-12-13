@@ -650,7 +650,39 @@ def test_runtime_alert_does_not_conclude_error_from_a_missing_halt_and_leaves_mo
 def test_every_meteor_entry_with_a_resume_command_is_covered_above(catalog):
     found = {e["error_id"] for e in catalog["entries"]
              if e["project"] == "trend-meteor" and any("trend-meteor-resume resume" in s for s in e["operator_message"]["steps"])}
-    assert found == {"ERR-086", "ERR-087", "ERR-088", "ERR-090", "ERR-098"}
+    assert found == set(_METEOR_RESUME_ENTRIES) | set(_METEOR_OTHER_HALTS) | {"ERR-079"} and len(found) == 24
+
+
+#: the halts that are not about an order whose outcome is unknown (ERR-079, a state file that cannot be read, is apart)
+_METEOR_OTHER_HALTS = [f"ERR-{n:03d}" for n in (80, 81, 82, 83, 84, 85, 89, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102)]
+
+
+@pytest.mark.parametrize("error_id", _METEOR_OTHER_HALTS)
+def test_every_other_meteor_halt_checks_pending_orders_then_previews_then_resumes(catalog, error_id):
+    steps = _steps(catalog, error_id)
+    pending = next(s for s in _steps(catalog, "ERR-090") if "列出全部待處理" in s)
+    # nothing is placed, cancelled or closed before every pending order has been looked up (#454 review)
+    assert steps[0] == pending and "下單、撤單、補掛、平倉都不要做" in steps[1]
+    preview = next(i for i, s in enumerate(steps) if "trend-meteor-resume preview" in s)
+    verify = steps[preview - 1]
+    assert "核對全部持倉" in verify and "每個持倉都有強平條件單" in verify and "不要解除" in verify
+    assert steps[preview + 1] == next(s for s in _steps(catalog, "ERR-090") if "trend-meteor-resume resume --confirm" in s)
+    assert "解除後不用手動啟動每日單元" in steps[preview + 2] and "下真單" in steps[preview + 2]
+    spans = [span for _, span in _command_spans(next(e for e in catalog["entries"] if e["error_id"] == error_id))]
+    assert any(span.endswith(".venv/bin/trend-meteor-resume preview'") for span in spans)
+    assert any('trend-meteor-resume resume --confirm "<確認碼>" --exchange-verified' in span for span in spans)
+    assert "工具是 trend-meteor-resume" not in "".join(steps)
+
+
+def test_an_unreadable_state_file_is_not_asked_to_list_pending_orders_from_it(catalog):
+    text = "".join(_steps(catalog, "ERR-079"))
+    assert "sudo jq" not in text and text.index("trend-meteor-resume preview") < text.index("trend-meteor-resume resume --confirm")
+    assert "帳戶是空的" in text and "列不出待處理單" in text
+
+
+@pytest.mark.parametrize("error_id", ["ERR-091", "ERR-099"])
+def test_a_manually_placed_stop_is_said_to_be_untracked(catalog, error_id):
+    assert "手動補掛的條件單系統不追蹤" in "".join(_steps(catalog, error_id))
 
 
 _METEOR_RESUME_ENTRIES = ["ERR-086", "ERR-087", "ERR-088", "ERR-090", "ERR-098"]

@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+import requests
 
 from trade_alerts import (
     TRADE_CORRECTION_EVENT,
@@ -319,6 +320,19 @@ def test_a_failed_lookup_is_retried_silently_then_reported(tmp_path):
 
     later = _round(adapter, paths, now=NOW)
     assert [u["reason_code"] for u in later["unresolved"]] == ["LOOKUP_FAILED", "LOOKUP_FAILED"]
+
+
+def test_a_failed_lookup_keeps_no_signature_in_requests_events_or_export(tmp_path, caplog):
+    class Signed(Exchange):
+        def client_order_id(self, _symbol, _order_id):
+            raise requests.ConnectionError("url: /fapi/v1/order?signature=deadbeefcafe")
+
+    paths = _setup(tmp_path)
+    result = _round(_trade_adapter(paths, Signed(_client_ids())), paths, now=NOW)
+
+    assert {u["reason_code"] for u in result["unresolved"]} == {"LOOKUP_FAILED"}
+    written = "".join(p.read_text(encoding="utf-8") for p in tmp_path.rglob("*") if p.is_file())
+    assert "deadbeef" not in written + caplog.text + repr(result)
 
 
 def test_a_failed_write_is_reported_and_never_retried(tmp_path):

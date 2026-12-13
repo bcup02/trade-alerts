@@ -35,6 +35,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
+from .error_text import describe_error, error_message
 from .ledger_reconcile import atomic_write, to_number, utc_now_iso
 
 log = logging.getLogger("trade_alerts.binance_reconcile_fetch")
@@ -292,9 +293,8 @@ def fetch(params: BinanceReconcileParams, *, now: datetime | None = None) -> dic
         try:
             return thunk()
         except Exception as exc:  # noqa: BLE001 - contained by design
-            log.warning("reconcile_fetch_section_failed section=%s error=%s: %s",
-                        name, type(exc).__name__, exc)
-            errors.append({"section": name, "error_type": type(exc).__name__, "error": str(exc)[:300]})
+            log.warning("reconcile_fetch_section_failed section=%s error=%s", name, describe_error(exc))
+            errors.append({"section": name, "error_type": type(exc).__name__, "error": error_message(exc)[:300]})
             return None
 
     client = params.client
