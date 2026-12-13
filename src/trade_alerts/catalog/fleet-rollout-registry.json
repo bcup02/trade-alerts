@@ -86,7 +86,7 @@
     "trend-meteor": {
       "repo": "AI-for-column5/ed-seykota-systematic-trend-following",
       "branch": "operations",
-      "commit": "70a593acb554ba3522eb8468e90ba59c6c7bb511"
+      "commit": "10e508e1fda5c043931cdbb29f5415b7897341a1"
     },
     "eth-dual-ema": {
       "repo": "AI-for-column5/my-crypto-bot",
