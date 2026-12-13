@@ -55,6 +55,7 @@ from typing import Any, Callable, Mapping
 
 from .atomic_ledger_append import append_lines_atomically, stage_lines
 from .error_request_queue import open_error_request, outstanding_error_requests, record_request_outcome
+from .error_text import describe_error, error_message
 from .fleet_event_log import (
     append_fleet_event, exclusive_log_lock, load_error_catalog, read_fleet_events, risk_tier_for, utc_now_iso,
 )
@@ -186,7 +187,7 @@ def _refresh_ops_export(project: str, paths: RepairPaths, catalog: Mapping[str, 
             paths.fleet_event_log, paths.request_queue, project=project, catalog=catalog,
         ))
     except Exception as exc:  # noqa: BLE001 -- see docstring
-        LOGGER.warning("ops_export_refresh_failed path=%s error=%s: %s", paths.ops_export, type(exc).__name__, exc)
+        LOGGER.warning("ops_export_refresh_failed path=%s error=%s", paths.ops_export, describe_error(exc))
         return False
     return True
 
@@ -246,8 +247,8 @@ class _Round:
                     extra_details=extra,
                 )
             except Exception as exc:  # noqa: BLE001 -- a replay must never fail the round
-                LOGGER.warning("repair_replay_failed code=%s error=%s: %s", code, type(exc).__name__, exc)
-                self.result["replayed"].append({"code": code, "error": f"{type(exc).__name__}: {exc}"})
+                LOGGER.warning("repair_replay_failed code=%s error=%s", code, describe_error(exc))
+                self.result["replayed"].append({"code": code, "error": describe_error(exc)})
                 continue
             self.result["replayed"] += [{"code": code, "request_id": e["details"]["request_id"],
                                          "fleet_event_id": e["event_id"]} for e in written]
@@ -316,8 +317,8 @@ class _Round:
         except Exception as exc:  # noqa: BLE001 -- a notice that cannot be written must not stop the repair round
             # An unreadable event log or a failed write loses nothing: the evidence stays in
             # ledger_status.json and the next round tries again (nothing was announced).
-            LOGGER.warning("pending_expired_notice_failed error=%s: %s", type(exc).__name__, exc)
-            self.result["pending_expired_error"] = f"{type(exc).__name__}: {exc}"
+            LOGGER.warning("pending_expired_notice_failed error=%s", describe_error(exc))
+            self.result["pending_expired_error"] = describe_error(exc)
             return
         self.result["pending_expired"] = {"trade_ids": plan["evidence"]["trade_ids"], "fleet_event_id": event["event_id"]}
 
@@ -330,10 +331,10 @@ class _Round:
         try:
             evidence = self.adapter.fetch_evidence(trade_id)
         except PositionStillOpen as exc:
-            self.result["still_open"].append({"trade_id": trade_id, "reason": str(exc)})
+            self.result["still_open"].append({"trade_id": trade_id, "reason": error_message(exc)})
             return False
         except Exception as exc:  # noqa: BLE001 -- any fetch failure is one failed attempt
-            self._fail(identity, [f"evidence fetch failed: {type(exc).__name__}: {exc}"], {}, escalated_request)
+            self._fail(identity, [f"evidence fetch failed: {describe_error(exc)}"], {}, escalated_request)
             return False
 
         identity = {"incident_id": evidence.get("incident_id"), **identity}
@@ -358,7 +359,7 @@ class _Round:
         try:
             atomic_write(evidence_path, evidence)
         except Exception as exc:  # noqa: BLE001 -- nothing written to the ledger yet, so retry next round
-            self._fail(identity, [f"could not persist the evidence file: {type(exc).__name__}: {exc}"], {},
+            self._fail(identity, [f"could not persist the evidence file: {describe_error(exc)}"], {},
                        escalated_request)
             return
 
@@ -379,7 +380,7 @@ class _Round:
                     )
                 appended = append_lines_atomically(self.paths.ledger, lines)
         except Exception as exc:  # noqa: BLE001 -- any failure here must stop, never retry
-            self._block(identity, f"ledger write failed or could not be verified: {exc}",
+            self._block(identity, f"ledger write failed or could not be verified: {error_message(exc)}",
                         {"evidence_path": str(evidence_path)}, escalated_request)
             return
 
@@ -387,7 +388,7 @@ class _Round:
         try:
             projection["intent_id"] = self.adapter.queue_projection(trade_id)
         except Exception as exc:  # noqa: BLE001 -- the ledger is already right; the sheet check reports the gap
-            projection["error"] = f"{type(exc).__name__}: {exc}"
+            projection["error"] = describe_error(exc)
 
         trade_close = next(fields for event_type, fields in build_repair_events(evidence) if event_type == "trade_close")
         reconciliation = trade_close["reconciliation"]

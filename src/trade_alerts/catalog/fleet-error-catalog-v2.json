@@ -971,7 +971,9 @@
           "看事件的 evidence：problem 是讀不出來的原因，kept_copy 是備份檔應該在的位置——先確認這個檔案真的存在（另存失敗時路徑仍會被寫進去，但檔案不在）。",
           "備份檔存在：交給 Claude 判斷能不能修復；不存在：請 Claude 依帳本與交易所現況評估怎麼重建狀態。不要手動覆蓋狀態檔。",
           "解除前先預覽並想清楚：解除後下一輪是全新狀態——V11 的全新狀態是全空手重新開始，不是接手交易所上既有的持倉；交易所有持倉時先處理（平倉，或請 Claude 重建狀態）。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "上面都確認完才執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。這個原因的解除指令會自己檢查交易所帳戶是空的（沒有持倉、條件單、一般委託），不是就拒絕。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）用全新狀態照規則執行，需要換倉就會下真單。狀態檔讀不出來時列不出待處理單，要到交易所直接確認沒有未成交的單。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 STATE_FILE_CORRUPT：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/runner.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查持倉與保護單，判斷狀態檔為什麼壞掉（寫到一半被打斷、磁碟問題或程式 bug），備份檔還能不能用，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1003,7 +1005,10 @@
           "看事件的 summary：幾個收盤日沒處理、上限是多少。",
           "到交易所 App 確認這段期間每條腿的持倉與強平條件單現況。",
           "決定補做（逐日補做決策）還是重設：請 Claude 依實際持倉與這幾天的行情，先給你預覽再執行。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 MISSED_DAYS：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/runner.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查每條腿的持倉與條件單，判斷為什麼停了這麼多天沒處理，應該補做還是重設，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1034,7 +1039,10 @@
         "steps": [
           "到交易所 App 的合約設定確認持倉模式；Binance 在有持倉時通常不允許切換模式，要先處理持倉。",
           "改成單向持倉模式。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 HEDGE_MODE：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查帳戶的持倉模式，判斷持倉模式為什麼被改成雙向（誰改的、什麼時候），提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1065,7 +1073,10 @@
         "steps": [
           "看事件的 summary 找出是哪個交易對、目前是什麼模式。",
           "到交易所 App 把那個交易對改成逐倉（有持倉時可能要先處理持倉）。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 NOT_ISOLATED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那個交易對的保證金模式與持倉，判斷保證金模式為什麼不是逐倉（程式設定失敗、還是被手動改過），提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1096,7 +1107,10 @@
         "steps": [
           "看事件的 summary 找出是哪個交易對、目前是幾倍。",
           "到交易所 App 把那個交易對的槓桿改回 1 倍（有持倉時可能要先處理持倉）。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 LEVERAGE_NOT_1：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那個交易對的槓桿設定與持倉，判斷槓桿為什麼不是 1 倍（程式設定失敗、還是被手動改過），提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1127,7 +1141,10 @@
         "steps": [
           "看事件的 summary 找出是哪個交易對、是哪一種。",
           "到交易所 App 確認那個持倉是不是你手動開的，或是重複成交多出來的；先處理掉（平倉，或確認要保留並請 Claude 評估）。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 UNEXPECTED_POSITION：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查所有持倉與近期成交，判斷多出來的持倉是誰開的（手動、重複送單、還是程式 bug），提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1158,7 +1175,10 @@
         "steps": [
           "看事件的 summary 找出是哪個欄位。",
           "到交易所確認帳戶與持倉資料正常（也可能只是交易所暫時回傳異常）。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 BAD_EXCHANGE_DATA：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查同一份資料（持倉、帳戶、條件單），判斷是交易所暫時異常、API 格式變了，還是程式解析有誤，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1302,7 +1322,10 @@
         "steps": [
           "看事件的 summary：是哪一種步驟、哪一條腿。",
           "到交易所 App 確認那條腿的持倉、保證金與委託現況。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 STEP_OUTCOME_UNKNOWN：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的持倉、保證金與委託，判斷那個步驟到底有沒有生效、為什麼結果不明，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1368,8 +1391,11 @@
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "立刻到交易所 App 查那條腿的持倉與條件單。",
-          "沒有條件單：手動補掛一張強平條件單，或直接平倉（掛單價請 Claude 依策略規則算給你確認）。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "沒有條件單：手動補掛一張強平條件單，或直接平倉（掛單價請 Claude 依策略規則算給你確認）。手動補掛的條件單系統不追蹤、也不會替你撤，系統自己掛單時可能因為它被交易所拒絕而再次暫停：記下它，下一次每日單元前請 Claude 協助處理。",
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 PROTECTION_UNVERIFIED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的持倉與條件單，判斷條件單為什麼沒掛上（被拒、沒送出、還是掛了又被取消），提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1400,7 +1426,10 @@
         "steps": [
           "到交易所 App 的條件單委託清單，看那條腿現在掛了幾張強平條件單。",
           "手動取消多餘的舊單（只留策略目前要的那一張），或請 Claude 協助。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 STALE_STOP_CANCEL_FAILED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的條件單清單，判斷取消為什麼失敗、現在是不是有多張或沒有保護，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1432,7 +1461,10 @@
           "到交易所 App 查那條腿的成交與強平紀錄：有沒有被強平、有沒有被你手動平掉。",
           "看條件單的歷史狀態，確認發生了什麼事。",
           "請 Claude 讓帳本與交易所一致（只追加更正事件，先給你確認再執行）。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 STOP_STATE_UNKNOWN：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的成交紀錄與條件單歷史，判斷持倉為什麼消失、帳本要怎麼補，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1463,7 +1495,10 @@
         "steps": [
           "看事件的 summary 裡的狀態字串。",
           "到交易所 App 確認那張條件單實際的狀態與那條腿的持倉。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 STOP_STATUS_UNRECOGNIZED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那張條件單的狀態與持倉，判斷是不是交易所新增了狀態而程式要更新，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1494,7 +1529,10 @@
         "steps": [
           "到交易所 App 查那條腿的成交與強平紀錄，確認發生了什麼事。",
           "請 Claude 讓帳本與交易所一致（只追加更正事件，先給你確認再執行）。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 POSITION_GONE_STOP_NOT_TRIGGERED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的成交與強平紀錄，判斷持倉為什麼消失（爆倉、手動平倉或其他）、帳本要怎麼補，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1525,7 +1563,10 @@
         "steps": [
           "到交易所 App 確認那條腿已平倉，以及成交價與數量。",
           "請 Claude 檢查腿簿的觸發紀錄為什麼沒有被處理。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 STOP_TRIGGERED_UNREPORTED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的成交與條件單歷史，判斷觸發為什麼沒有交給決策核心，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1556,7 +1597,10 @@
         "steps": [
           "到交易所 App 看那條腿的保證金與強平價。",
           "補保證金（轉入資金），或把那條腿平倉。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 MARGIN_BELOW_FLOOR：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的保證金、強平價與可用餘額，判斷保證金為什麼不夠、離強平還有多遠，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1625,8 +1669,11 @@
         "direction": "系統已經安全暫停，不會送任何新單。交易所上的實際狀況是標準答案：先確認，再解除。",
         "steps": [
           "到交易所 App 查那條腿的持倉與條件單。",
-          "沒有保護時補掛強平條件單，或直接平倉。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "沒有保護時補掛強平條件單，或直接平倉。手動補掛的條件單系統不追蹤、也不會替你撤，系統自己掛單時可能因為它被交易所拒絕而再次暫停：記下它，下一次每日單元前請 Claude 協助處理。",
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 RECOVERY_STOP_STATE：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查那條腿的持倉與條件單，判斷條件單為什麼是這個狀態、這條腿現在有沒有保護，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1657,7 +1704,10 @@
         "steps": [
           "看事件的 summary 裡的步驟種類。",
           "把下方「給 AI 的追查指令」整段貼給 Claude，修正程式並補測試。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 UNKNOWN_STEP：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查持倉與保護單（確認這次沒有任何單被送出），判斷規劃器為什麼產生不認得的步驟，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1688,7 +1738,10 @@
         "steps": [
           "看事件的 summary：幾個步驟失敗、最後一個失敗的原因（常見：交易所拒單、餘額不足、低於最小下單量）。",
           "到交易所 App 確認持倉與保護單現況。",
-          "確認後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。"
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查這次安全暫停 EXECUTION_FAILED：讀 meteor-audit/fleet_event_log.jsonl 這個事件的 summary 與 evidence、狀態檔裡的 safe_halt 與腿簿（book），對照 src/trend_meteor/executor.py 的觸發條件與 meteor-audit/trading_ledger.jsonl，用唯讀方式向交易所查最近的下單與持倉，判斷步驟為什麼一直失敗，提出修正與回歸測試；不要自己解除暫停。"
       }
@@ -1719,7 +1772,10 @@
         "steps": [
           "看事件的 summary（失敗原因）與 evidence 的 consecutive_days。",
           "確認幣安與賽道資料來源（CoinGecko）的連線、額度與金鑰。",
-          "資料恢復後用解除工具（兩段式：先預覽拿確認碼，再帶確認碼解除；工具是 trend-meteor-resume）解除。",
+          "解除前不只查通知提到的那張單：在 A1 正式機（新）用 ubuntu 帳號執行 `sudo jq '.book.pending' /opt/trend-meteor/meteor-state/state.json` 列出全部待處理（唯讀），到交易所用自訂單號逐張查清：市價單看狀態與成交量，強平條件單看是仍在條件單委託清單、已觸發還是已取消。任何一張仍未終結（還可能成交）、查詢失敗、資料互相矛盾或查不清楚，就不要解除、不要補掛那張的條件單，請 Claude 協助。交易所查無的單由系統解除後照規則再查（同 ERR-088 的說明）：確認收下過的市價單不放掉；其他的在最後一次送出滿 30 分鐘且仍查無時才判定沒送出，之後可能送出一張等價的新單。",
+          "在 A1 正式機（新）用服務帳號執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume preview'` 取得確認碼。",
+          "前面各步都確認完、全部待處理單都查清（清單是空的也算）後執行 `sudo -u trend-meteor bash -c 'cd /opt/trend-meteor && set -a && . /etc/trend-meteor/trend-meteor.env && set +a && .venv/bin/trend-meteor-resume resume --confirm \"<確認碼>\" --exchange-verified'`（不要用 root 或 ubuntu 直接跑）。只有解除指令成功（印出結果、沒有任何錯誤）才算解除；印出 REFUSED 或其他錯誤（例如確認碼不符、每日或守護單元正在跑）就停下，不要啟動每日單元。",
+          "解除後不用手動啟動每日單元：下一次排程（台北 08:10）照規則執行，需要換倉就會下真單。只有清單裡原本有待處理單時，才執行 `sudo systemctl start trend-meteor-bot.service` 先結清（這一跑也可能下真單），再用 `sudo journalctl -u trend-meteor-bot.service -n 30 --no-pager` 看結果。",
           "把下方「給 AI 的追查指令」整段貼給 Claude，追查資料為什麼抓不到。"
         ],
         "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）追查必要輸入為什麼累計 3 個 UTC 日抓不到：讀 meteor-audit/fleet_event_log.jsonl 的 DATA_UNAVAILABLE 事件（summary 是失敗原因，evidence 有 day 與 consecutive_days）與 src/trend_meteor/runner.py 的 _data_unavailable，對照 src/trend_meteor/data.py 與 market.py 的抓取程式，判斷是幣安日線、CoinGecko 賽道快照、額度或網路問題，提出治本修正與回歸測試。"
