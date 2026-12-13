@@ -888,7 +888,8 @@ def _event_rows(ctx: Context, key: str, path: str) -> list[dict[str, Any]]:
         sentinel = f"{extra[2]}/ledger_status.json"
         status = load_json(ctx.remote, "a1", sentinel)
         if not (status.get("scope") == extra[3] and status.get("value") in ("RECONCILED", "PENDING", "DIVERGED", "UNKNOWN")
-                and _fresh(parse_time(status.get("checked_at")), ctx.now, SENTINEL_FRESH_MINUTES)):
+                and _fresh(parse_time(status.get("checked_at")), ctx.now, SENTINEL_FRESH_MINUTES)
+                and parse_time(status.get("checked_at")) <= ctx.now + timedelta(minutes=10)):
             raise RemoteError(f"{path} is missing and {sentinel} is not a current status of this strategy")
         return []
     if extra is not None:
@@ -938,11 +939,13 @@ def _strategy_event_result(ctx: Context, events: list[tuple[str, dict[str, Any]]
     judged = [(name, event) for name, _ in _a1_event_logs() for event in [e for k, e in events if k == name][:5]]
     idents: dict[str, str] = {}                  # strategy -> its first notice; a strategy appearing changes the result key
     late: list[str] = []
+    ranks: list[int] = []                        # one per evidence line: notices and reports only show the first few
     for key, event in judged:
         # the competition's ids stay bare, as acknowledged and remembered by earlier runs
         ident = str(event.get("event_id")) if key == "btc-competition" else f"{key}:{event.get('event_id')}"
+        first = key not in idents
         idents.setdefault(key, ident)
-        before = len(overdue)
+        before, before_unproven = len(overdue), len(unproven)
         target = exported.get(key) if isinstance(exported.get(key), Mapping) else {}
         delivered = (target.get("delivered") or {}).get(event.get("event_id"))
         owed = (target.get("ai_pending") or {}).get(event.get("event_id"))
@@ -977,6 +980,9 @@ def _strategy_event_result(ctx: Context, events: list[tuple[str, dict[str, Any]]
             evidence.append(label + f"；第一則已送出（維運通知記錄 {delivered}）" + ("；第二則還在重試" if owed else "；第二則沒有欠送紀錄，但送達要你確認"))
         if len(overdue) > before:
             late.append(ident)
+        ranks.append(0 if len(overdue) > before else 1 if first else 2 if len(unproven) > before_unproven else 3)
+    # what caused the result, then every strategy's first notice, then the rest (stable within a rank)
+    evidence = [line for _, line in sorted(zip(ranks, evidence), key=lambda pair: pair[0])]
     key = "+".join(idents.values())
     extra = _event_extra(ctx, proven)
     if overdue:
@@ -1454,13 +1460,16 @@ def run_checks(remote: Remote, now: datetime, previous: Mapping[str, Any], check
         if only and check.id != only:
             continue
         old = dict(items.get(check.id) or {})
+        context = Context(remote, now, old.get("extra") or {}, str(old.get("confirmed_key") or ""))
         try:
-            result = check.run(Context(remote, now, old.get("extra") or {}, str(old.get("confirmed_key") or "")))
+            result = check.run(context)
             errors = 0
         except Exception as exc:  # noqa: BLE001 -- a broken check must show up as an error, never stop the others
             errors = int(old.get("consecutive_errors", 0)) + 1
-            result = Result(ERROR, f"檢查本身出錯（連續 {errors} 次）：{type(exc).__name__}: {str(exc)[:140]}",
-                            extra=old.get("extra") or {})
+            extra = dict(old.get("extra") or {})
+            if context.logs_read:            # a log this run did read stays "read", even though a later step failed
+                extra["logs_read"] = sorted(set(extra.get("logs_read") or ()) | context.logs_read)
+            result = Result(ERROR, f"檢查本身出錯（連續 {errors} 次）：{type(exc).__name__}: {str(exc)[:140]}", extra=extra)
         entry = {"id": check.id, "title": check.title, "covers": list(check.covers), "state": result.state,
                  "summary": result.summary, "evidence": result.evidence, "needs_human": result.needs_human,
                  "closable": result.closable, "key": result.key, "checked_at": now.isoformat(timespec="seconds"),
