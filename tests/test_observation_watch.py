@@ -295,10 +295,14 @@ def events_remote(delivered=None, ai_pending=None, baseline=None, competition=No
         by_strategy["btc-competition"] = competition
     for key in ("seykota", "momentum", "btc-competition"):
         put(r, "a1", key, "fleet_event_log.jsonl", by_strategy.get(key, []), jsonl=True)
+    for key, _, folder in ow.EXTRA_EVENT_LOGS:
+        r.files[("a1", f"{folder}/ledger_status.json")] = "{}"
+        if key in by_strategy:                                       # the log exists only once there has been an event
+            r.files[("a1", f"{folder}/fleet_event_log.jsonl")] = "".join(json.dumps(row) + "\n" for row in by_strategy[key])
     export = {key: {"baseline_at": (baseline or {}).get(key, "2026-09-23T19:10:05+00:00"),
                     "delivered": {e: iso(NOW - timedelta(hours=1)) for e in (delivered or {}).get(key, [])},
                     **({"ai_pending": ai_pending[key]} if ai_pending and key in ai_pending else {})}
-              for key in ("seykota", "momentum", "btc-competition")}
+              for key in ("seykota", "momentum", "btc-competition", "trend-meteor", "eth-dual-ema")}
     r.files[("a1", "/var/lib/ops-notify/state.json")] = json.dumps({"_export": export})
     return r
 
@@ -2181,7 +2185,7 @@ def test_tabs_ignores_the_retired_old_trend_strategy_even_with_a_wrong_tab_name_
 
 def test_event_log_checks_do_not_read_a_retired_strategys_history():
     """f-97：停用策略（舊趨勢、動能）的歷史事件（送達證據早被清掉）不能讓事件類檢查誤報。"""
-    assert [key for key, _ in ow._a1_event_logs()] == ["btc-competition"]
+    assert [key for key, _ in ow._a1_event_logs()] == ["btc-competition", "trend-meteor", "eth-dual-ema"]
     stale = events_remote(seykota=[event("PROTECTION_UNVERIFIED", event_id="OLD1")],      # 沒有送達證據、不在 delivered 裡
                           momentum=[event("PROTECTION_UNVERIFIED", event_id="OLD2")])
     assert ow.check_safe_halt_notice(ctx(stale)).state == ow.WAITING
@@ -2609,3 +2613,34 @@ def test_eth_rebalance_leaving_to_waiting_and_back_is_a_new_visit(tmp_path):
     assert rounds.run(ETH_JAN + timedelta(hours=1)) == [] and rounds.item("a1")["state"] == ow.WAITING
     rounds.files[("a1", ETH_A1)] = eth_doc(phase="closed", year=2028, outcome="below_threshold")
     assert len(rounds.run(ETH_JAN + timedelta(hours=2))) == 1 and rounds.item("a1")["key"] == "2028-closed-below_threshold#2"
+
+
+@pytest.mark.parametrize(("key", "name"), [("trend-meteor", "競賽策略・流星版"), ("eth-dual-ema", "ETH雙均線組合")])
+def test_the_first_notice_of_the_other_live_strategies_is_watched(key, name):
+    """f-108: 流星版與 ETH雙均線組合的事件也要看得到，不只競賽策略。"""
+    e = event("PROTECTION_UNVERIFIED", hours=3, event_id="x1")
+    unsent = ow.check_safe_halt_notice(ctx(events_remote(**{key: [e]})))
+    assert unsent.state == ow.FAILED and name in unsent.evidence[0]
+    sent = ow.check_safe_halt_notice(ctx(events_remote(delivered={key: ["x1"]}, **{key: [e]})))
+    assert sent.state == ow.OBSERVED and sent.needs_human and "第一則已送出" in sent.evidence[0]
+
+
+def test_the_first_notice_is_the_earliest_one_whichever_strategy_sent_it():
+    r = events_remote(competition=[event("PROTECTION_UNVERIFIED", hours=2, event_id="late")],
+                      **{"eth-dual-ema": [event("PROTECTION_UNVERIFIED", hours=5, event_id="early")]},
+                      delivered={"btc-competition": ["late"], "eth-dual-ema": ["early"]})
+    assert ow.check_safe_halt_notice(ctx(r)).key == "early"
+
+
+def test_no_log_yet_is_waiting_but_a_missing_directory_is_not():
+    r = events_remote()                                                  # no event log for the two, their status files are there
+    assert ow.check_safe_halt_notice(ctx(r)).state == ow.WAITING
+    for _, _, folder in ow.EXTRA_EVENT_LOGS:
+        broken = events_remote()
+        del broken.files[("a1", f"{folder}/ledger_status.json")]
+        with pytest.raises(ow.RemoteFileMissing):
+            ow.check_safe_halt_notice(ctx(broken))
+    gone = events_remote()                                               # the competition log still has to exist
+    del gone.files[("a1", ow.audit("btc-competition", "fleet_event_log.jsonl"))]
+    with pytest.raises(ow.RemoteFileMissing):
+        ow.check_safe_halt_notice(ctx(gone))

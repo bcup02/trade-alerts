@@ -99,6 +99,12 @@ ETH_DATA_DIR = "/var/lib/eth-dual-ema"
 ETH_REBALANCE = {"a1": ("live", f"{ETH_DATA_DIR}/live/rebalance.json"), "dev": ("demo", f"{ETH_DATA_DIR}/demo/rebalance.json")}
 
 
+#: f-108: the strategies besides ``REPOS`` whose A1 event log the "first real notice" checks read.  Each entry is
+#: ``(ops-notify target key, name in notices, audit directory)``; the key is also the ``_export`` key in ops-notify's state.
+EXTRA_EVENT_LOGS = (("trend-meteor", "競賽策略・流星版", f"{V11_DIR}/meteor-audit"),
+                    ("eth-dual-ema", "ETH雙均線組合", "/opt/eth-dual-ema/audit"))
+
+
 def _allowed_paths() -> frozenset[str]:
     """Exactly the files the checks below read -- nothing else under /opt, /var/lib or anywhere is readable."""
     paths = {"/var/lib/portfolio-query/my-crypto-bot/current.json", "/var/lib/ops-notify/state.json",
@@ -108,6 +114,7 @@ def _allowed_paths() -> frozenset[str]:
     paths |= {audit(key, "fleet_event_log.jsonl") for key in ("seykota", "momentum", "btc-competition")}
     paths |= {V11_STATE, V11_HEARTBEAT, V11_LEDGER_STATUS, V11_LEDGER}
     paths |= {path for _, path in ETH_REBALANCE.values()}
+    paths |= {f"{folder}/{name}" for _, _, folder in EXTRA_EVENT_LOGS for name in ("fleet_event_log.jsonl", "ledger_status.json")}
     return frozenset(paths)
 
 
@@ -858,15 +865,30 @@ def check_reminders(ctx: Context) -> Result:
 
 
 def _a1_event_logs() -> list[tuple[str, str]]:
-    # 停用的策略（舊趨勢、動能）：歷史事件檔留在主機不刪，但不再當作觀察對象，免得舊事件因送達證據被清掉而誤報（進度頁 f-97）
-    return [(key, audit(key, "fleet_event_log.jsonl")) for key in ("btc-competition",)]
+    # 停用的策略（舊趨勢、動能、舊加密）：歷史事件檔留在主機不刪，但不再當作觀察對象，免得舊事件因送達證據被清掉而誤報（進度頁 f-97）
+    return ([(key, audit(key, "fleet_event_log.jsonl")) for key in ("btc-competition",)]
+            + [(key, f"{folder}/fleet_event_log.jsonl") for key, _, folder in EXTRA_EVENT_LOGS])
+
+
+def _event_rows(ctx: Context, path: str) -> list[dict[str, Any]]:
+    """The events in one A1 log.  A log is only created by its first event, so for ``EXTRA_EVENT_LOGS`` a missing file
+    means "no event yet" -- but only when the ``ledger_status.json`` beside it can be read; otherwise the directory is not
+    where we think it is and the check says so instead of waiting for ever."""
+    try:
+        return list(jsonl(ctx.remote.read("a1", path)))
+    except RemoteFileMissing:
+        folder = path.rsplit("/", 1)[0]
+        if folder not in {entry[2] for entry in EXTRA_EVENT_LOGS}:
+            raise
+        ctx.remote.read("a1", f"{folder}/ledger_status.json")
+        return []
 
 
 def _real_events(ctx: Context, after: datetime, *, codes: set[str] | None = None, not_codes: set[str] = frozenset(),
                  tiers: set[str] | None = None) -> list[tuple[str, dict[str, Any]]]:
     found = []
     for key, path in _a1_event_logs():
-        for event in jsonl(ctx.remote.read("a1", path)):
+        for event in _event_rows(ctx, path):
             moment = parse_time(event.get("recorded_at"))
             if not moment or moment <= after or is_test_event(event):
                 continue
@@ -876,11 +898,14 @@ def _real_events(ctx: Context, after: datetime, *, codes: set[str] | None = None
             if code in not_codes or (tiers is not None and event.get("risk_tier") not in tiers):
                 continue
             found.append((key, event))
-    return found
+    return sorted(found, key=lambda item: parse_time(item[1].get("recorded_at")))    # the first notice is the earliest, whichever strategy sent it
 
 
 EVENT_NOTICE_OVERDUE = timedelta(minutes=40)    # ops-notify polls every 10 minutes
 SECOND_MESSAGE_OVERDUE = timedelta(minutes=70)
+
+
+EVENT_LABELS = {**LABELS, **{key: name for key, name, _ in EXTRA_EVENT_LOGS}}
 
 
 def _strategy_event_result(ctx: Context, events: list[tuple[str, dict[str, Any]]], *, seen: str, ask: str) -> Result:
@@ -898,7 +923,7 @@ def _strategy_event_result(ctx: Context, events: list[tuple[str, dict[str, Any]]
         owed = (target.get("ai_pending") or {}).get(event.get("event_id"))
         at = parse_time(event.get("recorded_at"))
         baseline = parse_time(target.get("baseline_at"))
-        label = f"{LABELS[key]}：{event.get('code')}（事件 {taipei(at)} 台北）"
+        label = f"{EVENT_LABELS[key]}：{event.get('code')}（事件 {taipei(at)} 台北）"
         if delivered and (baseline is None or at <= baseline):
             # ops-notify marks every notice that already exists when it first sees a target as 'delivered' WITHOUT sending
             # (export_relay.py, to avoid re-sending old notices); such a mark is not evidence that anything went out.
