@@ -47,6 +47,7 @@ from typing import Any, Callable, Mapping
 
 import requests
 
+from .google_ledger_client import _post_json
 from .trade_correction import apply_trade_corrections, correction_order_ids
 
 log = logging.getLogger("trade_alerts.ledger_reconcile")
@@ -790,11 +791,35 @@ def _is_estimate_close(event: dict[str, Any] | None) -> bool:
     return False
 
 
+_FIXED_TRANSPORT_CODES = ("receiver_redirect_not_allowed", "receiver_unexpected_status")
+
+
+#: The errors the receiver's ``list_by_sheet`` path answers with.  Anything else is external text (it could echo the URL or
+#: the secret), so it is never passed on: the caller puts this string in status files and logs.
+_RECEIVER_ERRORS = frozenset({
+    "unauthorized", "malformed_request", "unsupported_schema", "unsupported_action", "ambiguous_sheet_selector",
+    "project_id_not_supported_for_action", "project_not_registered", "project_ambiguous", "sheet_not_found", "missing sheet_name",
+})
+
+
+def _receiver_error_code(error: Any) -> str:
+    if isinstance(error, str):
+        if error in _RECEIVER_ERRORS:
+            return error
+        if error.startswith("sheet not found"):  # the legacy path appends the tab name
+            return "sheet not found"
+    return "unrecognized_error"
+
+
 def _describe_fetch_failure(exc: BaseException) -> str:
     """The error text a failed sheet read leaves behind (returned to the caller AND written to the retry log): the exception **class name** and, when the
     exception carries an HTTP response, its status code -- never ``str(exc)``.  ``requests`` puts the full request URL (the Apps Script deployment URL, and
     any query string) into the message of a ``HTTPError``/``ConnectionError``; that text used to reach the log and every strategy's reconcile status
     ``note``.  Nothing downstream needs the message: the class name and status say what kind of failure it was."""
+    if isinstance(exc, json.JSONDecodeError) and not exc.doc.strip():
+        return "empty response body"
+    if type(exc) is ValueError and str(exc) in _FIXED_TRANSPORT_CODES:  # fixed words from the receiver transport, no URL in them
+        return str(exc)
     status = getattr(getattr(exc, "response", None), "status_code", None)
     name = type(exc).__name__
     return f"{name} status={status}" if isinstance(status, int) and not isinstance(status, bool) else name
@@ -808,8 +833,10 @@ def fetch_sheet_rows(
     """Read a sheet tab via the shared Apps Script Web App's read-only
     ``list_by_sheet`` action (see ``apps_script/google_ledger_receiver.gs``).
 
-    Manual 302 follow + bounded exponential backoff, mirroring each project's
-    ``_post_sheets_sync``.  Never raises; returns ``(rows, None)`` on success or
+    The endpoint must be https; a 302 is followed only to the same host or Apps
+    Script's ``script.googleusercontent.com`` (the receiver transport of
+    ``google_ledger_client``, shared with the writers).  Bounded exponential
+    backoff.  Never raises; returns ``(rows, None)`` on success or
     ``(None, error)``.  ``url`` / ``secret`` default to ``SHEETS_SYNC_URL`` /
     ``SHEETS_SYNC_SECRET`` in the environment.
 
@@ -827,6 +854,8 @@ def fetch_sheet_rows(
     secret = secret if secret is not None else os.getenv("SHEETS_SYNC_SECRET")
     if not url or not secret:
         return None, "SHEETS_SYNC_URL / SHEETS_SYNC_SECRET not configured"
+    if not url.startswith("https://"):
+        return None, "SHEETS_SYNC_URL must be https"
 
     if sheet_name is not None:
         payload = {"secret": secret, "sheet_name": sheet_name, "action": "list_by_sheet"}  # key order is the pre-0.30.40 wire order
@@ -836,27 +865,21 @@ def fetch_sheet_rows(
     last_error: str | None = None
     for attempt in range(1, attempts + 1):
         try:
-            resp = requests.post(url, json=payload, timeout=15, allow_redirects=False)
-            if resp.status_code in (301, 302, 303) and resp.headers.get("Location"):
-                resp = requests.get(resp.headers["Location"], timeout=15)
-            resp.raise_for_status()
-            if not resp.text.strip():
-                last_error = "empty response body"
-            else:
-                body = resp.json()
-                if not isinstance(body, dict) or not body.get("ok"):
-                    return None, (f"receiver error: "
-                                  f"{body.get('error') if isinstance(body, dict) else 'non-dict response'}")
-                rows = body.get("rows")
-                if not isinstance(rows, list):
-                    return None, "receiver response has no rows list"
-                clean: list[dict[str, Any]] = []
-                for entry in rows:
-                    if not isinstance(entry, dict):
-                        continue
-                    clean.append({"row": entry.get("row"), "values": list(entry.get("values") or [])})
-                return clean, None
+            body = _post_json(endpoint=url, payload=payload, post=requests.post, get=requests.get)
+            if not body.get("ok"):
+                return None, f"receiver error: {_receiver_error_code(body.get('error'))}"
+            rows = body.get("rows")
+            if not isinstance(rows, list):
+                return None, "receiver response has no rows list"
+            clean: list[dict[str, Any]] = []
+            for entry in rows:
+                if not isinstance(entry, dict):
+                    continue
+                clean.append({"row": entry.get("row"), "values": list(entry.get("values") or [])})
+            return clean, None
         except Exception as exc:  # noqa: BLE001 - detection tool must not crash the timer
+            if type(exc) is ValueError and str(exc) == "receiver_invalid_response":  # JSON, but not an object: not retried
+                return None, "receiver error: non-dict response"
             last_error = _describe_fetch_failure(exc)
         if attempt < attempts:
             log.warning("list_by_sheet attempt %d failed (%s); retrying in %ss", attempt, last_error, backoff)
