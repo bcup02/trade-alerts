@@ -129,6 +129,26 @@ def _symbol(row: dict[str, Any], what: str) -> str:
     return value
 
 
+def _positive(row: dict[str, Any], key: str, what: str) -> float:
+    number = _number(row, key, what)
+    if number <= 0:
+        raise MalformedResponse(f"{what}: {key} is not positive")
+    return number
+
+
+def _word(value: Any, key: str, what: str) -> str:
+    """A field that says what a row is (its type, its status): a non-empty string, any value."""
+    if not isinstance(value, str) or not value.strip():
+        raise MalformedResponse(f"{what} has a row without a {key}")
+    return value
+
+
+def _side(value: Any, what: str) -> str:
+    if value not in ("BUY", "SELL"):
+        raise MalformedResponse(f"{what} has a row without a side")
+    return value
+
+
 def _identifier(value: Any, what: str) -> Any:
     """An exchange id: a non-negative integer, or a string of digits."""
     if type(value) is int and value >= 0:
@@ -159,11 +179,12 @@ def position_rows(client: Any, params: BinanceReconcileParams) -> list[dict[str,
         amt = _number(p, "positionAmt", "positions")
         if amt == 0.0:
             continue
+        entry_price = _positive(p, "entryPrice", "positions")
         rows.append({
             "symbol": params.to_ledger_symbol(symbol),
             "side": "long" if amt > 0 else "short",
             "quantity": abs(amt),
-            "entry_price": to_number(p.get("entryPrice")),
+            "entry_price": entry_price,
             "mark_price": to_number(p.get("markPrice")),
             "unrealized_pnl": to_number(p.get("unRealizedProfit")),
             "leverage": to_number(p.get("leverage")),
@@ -202,19 +223,23 @@ def fill_rows(
         for t in trades:
             _identifier(t.get("id"), "fills")
             _identifier(t.get("orderId"), "fills")
-            if str(t.get("side") or "").upper() not in ("BUY", "SELL"):
-                raise MalformedResponse("fills has a row without a side")
-            quantity, price = _number(t, "qty", "fills"), _number(t, "price", "fills")
+            if _symbol(t, "fills") != native:
+                raise MalformedResponse("fills has a row of another symbol than the one asked for")
+            side = _side(t.get("side"), "fills")
+            if type(t.get("time")) is not int or t["time"] <= 0:
+                raise MalformedResponse("fills has a row without a time")
+            quantity, price = _positive(t, "qty", "fills"), _positive(t, "price", "fills")
+            realized_pnl, commission = _number(t, "realizedPnl", "fills"), _number(t, "commission", "fills")
             rows.append({
                 "trade_id": t.get("id"),
                 "order_id": t.get("orderId"),
-                "symbol": params.to_ledger_symbol(t.get("symbol")) or params.to_ledger_symbol(native),
-                "side": (t.get("side") or "").lower() or None,
+                "symbol": params.to_ledger_symbol(native),
+                "side": side.lower(),
                 "price": price,
                 "quantity": quantity,
                 "quote_quantity": to_number(t.get("quoteQty")),
-                "realized_pnl": to_number(t.get("realizedPnl")),
-                "commission": to_number(t.get("commission")),
+                "realized_pnl": realized_pnl,
+                "commission": commission,
                 "commission_asset": t.get("commissionAsset"),
                 "is_maker": t.get("maker"),
                 "position_side": t.get("positionSide"),
@@ -230,22 +255,24 @@ def _order_rows(client: Any, params: BinanceReconcileParams) -> list[dict[str, A
         for o in _rows(getter(params.scope_symbol), "open_orders"):
             order_id = _identifier(o.get("orderId") if o.get("orderId") is not None else o.get("algoId"), "open_orders")
             symbol = _symbol(o, "open_orders")
+            # An algo row's type is ``orderType`` (verified on demo-fapi 2026-09-02) and its status ``algoStatus``;
+            # ``type`` / ``status`` are the plain-order fields, ``algoType`` is only the CONDITIONAL/... family.
+            order_type = _word(o.get("orderType") if kind == "algo" and o.get("type") is None else o.get("type"), "type", "open_orders")
+            status = _word(o.get("algoStatus") if kind == "algo" and o.get("status") is None else o.get("status"), "status", "open_orders")
+            side = _side(o.get("side"), "open_orders")
             out.append({
                 "kind": kind,
                 "order_id": order_id,
                 "client_id": o.get("clientOrderId") or o.get("clientAlgoId"),
                 "symbol": params.to_ledger_symbol(symbol),
-                # An algo row's type is ``orderType`` (verified on demo-fapi
-                # 2026-09-02); ``type`` is the plain-order field, ``algoType``
-                # is only the CONDITIONAL/... family.
-                "type": o.get("type") or o.get("orderType") or o.get("algoType"),
-                "side": (o.get("side") or "").lower() or None,
+                "type": order_type,
+                "side": side.lower(),
                 "price": to_number(o.get("price")),
                 "stop_price": to_number(o.get("stopPrice") or o.get("triggerPrice") or o.get("activatePrice")),
                 "quantity": to_number(o.get("origQty") or o.get("quantity")),
                 "reduce_only": o.get("reduceOnly"),
                 "close_position": o.get("closePosition"),
-                "status": o.get("status") or o.get("algoStatus"),
+                "status": status,
                 "update_time_ms": o.get("updateTime") or o.get("createTime") or o.get("bookTime"),
             })
     return out

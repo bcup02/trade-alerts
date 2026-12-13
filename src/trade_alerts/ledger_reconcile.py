@@ -791,7 +791,24 @@ def _is_estimate_close(event: dict[str, Any] | None) -> bool:
     return False
 
 
-_FIXED_TRANSPORT_CODES = ("receiver_redirect_not_allowed", "receiver_unexpected_status", "receiver_invalid_response")
+_FIXED_TRANSPORT_CODES = ("receiver_redirect_not_allowed", "receiver_unexpected_status")
+
+
+#: The errors the receiver's ``list_by_sheet`` path answers with.  Anything else is external text (it could echo the URL or
+#: the secret), so it is never passed on: the caller puts this string in status files and logs.
+_RECEIVER_ERRORS = frozenset({
+    "unauthorized", "malformed_request", "unsupported_schema", "unsupported_action", "ambiguous_sheet_selector",
+    "project_id_not_supported_for_action", "project_not_registered", "project_ambiguous", "sheet_not_found", "missing sheet_name",
+})
+
+
+def _receiver_error_code(error: Any) -> str:
+    if isinstance(error, str):
+        if error in _RECEIVER_ERRORS:
+            return error
+        if error.startswith("sheet not found"):  # the legacy path appends the tab name
+            return "sheet not found"
+    return "unrecognized_error"
 
 
 def _describe_fetch_failure(exc: BaseException) -> str:
@@ -850,7 +867,7 @@ def fetch_sheet_rows(
         try:
             body = _post_json(endpoint=url, payload=payload, post=requests.post, get=requests.get)
             if not body.get("ok"):
-                return None, f"receiver error: {body.get('error')}"
+                return None, f"receiver error: {_receiver_error_code(body.get('error'))}"
             rows = body.get("rows")
             if not isinstance(rows, list):
                 return None, "receiver response has no rows list"
@@ -861,6 +878,8 @@ def fetch_sheet_rows(
                 clean.append({"row": entry.get("row"), "values": list(entry.get("values") or [])})
             return clean, None
         except Exception as exc:  # noqa: BLE001 - detection tool must not crash the timer
+            if type(exc) is ValueError and str(exc) == "receiver_invalid_response":  # JSON, but not an object: not retried
+                return None, "receiver error: non-dict response"
             last_error = _describe_fetch_failure(exc)
         if attempt < attempts:
             log.warning("list_by_sheet attempt %d failed (%s); retrying in %ss", attempt, last_error, backoff)

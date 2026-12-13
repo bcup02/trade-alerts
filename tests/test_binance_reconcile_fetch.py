@@ -179,7 +179,7 @@ def test_fetch_lookback_window():
 def test_fetch_fills_truncation_flag():
     many = {"GPSUSDT": [
         {"id": i, "orderId": i, "symbol": "GPSUSDT", "side": "BUY", "qty": "1",
-         "price": "1", "time": _NOW_MS - i} for i in range(1000)
+         "price": "1", "time": _NOW_MS - i, "realizedPnl": "0", "commission": "0"} for i in range(1000)
     ]}
     doc = fetch(_momentum_params(_FakeClient(trades=many)), now=_NOW)
     assert doc["fills_possibly_truncated"] is True
@@ -275,9 +275,15 @@ def test_run_reports_write_failure_without_raising(tmp_path, monkeypatch):
     assert any(e["section"] == "write" for e in doc["fetch_status"]["errors"])
 
 
-_GOOD_FILL = {"id": 1, "orderId": 2, "symbol": "GPSUSDT", "side": "BUY", "price": "1", "qty": "1", "time": _NOW_MS}
-_GOOD_POSITION = {"symbol": "GPSUSDT", "positionAmt": "1"}
-_GOOD_ORDER = {"orderId": 9, "symbol": "GPSUSDT"}
+_GOOD_FILL = {"id": 1, "orderId": 2, "symbol": "GPSUSDT", "side": "BUY", "price": "1", "qty": "1", "time": _NOW_MS,
+              "realizedPnl": "0", "commission": "0.01"}
+_GOOD_POSITION = {"symbol": "GPSUSDT", "positionAmt": "1", "entryPrice": "1"}
+_GOOD_ORDER = {"orderId": 9, "symbol": "GPSUSDT", "type": "LIMIT", "side": "SELL", "status": "NEW"}
+_GOOD_ALGO = {"algoId": 9, "symbol": "GPSUSDT", "orderType": "STOP_MARKET", "side": "SELL", "algoStatus": "NEW"}
+
+
+def _without(row, key):
+    return {k: v for k, v in row.items() if k != key}
 
 
 @pytest.mark.parametrize(("override", "bad", "section"), [
@@ -307,6 +313,15 @@ _GOOD_ORDER = {"orderId": 9, "symbol": "GPSUSDT"}
     ("trades", {"GPSUSDT": [{**_GOOD_FILL, "price": "inf"}]}, "fills"),
     ("trades", {"GPSUSDT": [{**_GOOD_FILL, "orderId": -1}]}, "fills"),
     ("trades", {"GPSUSDT": [{**_GOOD_FILL, "side": ""}]}, "fills"),
+    ("positions", [_without(_GOOD_POSITION, "entryPrice")], "positions"),
+    ("positions", [{**_GOOD_POSITION, "entryPrice": "0"}], "positions"),
+    *[("open_orders", [_without(_GOOD_ORDER, key)], "open_orders") for key in ("type", "side", "status")],
+    ("open_orders", [{**_GOOD_ORDER, "side": "buy?"}], "open_orders"),
+    *[("open_algo_orders", [_without(_GOOD_ALGO, key)], "open_orders") for key in ("orderType", "side", "algoStatus", "symbol", "algoId")],
+    *[("trades", {"GPSUSDT": [_without(_GOOD_FILL, key)]}, "fills")
+      for key in ("id", "orderId", "symbol", "side", "price", "qty", "time", "realizedPnl", "commission")],
+    *[("trades", {"GPSUSDT": [{**_GOOD_FILL, **change}]}, "fills")
+      for change in ({"qty": "0"}, {"qty": "-1"}, {"price": "-100"}, {"time": 0}, {"time": "1"}, {"time": True}, {"symbol": "BTCUSDT"})],
 ])
 def test_a_malformed_answer_is_an_incomplete_snapshot_not_nothing_there(override, bad, section):
     document = fetch(_momentum_params(_FakeClient(**{override: bad})), now=_NOW)
@@ -321,4 +336,12 @@ def test_well_formed_empty_answers_are_a_real_nothing_there():
     document = fetch(_momentum_params(_FakeClient(positions=[], open_orders=[], open_algo_orders=[], trades={"GPSUSDT": []})), now=_NOW)
     assert document["fetch_status"]["complete"] is True
     assert document["positions"] == [] and document["open_orders"] == [] and document["fills"] == []
+
+
+def test_the_good_rows_these_cases_are_cut_from_are_accepted():
+    client = _FakeClient(positions=[_GOOD_POSITION], open_orders=[_GOOD_ORDER], open_algo_orders=[_GOOD_ALGO], trades={"GPSUSDT": [_GOOD_FILL]})
+    document = fetch(_momentum_params(client), now=_NOW)
+    assert document["fetch_status"]["complete"] is True
+    assert [(o["kind"], o["type"], o["side"], o["status"]) for o in document["open_orders"]] == [
+        ("order", "LIMIT", "sell", "NEW"), ("algo", "STOP_MARKET", "sell", "NEW")]
 

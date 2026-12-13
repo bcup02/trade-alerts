@@ -1536,3 +1536,45 @@ def test_fetch_never_sends_the_secret_to_a_plain_http_url(monkeypatch):
     monkeypatch.setattr(lr.requests, "post", _boom)
     rows, err = fetch_sheet_rows(sheet_name="S", url="http://x/exec", secret="s")
     assert rows is None and err == "SHEETS_SYNC_URL must be https"
+
+
+@pytest.mark.parametrize(("error", "expected"), [
+    ("unauthorized", "receiver error: unauthorized"),
+    ("project_not_registered", "receiver error: project_not_registered"),
+    ("sheet not found: SECRET-TAB", "receiver error: sheet not found"),
+    ("request failed: secret=FAKE_SECRET", "receiver error: unrecognized_error"),
+    ("https://script.google.com/macros/s/AKfycbxFAKE/exec?token=FAKE_SECRET", "receiver error: unrecognized_error"),
+    ({"secret": "FAKE_SECRET"}, "receiver error: unrecognized_error"),
+    (None, "receiver error: unrecognized_error"),
+])
+def test_fetch_passes_on_only_known_receiver_errors(monkeypatch, caplog, error, expected):
+    monkeypatch.setattr(lr.requests, "post", lambda *a, **k: _Resp(text=json.dumps({"ok": False, "error": error})))
+    with caplog.at_level("WARNING"):
+        rows, err = fetch_sheet_rows(sheet_name="S", url="https://x/exec", secret="s")
+    assert rows is None and err == expected
+    assert "FAKE_SECRET" not in err + caplog.text and "SECRET-TAB" not in err + caplog.text
+
+
+def test_fetch_a_non_object_answer_is_not_retried(monkeypatch):
+    calls: list = []
+    monkeypatch.setattr(lr.requests, "post", lambda *a, **k: calls.append(1) or _Resp(text="[1]"))
+    rows, err = fetch_sheet_rows(sheet_name="S", url="https://x/exec", secret="s", sleep=lambda _s: None)
+    assert rows is None and err == "receiver error: non-dict response" and len(calls) == 1
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 308])
+def test_fetch_refuses_a_redirect_status_that_is_not_followed(monkeypatch, status):
+    headers = {"Location": "https://x/echo"} if status == 308 else {}
+    monkeypatch.setattr(lr.requests, "post", lambda *a, **k: _Resp(status_code=status, headers=headers, text=_OK_BODY))
+    rows, err = fetch_sheet_rows(sheet_name="S", url="https://x/exec", secret="s", attempts=1)
+    assert rows is None and err == "receiver_unexpected_status"
+
+
+def test_fetch_stops_at_the_fourth_redirect(monkeypatch):
+    hop = _Resp(status_code=302, headers={"Location": "https://x/again"})
+    gets: list = []
+    monkeypatch.setattr(lr.requests, "post", lambda *a, **k: hop)
+    monkeypatch.setattr(lr.requests, "get", lambda *a, **k: gets.append(1) or hop)
+    rows, err = fetch_sheet_rows(sheet_name="S", url="https://x/exec", secret="s", attempts=1)
+    assert rows is None and err == "receiver_redirect_not_allowed" and len(gets) == 3
+
