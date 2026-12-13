@@ -60,7 +60,7 @@ REPOS = {
     "mycrypto": "my-crypto-bot",
     "btc-competition": "btc-bull-market-competition",
 }
-SHEET_NAMES = {"seykota": "舊趨勢策略", "momentum": "動能策略", "mycrypto": "舊加密策略", "btc-competition": "競賽策略"}
+SHEET_NAMES = {"seykota": "舊趨勢策略", "momentum": "動能策略", "mycrypto": "加密策略", "btc-competition": "競賽策略"}
 LABELS = SHEET_NAMES  # the glossary's Chinese names are also the sheet tab names (the retired strategy's tab was renamed 舊趨勢策略 on 2026-11-17; 競賽策略・流星版 has its own tab)
 
 

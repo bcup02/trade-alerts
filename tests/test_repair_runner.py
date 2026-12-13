@@ -508,12 +508,15 @@ def test_the_runner_codes_are_catalogued_the_same_for_every_strategy_that_runs_i
     strategy using it -- or the rollout register shows one strategy's repair
     activity and hides the other's."""
     catalog = load_error_catalog()
-    for code in RUNNER_CODES:
-        myc, met = (catalog_entry(catalog, project, code) for project in ("trend-meteor", "trend-meteor"))
-        for key in ("verdict", "risk_tier", "resume"):
-            assert myc[key] == met[key], (code, key)
-    tiers = {code: catalog_entry(catalog, "trend-meteor", code)["risk_tier"] for code in RUNNER_CODES}
-    assert tiers == {REPAIRED: "R1", FAILED: "R2", BLOCKED: "R3", "VERIFIED_CLOSE_REPAIR_RECURRING": "R3"}
+    expected = {REPAIRED: ("MECHANICAL", "R1", "n/a"), FAILED: ("JUDGEMENT", "R2", "n/a"),
+                BLOCKED: ("JUDGEMENT", "R3", "n/a"), "VERIFIED_CLOSE_REPAIR_RECURRING": ("JUDGEMENT", "R3", "n/a")}
+    assert set(expected) == set(RUNNER_CODES)
+    # every strategy that catalogues any runner code, so a second one is held to the same values the moment it appears
+    running = {entry["project"] for entry in catalog["entries"] if entry["code"].split(".", 1)[1] in RUNNER_CODES}
+    assert "trend-meteor" in running
+    for project in running:
+        found = {code: catalog_entry(catalog, project, code) for code in RUNNER_CODES}
+        assert {code: (e["verdict"], e["risk_tier"], e["resume"]) for code, e in found.items()} == expected, project
 
 
 def test_catalog_sources_in_this_repo_point_at_the_call_that_emits_the_code():
