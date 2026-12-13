@@ -2735,3 +2735,28 @@ def test_after_an_acknowledgement_another_strategys_first_notice_is_told_and_sho
     assert "ETH雙均線組合" in ow.notice_for(entry)
     assert "ETH雙均線組合" in ow.report({"items": {"safe-halt-notice": entry}})
 
+
+def test_every_failing_strategy_is_named_even_when_one_has_enough_failures_to_fill_the_lines():
+    competition = [event("PROTECTION_UNVERIFIED", hours=20 - n, event_id=f"b{n}") for n in range(4)]
+    eth = [event("PROTECTION_UNVERIFIED", hours=3, event_id="m1")]
+    entry = safe_halt(events_remote(competition=competition, **{"eth-dual-ema": eth}), {})["safe-halt-notice"]
+    assert entry["state"] == ow.FAILED and "競賽策略 4 則、ETH雙均線組合 1 則" in entry["summary"]
+    assert [line.split("：")[0] for line in entry["evidence"][:2]] == ["競賽策略", "ETH雙均線組合"]
+    for text in (ow.notice_for(entry), ow.report({"items": {"safe-halt-notice": entry}})):
+        assert "・ETH雙均線組合" in text or "    ETH雙均線組合" in text
+
+
+def test_every_strategy_waiting_for_the_operators_confirmation_is_shown():
+    old = {"btc-competition": iso(NOW - timedelta(hours=10))}
+    old["eth-dual-ema"] = old["btc-competition"]
+    competition = [event("PROTECTION_UNVERIFIED", hours=5, event_id="b1"), event("PROTECTION_UNVERIFIED", hours=12, event_id="b0")]
+    eth = [event("PROTECTION_UNVERIFIED", hours=5, event_id="e1"), event("PROTECTION_UNVERIFIED", hours=12, event_id="e0")]
+    meteor = [event("PROTECTION_UNVERIFIED", hours=5, event_id="m1")]
+    r = events_remote(delivered={"btc-competition": ["b0", "b1"], "eth-dual-ema": ["e0", "e1"], "trend-meteor": ["m1"]}, baseline=old,
+                      competition=competition, **{"eth-dual-ema": eth, "trend-meteor": meteor})
+    entry = safe_halt(r, {})["safe-halt-notice"]
+    assert entry["state"] == ow.OBSERVED and "競賽策略 1 則、ETH雙均線組合 1 則" in entry["summary"]
+    shown = entry["evidence"][:3]
+    assert {line.split("：")[0] for line in shown} == {"競賽策略", "競賽策略・流星版", "ETH雙均線組合"}
+    assert sum("無法證明" in line for line in shown) == 2
+

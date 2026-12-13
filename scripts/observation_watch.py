@@ -939,13 +939,12 @@ def _strategy_event_result(ctx: Context, events: list[tuple[str, dict[str, Any]]
     judged = [(name, event) for name, _ in _a1_event_logs() for event in [e for k, e in events if k == name][:5]]
     idents: dict[str, str] = {}                  # strategy -> its first notice; a strategy appearing changes the result key
     late: list[str] = []
-    ranks: list[int] = []                        # one per evidence line: notices and reports only show the first few
+    lines: list[tuple[str, int]] = []            # (strategy, how much it matters) per evidence line
     for key, event in judged:
         # the competition's ids stay bare, as acknowledged and remembered by earlier runs
         ident = str(event.get("event_id")) if key == "btc-competition" else f"{key}:{event.get('event_id')}"
-        first = key not in idents
         idents.setdefault(key, ident)
-        before, before_unproven = len(overdue), len(unproven)
+        before, before_undelivered, before_unproven = len(overdue), len(undelivered), len(unproven)
         target = exported.get(key) if isinstance(exported.get(key), Mapping) else {}
         delivered = (target.get("delivered") or {}).get(event.get("event_id"))
         owed = (target.get("ai_pending") or {}).get(event.get("event_id"))
@@ -980,17 +979,27 @@ def _strategy_event_result(ctx: Context, events: list[tuple[str, dict[str, Any]]
             evidence.append(label + f"；第一則已送出（維運通知記錄 {delivered}）" + ("；第二則還在重試" if owed else "；第二則沒有欠送紀錄，但送達要你確認"))
         if len(overdue) > before:
             late.append(ident)
-        ranks.append(0 if len(overdue) > before else 1 if first else 2 if len(unproven) > before_unproven else 3)
-    # what caused the result, then every strategy's first notice, then the rest (stable within a rank)
-    evidence = [line for _, line in sorted(zip(ranks, evidence), key=lambda pair: pair[0])]
+        lines.append((key, 0 if len(overdue) > before else 1 if len(undelivered) > before_undelivered else 2 if len(unproven) > before_unproven else 3))
+    # Notices and reports show only the first few lines, so each strategy's most important one (its first, when nothing is
+    # wrong) comes before anybody's second; the counts in the summary cover what the lines cannot.
+    worst: dict[str, int] = {}
+    for index, (key, severity) in enumerate(lines):
+        if key not in worst or severity < lines[worst[key]][1]:
+            worst[key] = index
+    order = sorted(range(len(lines)), key=lambda i: (i not in worst.values(), lines[i][1]))
+    evidence = [evidence[i] for i in order]
+
+    def per_strategy(severity: int) -> str:
+        counts = [(EVENT_LABELS[key], sum(1 for k, s in lines if k == key and s == severity)) for key in worst]
+        return "、".join(f"{name} {count} 則" for name, count in counts if count)
     key = "+".join(idents.values())
     extra = _event_extra(ctx, proven)
     if overdue:
-        return Result(FAILED, "事件已記錄，但維運通知超過預期時間沒有送出（或第二則一直送不出去）。", evidence, key="overdue:" + "+".join(late), extra=extra)
+        return Result(FAILED, f"事件已記錄，但維運通知超過預期時間沒有送出（或第二則一直送不出去）：{per_strategy(0)}。", evidence, key="overdue:" + "+".join(late), extra=extra)
     if undelivered:
         return Result(WAITING, "事件已記錄，等維運通知下一輪送出。", evidence, extra=extra)
     if unproven:
-        return Result(OBSERVED, seen + "但維運通知有沒有送出無法從紀錄證明，請你確認有沒有收到。", evidence, needs_human=True, key="unproven:" + key, extra=extra)
+        return Result(OBSERVED, seen + f"但維運通知有沒有送出無法從紀錄證明（{per_strategy(2)}），請你確認有沒有收到。", evidence, needs_human=True, key="unproven:" + key, extra=extra)
     return Result(OBSERVED, seen + ask, evidence, needs_human=True, key=key, extra=extra)
 
 
