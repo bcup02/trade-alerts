@@ -1,0 +1,429 @@
+diff --git a/docs/observation-watch.md b/docs/observation-watch.md
+index b341c01..bafeabc 100644
+--- a/docs/observation-watch.md
++++ b/docs/observation-watch.md
+@@ -26,6 +26,7 @@ python3 /opt/observation-watch/observation_watch.py ack <check-id>  # 這一項
+   **第二則的成功維運通知不記錄**（只記失敗），所以永遠不宣稱它送達，一律問人。
+ - 維運通知狀態檔的 `delivered` 不一定是真的送出：它第一次看到某個策略時，會把當時已存在的通知全標成 `delivered` 但**不發送**。所以事件早於該策略的 `baseline_at` 時，送出紀錄不算證據，結果會明寫「無法證明有送出」並請你確認有沒有收到。
+ - Google 對帳的 `RECONCILED` 只有在**對帳時間晚於那筆新交易的 61 分鐘寬限之後**才算數（新交易 60 分鐘內本來就可以還沒上表）；之前的 RECONCILED、寬限內的 RECONCILED、過期（超過 90 分鐘）的都不算，只會繼續等待。
++- 第一則策略通知的檢查（ERR-060／061、自動補寫一直發生、R3 暫停通知）讀正式機的競賽策略、競賽策略・流星版、ETH雙均線組合三份事件日誌。事件日誌在第一則事件出現時才建立：後兩支檔案不存在，只有在「這個檢查從沒讀到過它」且同目錄的 `ledger_status.json` 是該策略自己、24 小時內寫的狀態，才算「還沒有事件」，否則回報檢查壞了。每支各看最早的 5 則；又有一支策略出現第一則時，結果代號跟著變，先前的確認不會蓋掉它。
+ - 已 `ack` 的結果不會重發：檢查在 `observed` 與 `waiting` 之間來回時（例如三支策略的分頁名檢查，每有一筆新交易進入對帳寬限就退回 `waiting`），「已通知」記錄會清掉，但 `ack` 記錄保留；回到 `observed` 時結果的 `key` 若和 `ack` 的一樣就不再發。要再通知，`key` 必須不同（例如競賽成交筆數變了）。只靜音 `observed`，`failed` 回來一律再發。
+ - 通知結尾不約定「下次開工」：Claude 在對話中讀到就當場查證、結案、`ack`；`ack` 之前報告會一直顯示該項。
+ - 已知限制：Telegram 送出但狀態檔存不進去時，下一輪可能重複發送（會印出錯誤並以結束碼 1 結束）；同時只會有一個在跑（檔案鎖）。
+diff --git a/scripts/observation_watch.py b/scripts/observation_watch.py
+index 1c57865..5297baa 100644
+--- a/scripts/observation_watch.py
++++ b/scripts/observation_watch.py
+@@ -99,6 +99,16 @@ ETH_DATA_DIR = "/var/lib/eth-dual-ema"
+ ETH_REBALANCE = {"a1": ("live", f"{ETH_DATA_DIR}/live/rebalance.json"), "dev": ("demo", f"{ETH_DATA_DIR}/demo/rebalance.json")}
+ 
+ 
++#: f-108: the strategies besides ``REPOS`` whose A1 event log the "first real notice" checks read.  Each entry is
++#: ``(ops-notify target key, name in notices, audit directory, scope of the ledger_status.json there)``.  The key is the target
++#: key of ops-notify's config, which is also its ``_export`` state key; the strategy writes its events and that status file
++#: into the same directory (``TREND_METEOR_AUDIT_DIR`` / ``ETH_AUDIT_DIR``).
++EXTRA_EVENT_LOGS = (("trend-meteor", "競賽策略・流星版", f"{V11_DIR}/meteor-audit", "real-ledger-vs-exchange"),
++                    ("eth-dual-ema", "ETH雙均線組合", "/opt/eth-dual-ema/audit", "eth-dual-ema-ledger-vs-exchange:account"))
++#: The status file beside a log that does not exist yet must have been written this recently to vouch for the directory.
++SENTINEL_FRESH_MINUTES = 24 * 60
++
++
+ def _allowed_paths() -> frozenset[str]:
+     """Exactly the files the checks below read -- nothing else under /opt, /var/lib or anywhere is readable."""
+     paths = {"/var/lib/portfolio-query/my-crypto-bot/current.json", "/var/lib/ops-notify/state.json",
+@@ -108,6 +118,7 @@ def _allowed_paths() -> frozenset[str]:
+     paths |= {audit(key, "fleet_event_log.jsonl") for key in ("seykota", "momentum", "btc-competition")}
+     paths |= {V11_STATE, V11_HEARTBEAT, V11_LEDGER_STATUS, V11_LEDGER}
+     paths |= {path for _, path in ETH_REBALANCE.values()}
++    paths |= {f"{folder}/{name}" for _, _, folder, _ in EXTRA_EVENT_LOGS for name in ("fleet_event_log.jsonl", "ledger_status.json")}
+     return frozenset(paths)
+ 
+ 
+@@ -280,6 +291,7 @@ class Context:
+     now: datetime
+     previous: Mapping[str, Any] = field(default_factory=dict)   # this check's stored state from the last run
+     confirmed: str = ""                                         # ``state:key`` the operator confirmed (``confirm``)
++    logs_read: set[str] = field(default_factory=set)            # event logs this run found (see ``_event_rows``)
+ 
+ 
+ @dataclass
+@@ -858,15 +870,43 @@ def check_reminders(ctx: Context) -> Result:
+ 
+ 
+ def _a1_event_logs() -> list[tuple[str, str]]:
+-    # 停用的策略（舊趨勢、動能）：歷史事件檔留在主機不刪，但不再當作觀察對象，免得舊事件因送達證據被清掉而誤報（進度頁 f-97）
+-    return [(key, audit(key, "fleet_event_log.jsonl")) for key in ("btc-competition",)]
++    # 停用的策略（舊趨勢、動能、舊加密）：歷史事件檔留在主機不刪，但不再當作觀察對象，免得舊事件因送達證據被清掉而誤報（進度頁 f-97）
++    return ([(key, audit(key, "fleet_event_log.jsonl")) for key in ("btc-competition",)]
++            + [(key, f"{folder}/fleet_event_log.jsonl") for key, _, folder, _ in EXTRA_EVENT_LOGS])
++
++
++def _event_rows(ctx: Context, key: str, path: str) -> list[dict[str, Any]]:
++    """The events in one A1 log.  A log is only created by its first event, so for ``EXTRA_EVENT_LOGS`` a missing file
++    means "no event yet" -- but only while this check has never read that log, and the ``ledger_status.json`` beside it is
++    that strategy's own, readable and recent.  Otherwise the check says it is broken instead of waiting for ever."""
++    extra = {entry[0]: entry for entry in EXTRA_EVENT_LOGS}.get(key)
++    try:
++        text = ctx.remote.read("a1", path)
++    except RemoteFileMissing:
++        if extra is None or key in (ctx.previous.get("logs_read") or ()):
++            raise
++        sentinel = f"{extra[2]}/ledger_status.json"
++        status = load_json(ctx.remote, "a1", sentinel)
++        if not (status.get("scope") == extra[3] and status.get("value") in ("RECONCILED", "PENDING", "DIVERGED", "UNKNOWN")
++                and _fresh(parse_time(status.get("checked_at")), ctx.now, SENTINEL_FRESH_MINUTES)
++                and parse_time(status.get("checked_at")) <= ctx.now + timedelta(minutes=10)):
++            raise RemoteError(f"{path} is missing and {sentinel} is not a current status of this strategy")
++        return []
++    if extra is not None:
++        ctx.logs_read.add(key)
++    return list(jsonl(text))
++
++
++def _event_extra(ctx: Context, proven: Mapping[str, str]) -> dict[str, Any]:
++    seen = set(ctx.previous.get("logs_read") or ()) | ctx.logs_read
++    return {**_proven_extra(proven), **({"logs_read": sorted(seen)} if seen else {})}
+ 
+ 
+ def _real_events(ctx: Context, after: datetime, *, codes: set[str] | None = None, not_codes: set[str] = frozenset(),
+                  tiers: set[str] | None = None) -> list[tuple[str, dict[str, Any]]]:
+     found = []
+     for key, path in _a1_event_logs():
+-        for event in jsonl(ctx.remote.read("a1", path)):
++        for event in _event_rows(ctx, key, path):
+             moment = parse_time(event.get("recorded_at"))
+             if not moment or moment <= after or is_test_event(event):
+                 continue
+@@ -876,13 +916,16 @@ def _real_events(ctx: Context, after: datetime, *, codes: set[str] | None = None
+             if code in not_codes or (tiers is not None and event.get("risk_tier") not in tiers):
+                 continue
+             found.append((key, event))
+-    return found
++    return sorted(found, key=lambda item: parse_time(item[1].get("recorded_at")))    # the first notice is the earliest, whichever strategy sent it
+ 
+ 
+ EVENT_NOTICE_OVERDUE = timedelta(minutes=40)    # ops-notify polls every 10 minutes
+ SECOND_MESSAGE_OVERDUE = timedelta(minutes=70)
+ 
+ 
++EVENT_LABELS = {**LABELS, **{key: name for key, name, _, _ in EXTRA_EVENT_LOGS}}
++
++
+ def _strategy_event_result(ctx: Context, events: list[tuple[str, dict[str, Any]]], *, seen: str, ask: str) -> Result:
+     """A real strategy event is not 'notified' because it is in the event log: ops-notify's ``_export[...]['delivered']``
+     says when the first message went out and ``ai_pending`` that a second one is still owed.  Keeps the three stages apart:
+@@ -892,13 +935,22 @@ def _strategy_event_result(ctx: Context, events: list[tuple[str, dict[str, Any]]
+     evidence, overdue, undelivered, unproven = [], [], [], []
+     proven_before = _proven_before(ctx.previous)
+     proven = dict(proven_before)
+-    for key, event in events[:5]:
++    # Each strategy's earliest few are judged: one strategy's events must never push another's out of sight.
++    judged = [(name, event) for name, _ in _a1_event_logs() for event in [e for k, e in events if k == name][:5]]
++    idents: dict[str, str] = {}                  # strategy -> its first notice; a strategy appearing changes the result key
++    late: list[str] = []
++    lines: list[tuple[str, int]] = []            # (strategy, how much it matters) per evidence line
++    for key, event in judged:
++        # the competition's ids stay bare, as acknowledged and remembered by earlier runs
++        ident = str(event.get("event_id")) if key == "btc-competition" else f"{key}:{event.get('event_id')}"
++        idents.setdefault(key, ident)
++        before, before_undelivered, before_unproven = len(overdue), len(undelivered), len(unproven)
+         target = exported.get(key) if isinstance(exported.get(key), Mapping) else {}
+         delivered = (target.get("delivered") or {}).get(event.get("event_id"))
+         owed = (target.get("ai_pending") or {}).get(event.get("event_id"))
+         at = parse_time(event.get("recorded_at"))
+         baseline = parse_time(target.get("baseline_at"))
+-        label = f"{LABELS[key]}：{event.get('code')}（事件 {taipei(at)} 台北）"
++        label = f"{EVENT_LABELS[key]}：{event.get('code')}（事件 {taipei(at)} 台北）"
+         if delivered and (baseline is None or at <= baseline):
+             # ops-notify marks every notice that already exists when it first sees a target as 'delivered' WITHOUT sending
+             # (export_relay.py, to avoid re-sending old notices); such a mark is not evidence that anything went out.
+@@ -911,8 +963,8 @@ def _strategy_event_result(ctx: Context, events: list[tuple[str, dict[str, Any]]
+             if owed and ctx.now - (parse_time(owed) or ctx.now) > SECOND_MESSAGE_OVERDUE:
+                 overdue.append(label)
+                 evidence.append(label + f"；第二則送失敗重試中，自 {owed} 起（第一則的送出紀錄已超過保留期限被清掉）")
+-            elif str(event.get("event_id")) in proven_before:
+-                evidence.append(label + f"；第一則：先前已查到送出紀錄（{proven_before[str(event.get('event_id'))]}），現在紀錄超過保留期限（14 天）被清掉")
++            elif ident in proven_before:
++                evidence.append(label + f"；第一則：先前已查到送出紀錄（{proven_before[ident]}），現在紀錄超過保留期限（14 天）被清掉")
+             else:
+                 unproven.append(label)
+                 evidence.append(label + "；第一則：送出紀錄已超過維運通知的保留期限（14 天）被清掉，而且先前沒有查到過送出紀錄，不能證明有送出")
+@@ -923,16 +975,31 @@ def _strategy_event_result(ctx: Context, events: list[tuple[str, dict[str, Any]]
+             overdue.append(label)
+             evidence.append(label + f"；第二則送失敗重試中，自 {owed} 起")
+         else:
+-            proven[str(event.get("event_id"))] = str(delivered)
++            proven[ident] = str(delivered)
+             evidence.append(label + f"；第一則已送出（維運通知記錄 {delivered}）" + ("；第二則還在重試" if owed else "；第二則沒有欠送紀錄，但送達要你確認"))
+-    key = str(events[0][1].get("event_id"))
+-    extra = _proven_extra(proven)
++        if len(overdue) > before:
++            late.append(ident)
++        lines.append((key, 0 if len(overdue) > before else 1 if len(undelivered) > before_undelivered else 2 if len(unproven) > before_unproven else 3))
++    # Notices and reports show only the first few lines, so each strategy's most important one (its first, when nothing is
++    # wrong) comes before anybody's second; the counts in the summary cover what the lines cannot.
++    worst: dict[str, int] = {}
++    for index, (key, severity) in enumerate(lines):
++        if key not in worst or severity < lines[worst[key]][1]:
++            worst[key] = index
++    order = sorted(range(len(lines)), key=lambda i: (i not in worst.values(), lines[i][1]))
++    evidence = [evidence[i] for i in order]
++
++    def per_strategy(severity: int) -> str:
++        counts = [(EVENT_LABELS[key], sum(1 for k, s in lines if k == key and s == severity)) for key in worst]
++        return "、".join(f"{name} {count} 則" for name, count in counts if count)
++    key = "+".join(idents.values())
++    extra = _event_extra(ctx, proven)
+     if overdue:
+-        return Result(FAILED, "事件已記錄，但維運通知超過預期時間沒有送出（或第二則一直送不出去）。", evidence, key="overdue:" + key, extra=extra)
++        return Result(FAILED, f"事件已記錄，但維運通知超過預期時間沒有送出（或第二則一直送不出去）：{per_strategy(0)}。", evidence, key="overdue:" + "+".join(late), extra=extra)
+     if undelivered:
+         return Result(WAITING, "事件已記錄，等維運通知下一輪送出。", evidence, extra=extra)
+     if unproven:
+-        return Result(OBSERVED, seen + "但維運通知有沒有送出無法從紀錄證明，請你確認有沒有收到。", evidence, needs_human=True, key="unproven:" + key, extra=extra)
++        return Result(OBSERVED, seen + f"但維運通知有沒有送出無法從紀錄證明（{per_strategy(2)}），請你確認有沒有收到。", evidence, needs_human=True, key="unproven:" + key, extra=extra)
+     return Result(OBSERVED, seen + ask, evidence, needs_human=True, key=key, extra=extra)
+ 
+ 
+@@ -940,7 +1007,7 @@ def check_pending_expired(ctx: Context) -> Result:
+     """f-30: a reconcile marker/batch older than 24 h is announced once (ERR-060 / ERR-061) with usable steps."""
+     events = _real_events(ctx, datetime(2026, 10, 10, 15, 0, tzinfo=timezone.utc), codes={"LEDGER_PENDING_EXPIRED"})
+     if not events:
+-        return Result(WAITING, "A1 還沒有超過 24 小時沒結清的對帳標記或調倉批次。", extra=_proven_extra(_proven_before(ctx.previous)))
++        return Result(WAITING, "A1 還沒有超過 24 小時沒結清的對帳標記或調倉批次。", extra=_event_extra(ctx, _proven_before(ctx.previous)))
+     return _strategy_event_result(ctx, events, seen="A1 出現了「對帳標記超過 24 小時」的通知事件。", ask="請確認通知只來一次、結清步驟可用。")
+ 
+ 
+@@ -948,7 +1015,7 @@ def check_repair_recurring(ctx: Context) -> Result:
+     """g2: the same strategy auto-repaired twice in 7 days -> one 'this keeps happening' notice."""
+     events = _real_events(ctx, datetime(2026, 10, 4, 0, 0, tzinfo=timezone.utc), codes={"VERIFIED_CLOSE_REPAIR_RECURRING"})
+     if not events:
+-        return Result(WAITING, "A1 還沒有「自動補寫一直在發生」的通知事件。", extra=_proven_extra(_proven_before(ctx.previous)))
++        return Result(WAITING, "A1 還沒有「自動補寫一直在發生」的通知事件。", extra=_event_extra(ctx, _proven_before(ctx.previous)))
+     return _strategy_event_result(ctx, events, seen="A1 出現了「自動補寫一直在發生」的通知事件。", ask="請確認通知內容與只發一次。")
+ 
+ 
+@@ -957,7 +1024,7 @@ def check_safe_halt_notice(ctx: Context) -> Result:
+     events = _real_events(ctx, datetime(2026, 10, 13, 4, 0, tzinfo=timezone.utc), tiers={"R3"},
+                           not_codes={"LEDGER_PENDING_EXPIRED", "VERIFIED_CLOSE_REPAIR_RECURRING"})
+     if not events:
+-        return Result(WAITING, "A1 自 f-37 部署後還沒有真實的 R3 策略通知。", extra=_proven_extra(_proven_before(ctx.previous)))
++        return Result(WAITING, "A1 自 f-37 部署後還沒有真實的 R3 策略通知。", extra=_event_extra(ctx, _proven_before(ctx.previous)))
+     return _strategy_event_result(ctx, events, seen="A1 出現真實的 R3 策略通知。", ask="請照通知步驟貼一次確認指令，確認能跑（只用預覽，不要解除）。")
+ 
+ 
+@@ -1402,13 +1469,16 @@ def run_checks(remote: Remote, now: datetime, previous: Mapping[str, Any], check
+         if only and check.id != only:
+             continue
+         old = dict(items.get(check.id) or {})
++        context = Context(remote, now, old.get("extra") or {}, str(old.get("confirmed_key") or ""))
+         try:
+-            result = check.run(Context(remote, now, old.get("extra") or {}, str(old.get("confirmed_key") or "")))
++            result = check.run(context)
+             errors = 0
+         except Exception as exc:  # noqa: BLE001 -- a broken check must show up as an error, never stop the others
+             errors = int(old.get("consecutive_errors", 0)) + 1
+-            result = Result(ERROR, f"檢查本身出錯（連續 {errors} 次）：{type(exc).__name__}: {str(exc)[:140]}",
+-                            extra=old.get("extra") or {})
++            extra = dict(old.get("extra") or {})
++            if context.logs_read:            # a log this run did read stays "read", even though a later step failed
++                extra["logs_read"] = sorted(set(extra.get("logs_read") or ()) | context.logs_read)
++            result = Result(ERROR, f"檢查本身出錯（連續 {errors} 次）：{type(exc).__name__}: {str(exc)[:140]}", extra=extra)
+         entry = {"id": check.id, "title": check.title, "covers": list(check.covers), "state": result.state,
+                  "summary": result.summary, "evidence": result.evidence, "needs_human": result.needs_human,
+                  "closable": result.closable, "key": result.key, "checked_at": now.isoformat(timespec="seconds"),
+diff --git a/tests/test_observation_watch.py b/tests/test_observation_watch.py
+index ddee2e7..34a247d 100644
+--- a/tests/test_observation_watch.py
++++ b/tests/test_observation_watch.py
+@@ -289,16 +289,24 @@ def event(code, tier="R3", hours=3, test=False, event_id=None):
+     return row
+ 
+ 
++def sentinel(scope, value="RECONCILED", checked=None):
++    return json.dumps({"scope": scope, "value": value, "checked_at": checked or iso(NOW - timedelta(minutes=10))})
++
++
+ def events_remote(delivered=None, ai_pending=None, baseline=None, competition=None, **by_strategy):
+     r = FakeRemote()
+     if competition is not None:
+         by_strategy["btc-competition"] = competition
+     for key in ("seykota", "momentum", "btc-competition"):
+         put(r, "a1", key, "fleet_event_log.jsonl", by_strategy.get(key, []), jsonl=True)
++    for key, _, folder, scope in ow.EXTRA_EVENT_LOGS:
++        r.files[("a1", f"{folder}/ledger_status.json")] = sentinel(scope)
++        if key in by_strategy:                                       # the log exists only once there has been an event
++            r.files[("a1", f"{folder}/fleet_event_log.jsonl")] = "".join(json.dumps(row) + "\n" for row in by_strategy[key])
+     export = {key: {"baseline_at": (baseline or {}).get(key, "2026-09-23T19:10:05+00:00"),
+                     "delivered": {e: iso(NOW - timedelta(hours=1)) for e in (delivered or {}).get(key, [])},
+                     **({"ai_pending": ai_pending[key]} if ai_pending and key in ai_pending else {})}
+-              for key in ("seykota", "momentum", "btc-competition")}
++              for key in ("seykota", "momentum", "btc-competition", "trend-meteor", "eth-dual-ema")}
+     r.files[("a1", "/var/lib/ops-notify/state.json")] = json.dumps({"_export": export})
+     return r
+ 
+@@ -1956,7 +1964,10 @@ def NOW_AT(hours):
+ 
+ def aged_ctx(remote, *, past_retention_by_hours, previous=None):
+     """Context whose clock is ``past_retention_by_hours`` after an event recorded 2 h before NOW has been around for the retention (negative = still inside)."""
+-    return ow.Context(remote, NOW - timedelta(hours=2) + ow.DELIVERY_RECORD_RETENTION + timedelta(hours=past_retention_by_hours), previous or {})
++    now = NOW - timedelta(hours=2) + ow.DELIVERY_RECORD_RETENTION + timedelta(hours=past_retention_by_hours)
++    for _, _, folder, scope in ow.EXTRA_EVENT_LOGS:                      # the strategies still write their status by then
++        remote.files[("a1", f"{folder}/ledger_status.json")] = sentinel(scope, checked=iso(now - timedelta(minutes=10)))
++    return ow.Context(remote, now, previous or {})
+ 
+ 
+ def test_strategy_event_notice_a_pruned_record_never_hides_an_owed_second_message_or_proves_a_delivery():
+@@ -2181,7 +2192,7 @@ def test_tabs_ignores_the_retired_old_trend_strategy_even_with_a_wrong_tab_name_
+ 
+ def test_event_log_checks_do_not_read_a_retired_strategys_history():
+     """f-97：停用策略（舊趨勢、動能）的歷史事件（送達證據早被清掉）不能讓事件類檢查誤報。"""
+-    assert [key for key, _ in ow._a1_event_logs()] == ["btc-competition"]
++    assert [key for key, _ in ow._a1_event_logs()] == ["btc-competition", "trend-meteor", "eth-dual-ema"]
+     stale = events_remote(seykota=[event("PROTECTION_UNVERIFIED", event_id="OLD1")],      # 沒有送達證據、不在 delivered 裡
+                           momentum=[event("PROTECTION_UNVERIFIED", event_id="OLD2")])
+     assert ow.check_safe_halt_notice(ctx(stale)).state == ow.WAITING
+@@ -2609,3 +2620,143 @@ def test_eth_rebalance_leaving_to_waiting_and_back_is_a_new_visit(tmp_path):
+     assert rounds.run(ETH_JAN + timedelta(hours=1)) == [] and rounds.item("a1")["state"] == ow.WAITING
+     rounds.files[("a1", ETH_A1)] = eth_doc(phase="closed", year=2028, outcome="below_threshold")
+     assert len(rounds.run(ETH_JAN + timedelta(hours=2))) == 1 and rounds.item("a1")["key"] == "2028-closed-below_threshold#2"
++
++
++@pytest.mark.parametrize(("key", "name"), [("trend-meteor", "競賽策略・流星版"), ("eth-dual-ema", "ETH雙均線組合")])
++def test_the_first_notice_of_the_other_live_strategies_is_watched(key, name):
++    """f-108: 流星版與 ETH雙均線組合的事件也要看得到，不只競賽策略。"""
++    e = event("PROTECTION_UNVERIFIED", hours=3, event_id="x1")
++    unsent = ow.check_safe_halt_notice(ctx(events_remote(**{key: [e]})))
++    assert unsent.state == ow.FAILED and name in unsent.evidence[0]
++    sent = ow.check_safe_halt_notice(ctx(events_remote(delivered={key: ["x1"]}, **{key: [e]})))
++    assert sent.state == ow.OBSERVED and sent.needs_human and "第一則已送出" in sent.evidence[0]
++
++
++def test_the_first_notice_is_the_earliest_one_whichever_strategy_sent_it():
++    r = events_remote(competition=[event("PROTECTION_UNVERIFIED", hours=2, event_id="late")],
++                      **{"eth-dual-ema": [event("PROTECTION_UNVERIFIED", hours=5, event_id="early")]},
++                      delivered={"btc-competition": ["late"], "eth-dual-ema": ["early"]})
++    result = ow.check_safe_halt_notice(ctx(r))
++    assert result.key == "late+eth-dual-ema:early"
++    assert [line.split("：")[0] for line in result.evidence] == ["競賽策略", "ETH雙均線組合"]
++
++
++def test_no_log_yet_is_waiting_but_a_missing_directory_is_not():
++    r = events_remote()                                                  # no event log for the two, their status files are there
++    assert ow.check_safe_halt_notice(ctx(r)).state == ow.WAITING
++    for _, _, folder, _ in ow.EXTRA_EVENT_LOGS:
++        broken = events_remote()
++        del broken.files[("a1", f"{folder}/ledger_status.json")]
++        with pytest.raises(ow.RemoteFileMissing):
++            ow.check_safe_halt_notice(ctx(broken))
++    gone = events_remote()                                               # the competition log still has to exist
++    del gone.files[("a1", ow.audit("btc-competition", "fleet_event_log.jsonl"))]
++    with pytest.raises(ow.RemoteFileMissing):
++        ow.check_safe_halt_notice(ctx(gone))
++
++
++@pytest.mark.parametrize("status", [
++    "", "{}", "not json", "[]",
++    sentinel("some-other-scope"),
++    sentinel("real-ledger-vs-exchange", value="OK"),
++    sentinel("real-ledger-vs-exchange", checked=iso(NOW - timedelta(days=2))),
++    sentinel("real-ledger-vs-exchange", checked=iso(NOW + timedelta(hours=2))),
++])
++def test_a_status_file_that_is_not_current_and_its_own_does_not_vouch_for_a_missing_log(status):
++    r = events_remote()
++    r.files[("a1", f"{ow.EXTRA_EVENT_LOGS[0][2]}/ledger_status.json")] = status
++    with pytest.raises(ow.RemoteError):
++        ow.check_safe_halt_notice(ctx(r))
++
++
++def test_a_log_that_was_read_before_and_is_gone_is_not_no_events():
++    e = event("PROTECTION_UNVERIFIED", hours=3, event_id="m1")
++    first = ow.check_safe_halt_notice(ctx(events_remote(delivered={"trend-meteor": ["m1"]}, **{"trend-meteor": [e]})))
++    assert first.extra["logs_read"] == ["trend-meteor"]
++    with pytest.raises(ow.RemoteFileMissing):
++        ow.check_safe_halt_notice(ctx(events_remote(), previous=first.extra))
++
++
++def test_five_notices_of_one_strategy_do_not_hide_another_strategys():
++    competition = [event("PROTECTION_UNVERIFIED", hours=20 - n, event_id=f"b{n}") for n in range(6)]
++    unsent = event("PROTECTION_UNVERIFIED", hours=3, event_id="m1")
++    r = events_remote(delivered={"btc-competition": [f"b{n}" for n in range(6)]}, competition=competition, **{"eth-dual-ema": [unsent]})
++    result = ow.check_safe_halt_notice(ctx(r))
++    assert result.state == ow.FAILED and result.key == "overdue:eth-dual-ema:m1"
++    assert len(result.evidence) == 6                                      # the competition's earliest five, and ETH's
++
++
++def test_another_strategys_first_notice_is_not_silenced_by_an_earlier_acknowledgement():
++    competition = [event("PROTECTION_UNVERIFIED", hours=9, event_id="same")]
++    before = ow.check_safe_halt_notice(ctx(events_remote(delivered={"btc-competition": ["same"]}, competition=competition)))
++    later = events_remote(delivered={"btc-competition": ["same"], "trend-meteor": ["same"]}, competition=competition,
++                          **{"trend-meteor": [event("PROTECTION_UNVERIFIED", hours=2, event_id="same")]})
++    after = ow.check_safe_halt_notice(ctx(later, previous=before.extra))
++    assert before.key == "same" and after.key == "same+trend-meteor:same"
++    assert set(after.extra["proven"]) == {"same", "trend-meteor:same"}
++    assert ow.check_safe_halt_notice(ctx(later, previous=after.extra)).key == after.key     # stable on a re-read
++
++
++def safe_halt(remote, state):
++    check = next(c for c in ow.CHECKS if c.id == "safe-halt-notice")
++    return ow.run_checks(remote, NOW, {"items": state}, [check])
++
++
++def test_a_log_read_in_a_run_that_then_failed_still_counts_as_read():
++    meteor = [event("PROTECTION_UNVERIFIED", hours=3, event_id="m1")]
++    broken = events_remote(**{"trend-meteor": meteor})
++    del broken.files[("a1", f"{ow.EXTRA_EVENT_LOGS[1][2]}/ledger_status.json")]     # ETH, read after the meteor log, fails
++    state = safe_halt(broken, {})
++    assert state["safe-halt-notice"]["state"] == ow.ERROR and state["safe-halt-notice"]["extra"]["logs_read"] == ["trend-meteor"]
++    state = safe_halt(events_remote(), state)                                        # ETH is back, the meteor log is gone
++    assert state["safe-halt-notice"]["state"] == ow.ERROR and "trend-meteor" in state["safe-halt-notice"]["summary"]
++
++
++def test_the_notice_and_the_report_show_the_strategy_that_caused_the_result():
++    competition = [event("PROTECTION_UNVERIFIED", hours=20 - n, event_id=f"b{n}") for n in range(5)]
++    sent = {"btc-competition": [f"b{n}" for n in range(5)]}
++    eth = [event("PROTECTION_UNVERIFIED", hours=3, event_id="m1")]
++    entry = safe_halt(events_remote(delivered=sent, competition=competition, **{"eth-dual-ema": eth}), {})["safe-halt-notice"]
++    assert entry["state"] == ow.FAILED
++    for text in (ow.notice_for(entry), ow.report({"items": {"safe-halt-notice": entry}})):
++        assert "ETH雙均線組合" in text and "還沒有送出紀錄" in text
++
++
++def test_after_an_acknowledgement_another_strategys_first_notice_is_told_and_shown():
++    competition = [event("PROTECTION_UNVERIFIED", hours=20 - n, event_id=f"b{n}") for n in range(5)]
++    sent = {"btc-competition": [f"b{n}" for n in range(5)]}
++    state = safe_halt(events_remote(delivered=sent, competition=competition), {})
++    entry = state["safe-halt-notice"]
++    entry["acked_key"] = entry["notified_key"] = f"{entry['state']}:{entry['key']}"
++    assert ow.notice_for(safe_halt(events_remote(delivered=sent, competition=competition), state)["safe-halt-notice"]) is None
++    later = events_remote(delivered={**sent, "eth-dual-ema": ["m1"]}, competition=competition,
++                          **{"eth-dual-ema": [event("PROTECTION_UNVERIFIED", hours=3, event_id="m1")]})
++    entry = safe_halt(later, state)["safe-halt-notice"]
++    assert "ETH雙均線組合" in ow.notice_for(entry)
++    assert "ETH雙均線組合" in ow.report({"items": {"safe-halt-notice": entry}})
++
++
++def test_every_failing_strategy_is_named_even_when_one_has_enough_failures_to_fill_the_lines():
++    competition = [event("PROTECTION_UNVERIFIED", hours=20 - n, event_id=f"b{n}") for n in range(4)]
++    eth = [event("PROTECTION_UNVERIFIED", hours=3, event_id="m1")]
++    entry = safe_halt(events_remote(competition=competition, **{"eth-dual-ema": eth}), {})["safe-halt-notice"]
++    assert entry["state"] == ow.FAILED and "競賽策略 4 則、ETH雙均線組合 1 則" in entry["summary"]
++    assert [line.split("：")[0] for line in entry["evidence"][:2]] == ["競賽策略", "ETH雙均線組合"]
++    for text in (ow.notice_for(entry), ow.report({"items": {"safe-halt-notice": entry}})):
++        assert "・ETH雙均線組合" in text or "    ETH雙均線組合" in text
++
++
++def test_every_strategy_waiting_for_the_operators_confirmation_is_shown():
++    old = {"btc-competition": iso(NOW - timedelta(hours=10))}
++    old["eth-dual-ema"] = old["btc-competition"]
++    competition = [event("PROTECTION_UNVERIFIED", hours=5, event_id="b1"), event("PROTECTION_UNVERIFIED", hours=12, event_id="b0")]
++    eth = [event("PROTECTION_UNVERIFIED", hours=5, event_id="e1"), event("PROTECTION_UNVERIFIED", hours=12, event_id="e0")]
++    meteor = [event("PROTECTION_UNVERIFIED", hours=5, event_id="m1")]
++    r = events_remote(delivered={"btc-competition": ["b0", "b1"], "eth-dual-ema": ["e0", "e1"], "trend-meteor": ["m1"]}, baseline=old,
++                      competition=competition, **{"eth-dual-ema": eth, "trend-meteor": meteor})
++    entry = safe_halt(r, {})["safe-halt-notice"]
++    assert entry["state"] == ow.OBSERVED and "競賽策略 1 則、ETH雙均線組合 1 則" in entry["summary"]
++    shown = entry["evidence"][:3]
++    assert {line.split("：")[0] for line in shown} == {"競賽策略", "競賽策略・流星版", "ETH雙均線組合"}
++    assert sum("無法證明" in line for line in shown) == 2
++
