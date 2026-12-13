@@ -273,3 +273,52 @@ def test_run_reports_write_failure_without_raising(tmp_path, monkeypatch):
     doc = run(_momentum_params(_FakeClient()), tmp_path / "x.json", now=_NOW)
     assert doc["fetch_status"]["complete"] is False
     assert any(e["section"] == "write" for e in doc["fetch_status"]["errors"])
+
+
+_GOOD_FILL = {"id": 1, "orderId": 2, "symbol": "GPSUSDT", "side": "BUY", "price": "1", "qty": "1", "time": _NOW_MS}
+_GOOD_POSITION = {"symbol": "GPSUSDT", "positionAmt": "1"}
+_GOOD_ORDER = {"orderId": 9, "symbol": "GPSUSDT"}
+
+
+@pytest.mark.parametrize(("override", "bad", "section"), [
+    ("balance", {}, "balance"),
+    ("balance", [], "balance"),
+    ("balance", [{"asset": "BTC", "balance": "1"}], "balance"),
+    ("balance", [{"asset": "USDT", "availableBalance": "1", "crossUnPnl": "0"}], "balance"),
+    ("balance", [{"asset": "USDT", "balance": "nan", "availableBalance": "1", "crossUnPnl": "0"}], "balance"),
+    ("positions", {}, "positions"),
+    ("positions", "", "positions"),
+    ("positions", None, "positions"),
+    ("positions", [None], "positions"),
+    ("positions", [{"symbol": "GPSUSDT"}], "positions"),
+    ("positions", [{**_GOOD_POSITION, "positionAmt": ""}], "positions"),
+    ("positions", [{**_GOOD_POSITION, "positionAmt": "abc"}], "positions"),
+    ("positions", [{**_GOOD_POSITION, "positionAmt": True}], "positions"),
+    ("positions", [{**_GOOD_POSITION, "symbol": " "}], "positions"),
+    ("open_orders", {}, "open_orders"),
+    ("open_orders", {"code": 0}, "open_orders"),
+    ("open_orders", [{"symbol": "GPSUSDT"}], "open_orders"),
+    ("open_orders", [{**_GOOD_ORDER, "orderId": "x"}], "open_orders"),
+    ("open_orders", [{"orderId": 9}], "open_orders"),
+    ("open_algo_orders", {}, "open_orders"),
+    ("open_algo_orders", [{"symbol": "GPSUSDT"}], "open_orders"),
+    ("trades", {"GPSUSDT": {}}, "fills"),
+    ("trades", {"GPSUSDT": [{**_GOOD_FILL, "qty": None}]}, "fills"),
+    ("trades", {"GPSUSDT": [{**_GOOD_FILL, "price": "inf"}]}, "fills"),
+    ("trades", {"GPSUSDT": [{**_GOOD_FILL, "orderId": -1}]}, "fills"),
+    ("trades", {"GPSUSDT": [{**_GOOD_FILL, "side": ""}]}, "fills"),
+])
+def test_a_malformed_answer_is_an_incomplete_snapshot_not_nothing_there(override, bad, section):
+    document = fetch(_momentum_params(_FakeClient(**{override: bad})), now=_NOW)
+    assert document["fetch_status"]["complete"] is False
+    assert [(e["section"], e["error_type"]) for e in document["fetch_status"]["errors"]] == [(section, "MalformedResponse")]
+    result = exchange_ledger_compare(exchange_state=document, ledger_events=[], now=_NOW, is_paper=lambda _e: False,
+                                     norm_symbol=lambda s: s, open_event_types={"trade_open"})
+    assert result["value"] == "UNKNOWN"
+
+
+def test_well_formed_empty_answers_are_a_real_nothing_there():
+    document = fetch(_momentum_params(_FakeClient(positions=[], open_orders=[], open_algo_orders=[], trades={"GPSUSDT": []})), now=_NOW)
+    assert document["fetch_status"]["complete"] is True
+    assert document["positions"] == [] and document["open_orders"] == [] and document["fills"] == []
+

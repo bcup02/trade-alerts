@@ -16,6 +16,11 @@ Each exchange section is fetched in its own ``try``/``except``; a failure is
 recorded in ``fetch_status.errors`` and the document is still returned /
 written.  :func:`run` never raises.
 
+A response that is not the documented shape fails its section (``MalformedResponse``): it must never be written down as
+"no position", "no open order" or "no fill" with ``fetch_status.complete`` true.  A well-formed empty list is a real
+"nothing there".  Note that the toolkit's ``open_algo_orders()`` turns a response it cannot read into ``[]`` before this
+module sees it; an adapter that needs that closed passes a client whose ``open_algo_orders`` reads the raw response.
+
 The written document is ``reconcile-source/v1`` -- the same schema
 ``trade_alerts.ledger_reconcile.exchange_ledger_compare`` consumes.  It always
 carries ``symbols_queried`` and ``fills_possibly_truncated`` (a harmless
@@ -24,6 +29,7 @@ superset for the single-symbol consumer; the comparator ignores unknown keys).
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -92,28 +98,69 @@ class BinanceReconcileParams:
     user_trades_limit: int = 1000
 
 
+class MalformedResponse(ValueError):
+    """The exchange answered with something that is not the documented shape."""
+
+
+def _rows(payload: Any, what: str) -> list[dict[str, Any]]:
+    if not isinstance(payload, list) or not all(isinstance(row, dict) for row in payload):
+        raise MalformedResponse(f"{what} is not a list of objects")
+    return payload
+
+
+def _number(row: dict[str, Any], key: str, what: str) -> float:
+    """A present, finite number (Binance sends decimal strings).  A missing or unreadable value is never read as zero."""
+    value = row.get(key)
+    if not isinstance(value, bool):
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            pass
+        else:
+            if math.isfinite(number):
+                return number
+    raise MalformedResponse(f"{what}: {key} is missing or not a finite number")
+
+
+def _symbol(row: dict[str, Any], what: str) -> str:
+    value = row.get("symbol")
+    if not isinstance(value, str) or not value.strip():
+        raise MalformedResponse(f"{what} has a row without a symbol")
+    return value
+
+
+def _identifier(value: Any, what: str) -> Any:
+    """An exchange id: a non-negative integer, or a string of digits."""
+    if type(value) is int and value >= 0:
+        return value
+    if isinstance(value, str) and value.isascii() and value.isdigit():
+        return value
+    raise MalformedResponse(f"{what} has a row without a usable id")
+
+
 def _balance_block(client: Any) -> dict[str, Any]:
-    for row in client.account_balance():
+    for row in _rows(client.account_balance(), "balance"):
         if row.get("asset") == "USDT":
             return {
                 "asset": "USDT",
-                "wallet_balance": to_number(row.get("balance")),
-                "available_balance": to_number(row.get("availableBalance")),
-                "unrealized_pnl": to_number(row.get("crossUnPnl")),
+                "wallet_balance": _number(row, "balance", "balance"),
+                "available_balance": _number(row, "availableBalance", "balance"),
+                "unrealized_pnl": _number(row, "crossUnPnl", "balance"),
                 "update_time_ms": row.get("updateTime"),
             }
-    return {"asset": "USDT", "wallet_balance": None, "available_balance": None,
-            "unrealized_pnl": None, "update_time_ms": None}
+    # the futures balance endpoint lists USDT even when it holds nothing
+    raise MalformedResponse("balance has no USDT row")
 
 
 def position_rows(client: Any, params: BinanceReconcileParams) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
-    for p in client.position_information(params.scope_symbol):
-        amt = to_number(p.get("positionAmt")) or 0.0
+    for p in _rows(client.position_information(params.scope_symbol), "positions"):
+        symbol = _symbol(p, "positions")
+        amt = _number(p, "positionAmt", "positions")
         if amt == 0.0:
             continue
         rows.append({
-            "symbol": params.to_ledger_symbol(p.get("symbol")),
+            "symbol": params.to_ledger_symbol(symbol),
             "side": "long" if amt > 0 else "short",
             "quantity": abs(amt),
             "entry_price": to_number(p.get("entryPrice")),
@@ -150,16 +197,21 @@ def fill_rows(
     rows: list[dict[str, Any]] = []
     truncated = False
     for native in query_native:
-        trades = client.user_trades(native, start_time_ms=since_ms, limit=limit)
+        trades = _rows(client.user_trades(native, start_time_ms=since_ms, limit=limit), "fills")
         truncated = truncated or len(trades) >= limit
         for t in trades:
+            _identifier(t.get("id"), "fills")
+            _identifier(t.get("orderId"), "fills")
+            if str(t.get("side") or "").upper() not in ("BUY", "SELL"):
+                raise MalformedResponse("fills has a row without a side")
+            quantity, price = _number(t, "qty", "fills"), _number(t, "price", "fills")
             rows.append({
                 "trade_id": t.get("id"),
                 "order_id": t.get("orderId"),
                 "symbol": params.to_ledger_symbol(t.get("symbol")) or params.to_ledger_symbol(native),
                 "side": (t.get("side") or "").lower() or None,
-                "price": to_number(t.get("price")),
-                "quantity": to_number(t.get("qty")),
+                "price": price,
+                "quantity": quantity,
                 "quote_quantity": to_number(t.get("quoteQty")),
                 "realized_pnl": to_number(t.get("realizedPnl")),
                 "commission": to_number(t.get("commission")),
@@ -175,12 +227,14 @@ def fill_rows(
 def _order_rows(client: Any, params: BinanceReconcileParams) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for kind, getter in (("order", client.open_orders), ("algo", client.open_algo_orders)):
-        for o in getter(params.scope_symbol):
+        for o in _rows(getter(params.scope_symbol), "open_orders"):
+            order_id = _identifier(o.get("orderId") if o.get("orderId") is not None else o.get("algoId"), "open_orders")
+            symbol = _symbol(o, "open_orders")
             out.append({
                 "kind": kind,
-                "order_id": o.get("orderId") or o.get("algoId"),
+                "order_id": order_id,
                 "client_id": o.get("clientOrderId") or o.get("clientAlgoId"),
-                "symbol": params.to_ledger_symbol(o.get("symbol")),
+                "symbol": params.to_ledger_symbol(symbol),
                 # An algo row's type is ``orderType`` (verified on demo-fapi
                 # 2026-09-02); ``type`` is the plain-order field, ``algoType``
                 # is only the CONDITIONAL/... family.

@@ -1493,3 +1493,46 @@ def test_expiry_never_hides_an_unmatched_exchange_fill():
     doc = exchange_ledger_compare(snap, _flat_ledger(_pending("t1", event_time="2026-08-01T00:00:00Z")),
                                   is_paper=_paper, norm_symbol=norm_symbol_plain, now=NOW)
     assert doc["value"] == "DIVERGED" and doc["evidence"]["unmatched_exchange_fills"]
+
+
+@pytest.mark.parametrize("location", [
+    "https://evil.example/echo", "http://x/echo", "https://user:pw@x/echo", "/relative",
+    "https://script.googleusercontent.com/echo",  # only script.google.com may hop to the content host
+])
+def test_fetch_refuses_a_redirect_elsewhere(monkeypatch, location):
+    gets: list = []
+    monkeypatch.setattr(lr.requests, "post", lambda *a, **k: _Resp(status_code=302, headers={"Location": location}))
+    monkeypatch.setattr(lr.requests, "get", lambda url, **k: gets.append(url) or _Resp(text=_OK_BODY))
+    rows, err = fetch_sheet_rows(sheet_name="S", url="https://x/exec", secret="s", attempts=1)
+    assert rows is None and err == "receiver_redirect_not_allowed"
+    assert gets == []
+
+
+def test_fetch_checks_the_second_hop_and_follows_none_by_itself(monkeypatch):
+    seen: list = []
+
+    def _get(url, **kwargs):
+        seen.append((url, kwargs.get("allow_redirects")))
+        return _Resp(status_code=302, headers={"Location": "https://evil.example/2"})
+
+    monkeypatch.setattr(lr.requests, "post", lambda *a, **k: _Resp(
+        status_code=302, headers={"Location": "https://script.googleusercontent.com/echo"}))
+    monkeypatch.setattr(lr.requests, "get", _get)
+    rows, err = fetch_sheet_rows(sheet_name="S", url="https://script.google.com/macros/s/x/exec", secret="s", attempts=1)
+    assert rows is None and err == "receiver_redirect_not_allowed"
+    assert seen == [("https://script.googleusercontent.com/echo", False)]
+
+
+def test_fetch_refuses_a_307_with_a_plausible_body(monkeypatch):
+    monkeypatch.setattr(lr.requests, "post", lambda *a, **k: _Resp(status_code=307, text=_OK_BODY))
+    rows, err = fetch_sheet_rows(sheet_name="S", url="https://x/exec", secret="s", attempts=1)
+    assert rows is None and err == "receiver_unexpected_status"
+
+
+def test_fetch_never_sends_the_secret_to_a_plain_http_url(monkeypatch):
+    def _boom(*a, **k):
+        raise AssertionError("must not request")
+
+    monkeypatch.setattr(lr.requests, "post", _boom)
+    rows, err = fetch_sheet_rows(sheet_name="S", url="http://x/exec", secret="s")
+    assert rows is None and err == "SHEETS_SYNC_URL must be https"
