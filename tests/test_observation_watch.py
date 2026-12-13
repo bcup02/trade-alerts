@@ -289,16 +289,24 @@ def event(code, tier="R3", hours=3, test=False, event_id=None):
     return row
 
 
+def sentinel(scope, value="RECONCILED", checked=None):
+    return json.dumps({"scope": scope, "value": value, "checked_at": checked or iso(NOW - timedelta(minutes=10))})
+
+
 def events_remote(delivered=None, ai_pending=None, baseline=None, competition=None, **by_strategy):
     r = FakeRemote()
     if competition is not None:
         by_strategy["btc-competition"] = competition
     for key in ("seykota", "momentum", "btc-competition"):
         put(r, "a1", key, "fleet_event_log.jsonl", by_strategy.get(key, []), jsonl=True)
+    for key, _, folder, scope in ow.EXTRA_EVENT_LOGS:
+        r.files[("a1", f"{folder}/ledger_status.json")] = sentinel(scope)
+        if key in by_strategy:                                       # the log exists only once there has been an event
+            r.files[("a1", f"{folder}/fleet_event_log.jsonl")] = "".join(json.dumps(row) + "\n" for row in by_strategy[key])
     export = {key: {"baseline_at": (baseline or {}).get(key, "2026-09-23T19:10:05+00:00"),
                     "delivered": {e: iso(NOW - timedelta(hours=1)) for e in (delivered or {}).get(key, [])},
                     **({"ai_pending": ai_pending[key]} if ai_pending and key in ai_pending else {})}
-              for key in ("seykota", "momentum", "btc-competition")}
+              for key in ("seykota", "momentum", "btc-competition", "trend-meteor", "eth-dual-ema")}
     r.files[("a1", "/var/lib/ops-notify/state.json")] = json.dumps({"_export": export})
     return r
 
@@ -1956,7 +1964,10 @@ def NOW_AT(hours):
 
 def aged_ctx(remote, *, past_retention_by_hours, previous=None):
     """Context whose clock is ``past_retention_by_hours`` after an event recorded 2 h before NOW has been around for the retention (negative = still inside)."""
-    return ow.Context(remote, NOW - timedelta(hours=2) + ow.DELIVERY_RECORD_RETENTION + timedelta(hours=past_retention_by_hours), previous or {})
+    now = NOW - timedelta(hours=2) + ow.DELIVERY_RECORD_RETENTION + timedelta(hours=past_retention_by_hours)
+    for _, _, folder, scope in ow.EXTRA_EVENT_LOGS:                      # the strategies still write their status by then
+        remote.files[("a1", f"{folder}/ledger_status.json")] = sentinel(scope, checked=iso(now - timedelta(minutes=10)))
+    return ow.Context(remote, now, previous or {})
 
 
 def test_strategy_event_notice_a_pruned_record_never_hides_an_owed_second_message_or_proves_a_delivery():
@@ -2181,7 +2192,7 @@ def test_tabs_ignores_the_retired_old_trend_strategy_even_with_a_wrong_tab_name_
 
 def test_event_log_checks_do_not_read_a_retired_strategys_history():
     """f-97：停用策略（舊趨勢、動能）的歷史事件（送達證據早被清掉）不能讓事件類檢查誤報。"""
-    assert [key for key, _ in ow._a1_event_logs()] == ["btc-competition"]
+    assert [key for key, _ in ow._a1_event_logs()] == ["btc-competition", "trend-meteor", "eth-dual-ema"]
     stale = events_remote(seykota=[event("PROTECTION_UNVERIFIED", event_id="OLD1")],      # 沒有送達證據、不在 delivered 裡
                           momentum=[event("PROTECTION_UNVERIFIED", event_id="OLD2")])
     assert ow.check_safe_halt_notice(ctx(stale)).state == ow.WAITING
@@ -2609,3 +2620,143 @@ def test_eth_rebalance_leaving_to_waiting_and_back_is_a_new_visit(tmp_path):
     assert rounds.run(ETH_JAN + timedelta(hours=1)) == [] and rounds.item("a1")["state"] == ow.WAITING
     rounds.files[("a1", ETH_A1)] = eth_doc(phase="closed", year=2028, outcome="below_threshold")
     assert len(rounds.run(ETH_JAN + timedelta(hours=2))) == 1 and rounds.item("a1")["key"] == "2028-closed-below_threshold#2"
+
+
+@pytest.mark.parametrize(("key", "name"), [("trend-meteor", "競賽策略・流星版"), ("eth-dual-ema", "ETH雙均線組合")])
+def test_the_first_notice_of_the_other_live_strategies_is_watched(key, name):
+    """f-108: 流星版與 ETH雙均線組合的事件也要看得到，不只競賽策略。"""
+    e = event("PROTECTION_UNVERIFIED", hours=3, event_id="x1")
+    unsent = ow.check_safe_halt_notice(ctx(events_remote(**{key: [e]})))
+    assert unsent.state == ow.FAILED and name in unsent.evidence[0]
+    sent = ow.check_safe_halt_notice(ctx(events_remote(delivered={key: ["x1"]}, **{key: [e]})))
+    assert sent.state == ow.OBSERVED and sent.needs_human and "第一則已送出" in sent.evidence[0]
+
+
+def test_the_first_notice_is_the_earliest_one_whichever_strategy_sent_it():
+    r = events_remote(competition=[event("PROTECTION_UNVERIFIED", hours=2, event_id="late")],
+                      **{"eth-dual-ema": [event("PROTECTION_UNVERIFIED", hours=5, event_id="early")]},
+                      delivered={"btc-competition": ["late"], "eth-dual-ema": ["early"]})
+    result = ow.check_safe_halt_notice(ctx(r))
+    assert result.key == "late+eth-dual-ema:early"
+    assert [line.split("：")[0] for line in result.evidence] == ["競賽策略", "ETH雙均線組合"]
+
+
+def test_no_log_yet_is_waiting_but_a_missing_directory_is_not():
+    r = events_remote()                                                  # no event log for the two, their status files are there
+    assert ow.check_safe_halt_notice(ctx(r)).state == ow.WAITING
+    for _, _, folder, _ in ow.EXTRA_EVENT_LOGS:
+        broken = events_remote()
+        del broken.files[("a1", f"{folder}/ledger_status.json")]
+        with pytest.raises(ow.RemoteFileMissing):
+            ow.check_safe_halt_notice(ctx(broken))
+    gone = events_remote()                                               # the competition log still has to exist
+    del gone.files[("a1", ow.audit("btc-competition", "fleet_event_log.jsonl"))]
+    with pytest.raises(ow.RemoteFileMissing):
+        ow.check_safe_halt_notice(ctx(gone))
+
+
+@pytest.mark.parametrize("status", [
+    "", "{}", "not json", "[]",
+    sentinel("some-other-scope"),
+    sentinel("real-ledger-vs-exchange", value="OK"),
+    sentinel("real-ledger-vs-exchange", checked=iso(NOW - timedelta(days=2))),
+    sentinel("real-ledger-vs-exchange", checked=iso(NOW + timedelta(hours=2))),
+])
+def test_a_status_file_that_is_not_current_and_its_own_does_not_vouch_for_a_missing_log(status):
+    r = events_remote()
+    r.files[("a1", f"{ow.EXTRA_EVENT_LOGS[0][2]}/ledger_status.json")] = status
+    with pytest.raises(ow.RemoteError):
+        ow.check_safe_halt_notice(ctx(r))
+
+
+def test_a_log_that_was_read_before_and_is_gone_is_not_no_events():
+    e = event("PROTECTION_UNVERIFIED", hours=3, event_id="m1")
+    first = ow.check_safe_halt_notice(ctx(events_remote(delivered={"trend-meteor": ["m1"]}, **{"trend-meteor": [e]})))
+    assert first.extra["logs_read"] == ["trend-meteor"]
+    with pytest.raises(ow.RemoteFileMissing):
+        ow.check_safe_halt_notice(ctx(events_remote(), previous=first.extra))
+
+
+def test_five_notices_of_one_strategy_do_not_hide_another_strategys():
+    competition = [event("PROTECTION_UNVERIFIED", hours=20 - n, event_id=f"b{n}") for n in range(6)]
+    unsent = event("PROTECTION_UNVERIFIED", hours=3, event_id="m1")
+    r = events_remote(delivered={"btc-competition": [f"b{n}" for n in range(6)]}, competition=competition, **{"eth-dual-ema": [unsent]})
+    result = ow.check_safe_halt_notice(ctx(r))
+    assert result.state == ow.FAILED and result.key == "overdue:eth-dual-ema:m1"
+    assert len(result.evidence) == 6                                      # the competition's earliest five, and ETH's
+
+
+def test_another_strategys_first_notice_is_not_silenced_by_an_earlier_acknowledgement():
+    competition = [event("PROTECTION_UNVERIFIED", hours=9, event_id="same")]
+    before = ow.check_safe_halt_notice(ctx(events_remote(delivered={"btc-competition": ["same"]}, competition=competition)))
+    later = events_remote(delivered={"btc-competition": ["same"], "trend-meteor": ["same"]}, competition=competition,
+                          **{"trend-meteor": [event("PROTECTION_UNVERIFIED", hours=2, event_id="same")]})
+    after = ow.check_safe_halt_notice(ctx(later, previous=before.extra))
+    assert before.key == "same" and after.key == "same+trend-meteor:same"
+    assert set(after.extra["proven"]) == {"same", "trend-meteor:same"}
+    assert ow.check_safe_halt_notice(ctx(later, previous=after.extra)).key == after.key     # stable on a re-read
+
+
+def safe_halt(remote, state):
+    check = next(c for c in ow.CHECKS if c.id == "safe-halt-notice")
+    return ow.run_checks(remote, NOW, {"items": state}, [check])
+
+
+def test_a_log_read_in_a_run_that_then_failed_still_counts_as_read():
+    meteor = [event("PROTECTION_UNVERIFIED", hours=3, event_id="m1")]
+    broken = events_remote(**{"trend-meteor": meteor})
+    del broken.files[("a1", f"{ow.EXTRA_EVENT_LOGS[1][2]}/ledger_status.json")]     # ETH, read after the meteor log, fails
+    state = safe_halt(broken, {})
+    assert state["safe-halt-notice"]["state"] == ow.ERROR and state["safe-halt-notice"]["extra"]["logs_read"] == ["trend-meteor"]
+    state = safe_halt(events_remote(), state)                                        # ETH is back, the meteor log is gone
+    assert state["safe-halt-notice"]["state"] == ow.ERROR and "trend-meteor" in state["safe-halt-notice"]["summary"]
+
+
+def test_the_notice_and_the_report_show_the_strategy_that_caused_the_result():
+    competition = [event("PROTECTION_UNVERIFIED", hours=20 - n, event_id=f"b{n}") for n in range(5)]
+    sent = {"btc-competition": [f"b{n}" for n in range(5)]}
+    eth = [event("PROTECTION_UNVERIFIED", hours=3, event_id="m1")]
+    entry = safe_halt(events_remote(delivered=sent, competition=competition, **{"eth-dual-ema": eth}), {})["safe-halt-notice"]
+    assert entry["state"] == ow.FAILED
+    for text in (ow.notice_for(entry), ow.report({"items": {"safe-halt-notice": entry}})):
+        assert "ETH雙均線組合" in text and "還沒有送出紀錄" in text
+
+
+def test_after_an_acknowledgement_another_strategys_first_notice_is_told_and_shown():
+    competition = [event("PROTECTION_UNVERIFIED", hours=20 - n, event_id=f"b{n}") for n in range(5)]
+    sent = {"btc-competition": [f"b{n}" for n in range(5)]}
+    state = safe_halt(events_remote(delivered=sent, competition=competition), {})
+    entry = state["safe-halt-notice"]
+    entry["acked_key"] = entry["notified_key"] = f"{entry['state']}:{entry['key']}"
+    assert ow.notice_for(safe_halt(events_remote(delivered=sent, competition=competition), state)["safe-halt-notice"]) is None
+    later = events_remote(delivered={**sent, "eth-dual-ema": ["m1"]}, competition=competition,
+                          **{"eth-dual-ema": [event("PROTECTION_UNVERIFIED", hours=3, event_id="m1")]})
+    entry = safe_halt(later, state)["safe-halt-notice"]
+    assert "ETH雙均線組合" in ow.notice_for(entry)
+    assert "ETH雙均線組合" in ow.report({"items": {"safe-halt-notice": entry}})
+
+
+def test_every_failing_strategy_is_named_even_when_one_has_enough_failures_to_fill_the_lines():
+    competition = [event("PROTECTION_UNVERIFIED", hours=20 - n, event_id=f"b{n}") for n in range(4)]
+    eth = [event("PROTECTION_UNVERIFIED", hours=3, event_id="m1")]
+    entry = safe_halt(events_remote(competition=competition, **{"eth-dual-ema": eth}), {})["safe-halt-notice"]
+    assert entry["state"] == ow.FAILED and "競賽策略 4 則、ETH雙均線組合 1 則" in entry["summary"]
+    assert [line.split("：")[0] for line in entry["evidence"][:2]] == ["競賽策略", "ETH雙均線組合"]
+    for text in (ow.notice_for(entry), ow.report({"items": {"safe-halt-notice": entry}})):
+        assert "・ETH雙均線組合" in text or "    ETH雙均線組合" in text
+
+
+def test_every_strategy_waiting_for_the_operators_confirmation_is_shown():
+    old = {"btc-competition": iso(NOW - timedelta(hours=10))}
+    old["eth-dual-ema"] = old["btc-competition"]
+    competition = [event("PROTECTION_UNVERIFIED", hours=5, event_id="b1"), event("PROTECTION_UNVERIFIED", hours=12, event_id="b0")]
+    eth = [event("PROTECTION_UNVERIFIED", hours=5, event_id="e1"), event("PROTECTION_UNVERIFIED", hours=12, event_id="e0")]
+    meteor = [event("PROTECTION_UNVERIFIED", hours=5, event_id="m1")]
+    r = events_remote(delivered={"btc-competition": ["b0", "b1"], "eth-dual-ema": ["e0", "e1"], "trend-meteor": ["m1"]}, baseline=old,
+                      competition=competition, **{"eth-dual-ema": eth, "trend-meteor": meteor})
+    entry = safe_halt(r, {})["safe-halt-notice"]
+    assert entry["state"] == ow.OBSERVED and "競賽策略 1 則、ETH雙均線組合 1 則" in entry["summary"]
+    shown = entry["evidence"][:3]
+    assert {line.split("：")[0] for line in shown} == {"競賽策略", "競賽策略・流星版", "ETH雙均線組合"}
+    assert sum("無法證明" in line for line in shown) == 2
+

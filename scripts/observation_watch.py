@@ -99,6 +99,16 @@ ETH_DATA_DIR = "/var/lib/eth-dual-ema"
 ETH_REBALANCE = {"a1": ("live", f"{ETH_DATA_DIR}/live/rebalance.json"), "dev": ("demo", f"{ETH_DATA_DIR}/demo/rebalance.json")}
 
 
+#: f-108: the strategies besides ``REPOS`` whose A1 event log the "first real notice" checks read.  Each entry is
+#: ``(ops-notify target key, name in notices, audit directory, scope of the ledger_status.json there)``.  The key is the target
+#: key of ops-notify's config, which is also its ``_export`` state key; the strategy writes its events and that status file
+#: into the same directory (``TREND_METEOR_AUDIT_DIR`` / ``ETH_AUDIT_DIR``).
+EXTRA_EVENT_LOGS = (("trend-meteor", "競賽策略・流星版", f"{V11_DIR}/meteor-audit", "real-ledger-vs-exchange"),
+                    ("eth-dual-ema", "ETH雙均線組合", "/opt/eth-dual-ema/audit", "eth-dual-ema-ledger-vs-exchange:account"))
+#: The status file beside a log that does not exist yet must have been written this recently to vouch for the directory.
+SENTINEL_FRESH_MINUTES = 24 * 60
+
+
 def _allowed_paths() -> frozenset[str]:
     """Exactly the files the checks below read -- nothing else under /opt, /var/lib or anywhere is readable."""
     paths = {"/var/lib/portfolio-query/my-crypto-bot/current.json", "/var/lib/ops-notify/state.json",
@@ -108,6 +118,7 @@ def _allowed_paths() -> frozenset[str]:
     paths |= {audit(key, "fleet_event_log.jsonl") for key in ("seykota", "momentum", "btc-competition")}
     paths |= {V11_STATE, V11_HEARTBEAT, V11_LEDGER_STATUS, V11_LEDGER}
     paths |= {path for _, path in ETH_REBALANCE.values()}
+    paths |= {f"{folder}/{name}" for _, _, folder, _ in EXTRA_EVENT_LOGS for name in ("fleet_event_log.jsonl", "ledger_status.json")}
     return frozenset(paths)
 
 
@@ -280,6 +291,7 @@ class Context:
     now: datetime
     previous: Mapping[str, Any] = field(default_factory=dict)   # this check's stored state from the last run
     confirmed: str = ""                                         # ``state:key`` the operator confirmed (``confirm``)
+    logs_read: set[str] = field(default_factory=set)            # event logs this run found (see ``_event_rows``)
 
 
 @dataclass
@@ -858,15 +870,43 @@ def check_reminders(ctx: Context) -> Result:
 
 
 def _a1_event_logs() -> list[tuple[str, str]]:
-    # 停用的策略（舊趨勢、動能）：歷史事件檔留在主機不刪，但不再當作觀察對象，免得舊事件因送達證據被清掉而誤報（進度頁 f-97）
-    return [(key, audit(key, "fleet_event_log.jsonl")) for key in ("btc-competition",)]
+    # 停用的策略（舊趨勢、動能、舊加密）：歷史事件檔留在主機不刪，但不再當作觀察對象，免得舊事件因送達證據被清掉而誤報（進度頁 f-97）
+    return ([(key, audit(key, "fleet_event_log.jsonl")) for key in ("btc-competition",)]
+            + [(key, f"{folder}/fleet_event_log.jsonl") for key, _, folder, _ in EXTRA_EVENT_LOGS])
+
+
+def _event_rows(ctx: Context, key: str, path: str) -> list[dict[str, Any]]:
+    """The events in one A1 log.  A log is only created by its first event, so for ``EXTRA_EVENT_LOGS`` a missing file
+    means "no event yet" -- but only while this check has never read that log, and the ``ledger_status.json`` beside it is
+    that strategy's own, readable and recent.  Otherwise the check says it is broken instead of waiting for ever."""
+    extra = {entry[0]: entry for entry in EXTRA_EVENT_LOGS}.get(key)
+    try:
+        text = ctx.remote.read("a1", path)
+    except RemoteFileMissing:
+        if extra is None or key in (ctx.previous.get("logs_read") or ()):
+            raise
+        sentinel = f"{extra[2]}/ledger_status.json"
+        status = load_json(ctx.remote, "a1", sentinel)
+        if not (status.get("scope") == extra[3] and status.get("value") in ("RECONCILED", "PENDING", "DIVERGED", "UNKNOWN")
+                and _fresh(parse_time(status.get("checked_at")), ctx.now, SENTINEL_FRESH_MINUTES)
+                and parse_time(status.get("checked_at")) <= ctx.now + timedelta(minutes=10)):
+            raise RemoteError(f"{path} is missing and {sentinel} is not a current status of this strategy")
+        return []
+    if extra is not None:
+        ctx.logs_read.add(key)
+    return list(jsonl(text))
+
+
+def _event_extra(ctx: Context, proven: Mapping[str, str]) -> dict[str, Any]:
+    seen = set(ctx.previous.get("logs_read") or ()) | ctx.logs_read
+    return {**_proven_extra(proven), **({"logs_read": sorted(seen)} if seen else {})}
 
 
 def _real_events(ctx: Context, after: datetime, *, codes: set[str] | None = None, not_codes: set[str] = frozenset(),
                  tiers: set[str] | None = None) -> list[tuple[str, dict[str, Any]]]:
     found = []
     for key, path in _a1_event_logs():
-        for event in jsonl(ctx.remote.read("a1", path)):
+        for event in _event_rows(ctx, key, path):
             moment = parse_time(event.get("recorded_at"))
             if not moment or moment <= after or is_test_event(event):
                 continue
@@ -876,11 +916,14 @@ def _real_events(ctx: Context, after: datetime, *, codes: set[str] | None = None
             if code in not_codes or (tiers is not None and event.get("risk_tier") not in tiers):
                 continue
             found.append((key, event))
-    return found
+    return sorted(found, key=lambda item: parse_time(item[1].get("recorded_at")))    # the first notice is the earliest, whichever strategy sent it
 
 
 EVENT_NOTICE_OVERDUE = timedelta(minutes=40)    # ops-notify polls every 10 minutes
 SECOND_MESSAGE_OVERDUE = timedelta(minutes=70)
+
+
+EVENT_LABELS = {**LABELS, **{key: name for key, name, _, _ in EXTRA_EVENT_LOGS}}
 
 
 def _strategy_event_result(ctx: Context, events: list[tuple[str, dict[str, Any]]], *, seen: str, ask: str) -> Result:
@@ -892,13 +935,22 @@ def _strategy_event_result(ctx: Context, events: list[tuple[str, dict[str, Any]]
     evidence, overdue, undelivered, unproven = [], [], [], []
     proven_before = _proven_before(ctx.previous)
     proven = dict(proven_before)
-    for key, event in events[:5]:
+    # Each strategy's earliest few are judged: one strategy's events must never push another's out of sight.
+    judged = [(name, event) for name, _ in _a1_event_logs() for event in [e for k, e in events if k == name][:5]]
+    idents: dict[str, str] = {}                  # strategy -> its first notice; a strategy appearing changes the result key
+    late: list[str] = []
+    lines: list[tuple[str, int]] = []            # (strategy, how much it matters) per evidence line
+    for key, event in judged:
+        # the competition's ids stay bare, as acknowledged and remembered by earlier runs
+        ident = str(event.get("event_id")) if key == "btc-competition" else f"{key}:{event.get('event_id')}"
+        idents.setdefault(key, ident)
+        before, before_undelivered, before_unproven = len(overdue), len(undelivered), len(unproven)
         target = exported.get(key) if isinstance(exported.get(key), Mapping) else {}
         delivered = (target.get("delivered") or {}).get(event.get("event_id"))
         owed = (target.get("ai_pending") or {}).get(event.get("event_id"))
         at = parse_time(event.get("recorded_at"))
         baseline = parse_time(target.get("baseline_at"))
-        label = f"{LABELS[key]}：{event.get('code')}（事件 {taipei(at)} 台北）"
+        label = f"{EVENT_LABELS[key]}：{event.get('code')}（事件 {taipei(at)} 台北）"
         if delivered and (baseline is None or at <= baseline):
             # ops-notify marks every notice that already exists when it first sees a target as 'delivered' WITHOUT sending
             # (export_relay.py, to avoid re-sending old notices); such a mark is not evidence that anything went out.
@@ -911,8 +963,8 @@ def _strategy_event_result(ctx: Context, events: list[tuple[str, dict[str, Any]]
             if owed and ctx.now - (parse_time(owed) or ctx.now) > SECOND_MESSAGE_OVERDUE:
                 overdue.append(label)
                 evidence.append(label + f"；第二則送失敗重試中，自 {owed} 起（第一則的送出紀錄已超過保留期限被清掉）")
-            elif str(event.get("event_id")) in proven_before:
-                evidence.append(label + f"；第一則：先前已查到送出紀錄（{proven_before[str(event.get('event_id'))]}），現在紀錄超過保留期限（14 天）被清掉")
+            elif ident in proven_before:
+                evidence.append(label + f"；第一則：先前已查到送出紀錄（{proven_before[ident]}），現在紀錄超過保留期限（14 天）被清掉")
             else:
                 unproven.append(label)
                 evidence.append(label + "；第一則：送出紀錄已超過維運通知的保留期限（14 天）被清掉，而且先前沒有查到過送出紀錄，不能證明有送出")
@@ -923,16 +975,31 @@ def _strategy_event_result(ctx: Context, events: list[tuple[str, dict[str, Any]]
             overdue.append(label)
             evidence.append(label + f"；第二則送失敗重試中，自 {owed} 起")
         else:
-            proven[str(event.get("event_id"))] = str(delivered)
+            proven[ident] = str(delivered)
             evidence.append(label + f"；第一則已送出（維運通知記錄 {delivered}）" + ("；第二則還在重試" if owed else "；第二則沒有欠送紀錄，但送達要你確認"))
-    key = str(events[0][1].get("event_id"))
-    extra = _proven_extra(proven)
+        if len(overdue) > before:
+            late.append(ident)
+        lines.append((key, 0 if len(overdue) > before else 1 if len(undelivered) > before_undelivered else 2 if len(unproven) > before_unproven else 3))
+    # Notices and reports show only the first few lines, so each strategy's most important one (its first, when nothing is
+    # wrong) comes before anybody's second; the counts in the summary cover what the lines cannot.
+    worst: dict[str, int] = {}
+    for index, (key, severity) in enumerate(lines):
+        if key not in worst or severity < lines[worst[key]][1]:
+            worst[key] = index
+    order = sorted(range(len(lines)), key=lambda i: (i not in worst.values(), lines[i][1]))
+    evidence = [evidence[i] for i in order]
+
+    def per_strategy(severity: int) -> str:
+        counts = [(EVENT_LABELS[key], sum(1 for k, s in lines if k == key and s == severity)) for key in worst]
+        return "、".join(f"{name} {count} 則" for name, count in counts if count)
+    key = "+".join(idents.values())
+    extra = _event_extra(ctx, proven)
     if overdue:
-        return Result(FAILED, "事件已記錄，但維運通知超過預期時間沒有送出（或第二則一直送不出去）。", evidence, key="overdue:" + key, extra=extra)
+        return Result(FAILED, f"事件已記錄，但維運通知超過預期時間沒有送出（或第二則一直送不出去）：{per_strategy(0)}。", evidence, key="overdue:" + "+".join(late), extra=extra)
     if undelivered:
         return Result(WAITING, "事件已記錄，等維運通知下一輪送出。", evidence, extra=extra)
     if unproven:
-        return Result(OBSERVED, seen + "但維運通知有沒有送出無法從紀錄證明，請你確認有沒有收到。", evidence, needs_human=True, key="unproven:" + key, extra=extra)
+        return Result(OBSERVED, seen + f"但維運通知有沒有送出無法從紀錄證明（{per_strategy(2)}），請你確認有沒有收到。", evidence, needs_human=True, key="unproven:" + key, extra=extra)
     return Result(OBSERVED, seen + ask, evidence, needs_human=True, key=key, extra=extra)
 
 
@@ -940,7 +1007,7 @@ def check_pending_expired(ctx: Context) -> Result:
     """f-30: a reconcile marker/batch older than 24 h is announced once (ERR-060 / ERR-061) with usable steps."""
     events = _real_events(ctx, datetime(2026, 10, 10, 15, 0, tzinfo=timezone.utc), codes={"LEDGER_PENDING_EXPIRED"})
     if not events:
-        return Result(WAITING, "A1 還沒有超過 24 小時沒結清的對帳標記或調倉批次。", extra=_proven_extra(_proven_before(ctx.previous)))
+        return Result(WAITING, "A1 還沒有超過 24 小時沒結清的對帳標記或調倉批次。", extra=_event_extra(ctx, _proven_before(ctx.previous)))
     return _strategy_event_result(ctx, events, seen="A1 出現了「對帳標記超過 24 小時」的通知事件。", ask="請確認通知只來一次、結清步驟可用。")
 
 
@@ -948,7 +1015,7 @@ def check_repair_recurring(ctx: Context) -> Result:
     """g2: the same strategy auto-repaired twice in 7 days -> one 'this keeps happening' notice."""
     events = _real_events(ctx, datetime(2026, 10, 4, 0, 0, tzinfo=timezone.utc), codes={"VERIFIED_CLOSE_REPAIR_RECURRING"})
     if not events:
-        return Result(WAITING, "A1 還沒有「自動補寫一直在發生」的通知事件。", extra=_proven_extra(_proven_before(ctx.previous)))
+        return Result(WAITING, "A1 還沒有「自動補寫一直在發生」的通知事件。", extra=_event_extra(ctx, _proven_before(ctx.previous)))
     return _strategy_event_result(ctx, events, seen="A1 出現了「自動補寫一直在發生」的通知事件。", ask="請確認通知內容與只發一次。")
 
 
@@ -957,7 +1024,7 @@ def check_safe_halt_notice(ctx: Context) -> Result:
     events = _real_events(ctx, datetime(2026, 10, 13, 4, 0, tzinfo=timezone.utc), tiers={"R3"},
                           not_codes={"LEDGER_PENDING_EXPIRED", "VERIFIED_CLOSE_REPAIR_RECURRING"})
     if not events:
-        return Result(WAITING, "A1 自 f-37 部署後還沒有真實的 R3 策略通知。", extra=_proven_extra(_proven_before(ctx.previous)))
+        return Result(WAITING, "A1 自 f-37 部署後還沒有真實的 R3 策略通知。", extra=_event_extra(ctx, _proven_before(ctx.previous)))
     return _strategy_event_result(ctx, events, seen="A1 出現真實的 R3 策略通知。", ask="請照通知步驟貼一次確認指令，確認能跑（只用預覽，不要解除）。")
 
 
@@ -1402,13 +1469,16 @@ def run_checks(remote: Remote, now: datetime, previous: Mapping[str, Any], check
         if only and check.id != only:
             continue
         old = dict(items.get(check.id) or {})
+        context = Context(remote, now, old.get("extra") or {}, str(old.get("confirmed_key") or ""))
         try:
-            result = check.run(Context(remote, now, old.get("extra") or {}, str(old.get("confirmed_key") or "")))
+            result = check.run(context)
             errors = 0
         except Exception as exc:  # noqa: BLE001 -- a broken check must show up as an error, never stop the others
             errors = int(old.get("consecutive_errors", 0)) + 1
-            result = Result(ERROR, f"檢查本身出錯（連續 {errors} 次）：{type(exc).__name__}: {str(exc)[:140]}",
-                            extra=old.get("extra") or {})
+            extra = dict(old.get("extra") or {})
+            if context.logs_read:            # a log this run did read stays "read", even though a later step failed
+                extra["logs_read"] = sorted(set(extra.get("logs_read") or ()) | context.logs_read)
+            result = Result(ERROR, f"檢查本身出錯（連續 {errors} 次）：{type(exc).__name__}: {str(exc)[:140]}", extra=extra)
         entry = {"id": check.id, "title": check.title, "covers": list(check.covers), "state": result.state,
                  "summary": result.summary, "evidence": result.evidence, "needs_human": result.needs_human,
                  "closable": result.closable, "key": result.key, "checked_at": now.isoformat(timespec="seconds"),
