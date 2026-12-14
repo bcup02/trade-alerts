@@ -143,6 +143,15 @@ function fakeMcp(deliver) {
   assert.ok(texts(page.panel).includes(hostile));
   assert.ok(!page.created.includes('img'));
 
+  // 5a. the host row is always last: ETH雙均線組合 by its Chinese name, and a target the page has no name for, both sit above it
+  const more = JSON.parse(JSON.stringify(golden.real.table));
+  for (const target of ['eth-dual-ema', 'some-new-bot']) more.readings.push(Object.assign({}, more.readings[0], {target}));
+  mcp = fakeMcp((handler) => handler({type: 'data', result: cellResult('HEALTHv1|' + zlib.gzipSync(Buffer.from(JSON.stringify(more))).toString('base64') + '|HEALTHEND')}));
+  page = boot({fileId: FILE_ID, mcp, nowMs: NOW});
+  await settle();
+  const rowNames = page.panel.find(n => n.tagName === 'th' && n.scope === 'row').map(n => n.textContent);
+  assert.deepEqual(rowNames.slice(-3), ['ETH雙均線組合', 'some-new-bot', '主機']);
+
   // 5b. one reading from the future (review of #270): the whole table is "can't be judged", nothing is green
   const future = JSON.parse(JSON.stringify(golden.real.table));
   future.readings[0].checked_at = '2026-10-22T08:10:00Z';                       // 15 minutes after the viewer's "now"
