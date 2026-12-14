@@ -54,13 +54,15 @@
     "function": "run",
     "line": "st.pending_target_weights = dict(decision.target_weights)",
     "nth": 3,
-    "of": 5
+    "of": 5,
+    "scope": "f94bfacdc0a740eb"
    },
    "src/btc_competition/runner.py:502": {
     "function": "run",
     "line": "st.pending_target_weights = dict(decision.target_weights)",
     "nth": 5,
-    "of": 5
+    "of": 5,
+    "scope": "f94bfacdc0a740eb"
    }
   },
   "ERR-025": {
@@ -184,7 +186,8 @@
     "function": "read_export_axis",
     "line": "return AxisReading(target.key, target.label, axis, _EXPORT_AXIS_LABEL, \"UNAVAILABLE\",",
     "nth": 1,
-    "of": 2
+    "of": 2,
+    "scope": "935f22de068e04a3"
    },
    "ops-notify/src/ops_notify/watch.py:524": {
     "function": "read_export_axis",
@@ -210,7 +213,8 @@
     "function": "read_runtime_axis",
     "line": "target.key, target.label, axis, _RUNTIME_AXIS_LABEL, \"UNAVAILABLE\",",
     "nth": 2,
-    "of": 2
+    "of": 2,
+    "scope": "4df9554113935e01"
    },
    "ops-notify/src/ops_notify/watch.py:414": {
     "function": "read_runtime_axis",
@@ -350,13 +354,15 @@
     "function": "_Round._fail",
     "line": "append_fleet_event(",
     "nth": 1,
-    "of": 2
+    "of": 2,
+    "scope": "694d02a33f0830a5"
    },
    "trade-alerts/src/trade_alerts/repair_runner.py:455": {
     "function": "_Round._fail",
     "line": "append_fleet_event(",
     "nth": 2,
-    "of": 2
+    "of": 2,
+    "scope": "694d02a33f0830a5"
    }
   },
   "ERR-074": {
@@ -628,19 +634,22 @@
     "function": "Executor._recover",
     "line": "raise SafeHalt(\"RECOVERY_LOOKUP_FAILED\", f\"{cid}：{exc}\")",
     "nth": 3,
-    "of": 3
+    "of": 3,
+    "scope": "ee4c38636228dddd"
    },
    "src/trend_meteor/executor.py:507": {
     "function": "Executor._recover",
     "line": "raise SafeHalt(\"RECOVERY_LOOKUP_FAILED\", f\"{cid}：{exc}\")",
     "nth": 1,
-    "of": 3
+    "of": 3,
+    "scope": "ee4c38636228dddd"
    },
    "src/trend_meteor/executor.py:518": {
     "function": "Executor._recover",
     "line": "raise SafeHalt(\"RECOVERY_LOOKUP_FAILED\", f\"{cid}：{exc}\")",
     "nth": 2,
-    "of": 3
+    "of": 3,
+    "scope": "ee4c38636228dddd"
    },
    "src/trend_meteor/executor.py:558": {
     "function": "Executor._recover",

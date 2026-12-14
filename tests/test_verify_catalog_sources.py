@@ -34,13 +34,15 @@ def test_every_citation_is_anchored_and_no_anchor_is_left_over():
     catalog, anchors = _json(script.CATALOG), _json(script.ANCHORS)
     anchored = {(error_id, source) for error_id, sources in anchors["anchors"].items() for source in sources}
     assert anchored == set(script.cited(catalog))
+    assert not script.repeated(catalog)
 
 
 def test_citations_into_this_repo_still_read_as_anchored():
     anchors = _json(script.ANCHORS)
     reader = script.Reader(_ROOT, _ROOT.parent, anchors["commits"])
     problems, _ = script.check(_json(script.CATALOG), anchors, reader, local_only=True)
-    assert not problems, "\n".join(problems) + "\nrun: python scripts/verify_catalog_sources.py --fix"
+    assert not problems, "\n".join(problems) + ("\nrun: python scripts/verify_catalog_sources.py --fix"
+                                        "\nwhere it cannot tell: check the line numbers yourself, then --recertify ERR-NNN")
 
 
 def test_anchored_commits_follow_the_registry_sources():
@@ -124,3 +126,86 @@ def test_record_does_not_bless_a_drifted_citation(world):
     assert script.main(args + ["--record"]) == 1
     assert script.main(args + ["--fix"]) == 0
     assert _sources(root) == ["src/trend_meteor/a.py:3", "src/trend_meteor/a.py:8"]
+
+
+def _files(root):
+    return tuple((root / path).read_bytes() for path in (script.CATALOG, script.ANCHORS))
+
+
+def _cite(root, sources):
+    """Hand-edit the catalog: ``{error_id: [sources]}``."""
+    catalog = {"entries": [{"error_id": error_id, "sources": items} for error_id, items in sources.items()]}
+    (root / script.CATALOG).write_text(json.dumps(catalog, indent=1), encoding="utf-8")
+
+
+BRANCHES = """def run(partial):
+    if partial:
+        keep_pending()
+    else:
+        keep_pending()
+"""
+
+
+@pytest.mark.parametrize("new_text", [
+    BRANCHES.replace("if partial:", "if not partial:"),                       # the branches changed places
+    BRANCHES + "    keep_pending()\n",                                        # one more twin
+])
+def test_identical_lines_are_not_told_apart_by_their_order_once_the_function_changed(world, capsys, new_text):
+    repo, root, args = world
+    anchors = {"commits": {"trend-meteor": _commit(repo, BRANCHES)}, "anchors": {}}
+    (root / script.ANCHORS).write_text(json.dumps(anchors), encoding="utf-8")
+    _cite(root, {"ERR-001": ["src/trend_meteor/a.py:3"]})                     # meant: the partial branch
+    assert script.main(args + ["--record"]) == 0
+    before = _files(root)
+    assert script.main(args + ["--repin", f"trend-meteor={_commit(repo, new_text)}"]) == 1
+    assert "find it by hand" in capsys.readouterr().out
+    assert _files(root) == before
+
+
+def test_record_refuses_to_replace_a_citation_with_a_hand_edited_one(world, capsys):
+    repo, root, args = world
+    _cite(root, {"ERR-001": ["src/trend_meteor/a.py:6"], "ERR-002": ["src/trend_meteor/a.py:7"]})   # 2 -> an unrelated line
+    before = _files(root)
+    assert script.main(args + ["--record"]) == 1
+    assert 'raise SafeHalt("A")' in capsys.readouterr().out                   # says what the old one meant
+    assert _files(root) == before
+    assert script.main(args + ["--recertify", "ERR-001"]) == 0               # a person read it and said so
+    assert script.main(args) == 0
+
+
+def test_record_adds_and_drops_without_being_asked_twice(world):
+    repo, root, args = world
+    _cite(root, {"ERR-001": ["src/trend_meteor/a.py:2", "src/trend_meteor/a.py:5"]})   # one added, ERR-002 retired
+    assert script.main(args + ["--record"]) == 0
+    assert script.main(args) == 0
+
+
+def test_two_citations_can_trade_line_numbers(world):
+    repo, root, args = world
+    anchors = {"commits": {"trend-meteor": _commit(repo, 'def run():\n    log("A")\n    log("B")\n')}, "anchors": {}}
+    (root / script.ANCHORS).write_text(json.dumps(anchors), encoding="utf-8")
+    _cite(root, {"ERR-001": ["src/trend_meteor/a.py:2", "src/trend_meteor/a.py:3"]})
+    assert script.main(args + ["--record"]) == 0
+    new = _commit(repo, 'def run():\n    log("B")\n    log("A")\n')
+    assert script.main(args + ["--repin", f"trend-meteor={new}"]) == 0
+    assert _sources(root) == ["src/trend_meteor/a.py:3", "src/trend_meteor/a.py:2"]
+    anchored = json.loads((root / script.ANCHORS).read_text(encoding="utf-8"))["anchors"]["ERR-001"]
+    assert {source: a["line"] for source, a in anchored.items()} == {
+        "src/trend_meteor/a.py:3": 'log("A")', "src/trend_meteor/a.py:2": 'log("B")'}
+
+
+def test_a_move_onto_an_unresolved_citation_writes_nothing_and_can_be_settled_by_hand(world, capsys):
+    repo, root, args = world
+    anchors = {"commits": {"trend-meteor": _commit(repo, 'def run():\n    log("A")\n    log("B")\n')}, "anchors": {}}
+    (root / script.ANCHORS).write_text(json.dumps(anchors), encoding="utf-8")
+    _cite(root, {"ERR-001": ["src/trend_meteor/a.py:2", "src/trend_meteor/a.py:3"]})
+    assert script.main(args + ["--record"]) == 0
+    before = _files(root)
+    new = _commit(repo, 'def run():\n    prepare()\n    log("A")\n')              # "A" lands where "B" was; "B" is gone
+    repin = ["--repin", f"trend-meteor={new}"]
+    assert script.main(args + repin) == 1
+    assert "cited twice" in capsys.readouterr().out
+    assert _files(root) == before
+    _cite(root, {"ERR-001": ["src/trend_meteor/a.py:3", "src/trend_meteor/a.py:2"]})
+    assert script.main(args + repin + ["--recertify", "ERR-001"]) == 0
+    assert script.main(args) == 0

@@ -3,16 +3,22 @@
     python scripts/verify_catalog_sources.py [--repos-root ~]          # check (fetch the repos first)
     python scripts/verify_catalog_sources.py --repin trend-meteor=SHA  # a strategy moved: follow the lines
     python scripts/verify_catalog_sources.py --fix                     # follow lines moved in this repo
-    python scripts/verify_catalog_sources.py --record                  # anchor new / hand-edited citations
+    python scripts/verify_catalog_sources.py --record                  # anchor newly added citations
+    python scripts/verify_catalog_sources.py --recertify ERR-024       # you re-read this entry's lines yourself
 
 "The line exists" says nothing: by 2026-12-14 most citations had drifted onto unrelated code.  So
 ``catalog_source_anchors.json`` records, for each citation, the text of the cited line and the function it sits in,
 which of the identical lines there it is, plus the commit of each other repo that was read.  A citation is right
 only while its number is still exactly that line at that commit.
 
-``--fix`` / ``--repin`` move a citation only when its line can be identified again (same function, same text, same
-number of identical lines there); anything else is reported and left for a person.  ``--record`` blesses whatever the
-catalog's line number reads now, for citations that have no anchor -- read what it prints before committing.
+Identical lines in one function cannot be told apart by their text: swap the two branches they sit in and the
+"second one" means something else.  Those anchors also record a digest of the whole function, and stop holding as
+soon as anything in it changes.
+
+``--fix`` / ``--repin`` move a citation only when its line can be identified again; anything else is left for a
+person, who sets the catalog's line numbers for that entry and passes ``--recertify`` (in the same command when
+repinning).  ``--record`` anchors citations that were added; it refuses an entry that also lost one, because that
+is how a mistyped line number would be blessed.  Nothing is written unless the result passes the check.
 
 The strategy and ops-notify repos are private, so their half runs by hand (like ``verify_registry_evidence.py``);
 CI checks this repo's own citations and that the anchors cover the catalog and match the registry's ``sources``.
@@ -23,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
 import re
 import subprocess
@@ -63,21 +70,46 @@ def locate(source: str) -> tuple[str, str, int]:
     raise ValueError(f"no repo known for {source!r}")
 
 
-def function_at(lines: list[str], number: int) -> str:
-    """Dotted name of the innermost class / function around a line; "" at module level."""
+class Refused(Exception):
+    """An anchor would have to be blessed without anyone having said so."""
+
+
+def scope_at(lines: list[str], number: int) -> tuple[str, tuple[int, int]]:
+    """Dotted name of the innermost class / function around a line and its first and last line; at module level
+    ``""`` and the whole file."""
     names: list[str] = []
+    span = (1, len(lines))
 
     def walk(node: ast.AST) -> None:
+        nonlocal span
         for child in ast.iter_child_nodes(node):
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 start = min([child.lineno] + [d.lineno for d in child.decorator_list])
                 if not start <= number <= child.end_lineno:
                     continue
                 names.append(child.name)
+                span = (start, child.end_lineno)
             walk(child)
 
     walk(ast.parse("\n".join(lines)))
-    return ".".join(names)
+    return ".".join(names), span
+
+
+def function_at(lines: list[str], number: int) -> str:
+    return scope_at(lines, number)[0]
+
+
+def scope_digest(lines: list[str], number: int) -> str:
+    """Of the text around a line (indentation kept, blank lines not), so that it does not depend on the Python
+    version the way an ``ast.dump`` would."""
+    first, last = scope_at(lines, number)[1]
+    text = "\n".join(line.rstrip() for line in lines[first - 1:last] if line.strip())
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def twins_of(lines: list[str], text: str, function: str) -> list[int]:
+    """Lines reading ``text`` in ``function``."""
+    return [i for i, line in enumerate(lines, 1) if line.strip() == text and function_at(lines, i) == function]
 
 
 class Reader:
@@ -101,28 +133,47 @@ class Reader:
 
 
 def describe(lines: list[str], number: int) -> dict:
-    """The anchor of one line.  ``nth`` of ``of``: identical lines in the same function."""
+    """The anchor of one line.  ``nth`` of ``of``: identical lines in the same function; ``scope``: only when there
+    are several, what that function read when the choice among them was made."""
     if not 1 <= number <= len(lines) or not lines[number - 1].strip():
         raise ValueError(f"line {number} is blank or past the end")
     text, function = lines[number - 1].strip(), function_at(lines, number)
-    twins = [i for i, line in enumerate(lines, 1) if line.strip() == text and function_at(lines, i) == function]
-    return {"function": function, "line": text, "nth": twins.index(number) + 1, "of": len(twins)}
+    twins = twins_of(lines, text, function)
+    anchor = {"function": function, "line": text, "nth": twins.index(number) + 1, "of": len(twins)}
+    if len(twins) > 1:
+        anchor["scope"] = scope_digest(lines, number)
+    return anchor
 
 
 def find(lines: list[str], anchor: dict) -> int | None:
     """Where the anchored line is now, or None when it cannot be told."""
-    twins = [i for i, line in enumerate(lines, 1)
-             if line.strip() == anchor["line"] and function_at(lines, i) == anchor["function"]]
-    return twins[anchor["nth"] - 1] if len(twins) == anchor["of"] else None
+    twins = twins_of(lines, anchor["line"], anchor["function"])
+    if len(twins) != anchor["of"]:
+        return None
+    number = twins[anchor["nth"] - 1]
+    if len(twins) > 1 and scope_digest(lines, number) != anchor.get("scope"):
+        return None
+    return number
 
 
 def cited(catalog: dict) -> list[tuple[str, str]]:
     return [(entry["error_id"], source) for entry in catalog["entries"] for source in entry["sources"]]
 
 
+def repeated(catalog: dict) -> list[str]:
+    """An entry citing one place twice: one of the two anchors has been lost."""
+    seen: set[tuple[str, str]] = set()
+    problems = []
+    for item in cited(catalog):
+        if item in seen:
+            problems.append(f"{item[0]} {item[1]}: cited twice in one entry")
+        seen.add(item)
+    return problems
+
+
 def check(catalog: dict, anchors: dict, reader: Reader, local_only: bool = False) -> tuple[list[str], dict]:
     """``(problems, moves)``; ``moves`` is ``{(error_id, source): new source}`` for lines that only moved."""
-    problems: list[str] = []
+    problems: list[str] = repeated(catalog)
     moves: dict[tuple[str, str], str] = {}
     wanted = set(cited(catalog))
     for error_id, sources in anchors["anchors"].items():
@@ -145,8 +196,8 @@ def check(catalog: dict, anchors: dict, reader: Reader, local_only: bool = False
             problems.append(f"{error_id} {source}: cannot be read: {exc}")
             continue
         if found is None:
-            problems.append(f"{error_id} {source}: {anchor['function'] or '<module>'} no longer has that line "
-                            f"the same number of times; find it by hand: {anchor['line']}")
+            problems.append(f"{error_id} {source}: cannot tell which line of {anchor['function'] or '<module>'} "
+                            f"this is now; find it by hand: {anchor['line']}")
         else:
             moved = f"{source.rpartition(':')[0]}:{found}"
             moves[(error_id, source)] = moved
@@ -170,17 +221,27 @@ def rekey(anchors: dict, moves: dict[tuple[str, str], str]) -> dict:
             for error_id, sources in anchors.items()}
 
 
-def record(catalog: dict, anchors: dict, reader: Reader) -> list[str]:
-    """Anchor citations that have none, drop anchors nothing cites.  Returns what was newly anchored."""
+def record(catalog: dict, anchors: dict, reader: Reader, recertify: frozenset[str] = frozenset()) -> list[str]:
+    """Anchor citations that have none, drop anchors nothing cites, and re-read every anchor of the ``recertify``
+    entries.  Returns what was anchored.  An entry that both loses and gains an anchor is refused unless named."""
     kept: dict[str, dict] = {}
     added: list[str] = []
+    gained: set[str] = set()
     for error_id, source in cited(catalog):
         anchor = anchors["anchors"].get(error_id, {}).get(source)
-        if anchor is None:
+        if anchor is None or error_id in recertify:
+            if anchor is None:
+                gained.add(error_id)
             key, path, number = locate(source)
             anchor = describe(reader.lines(key, path), number)
             added.append(f"{error_id} {source} [{anchor['function']}] {anchor['line']}")
         kept.setdefault(error_id, {})[source] = anchor
+    replaced = [f"{error_id} {source} (was: {anchor['line']})"
+                for error_id, sources in anchors["anchors"].items() if error_id in gained - recertify
+                for source, anchor in sources.items() if source not in kept[error_id]]
+    if replaced:
+        raise Refused("these citations would be replaced, not added; read the new lines, then --recertify the entry:\n  "
+                      + "\n  ".join(replaced))
     anchors["anchors"] = kept
     return added
 
@@ -196,11 +257,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repin", action="append", default=[], metavar="KEY=SHA")
     parser.add_argument("--fix", action="store_true")
     parser.add_argument("--record", action="store_true")
+    parser.add_argument("--recertify", action="append", default=[], metavar="ERR-NNN")
     args = parser.parse_args(argv)
 
     catalog_path, anchors_path = args.root / CATALOG, args.root / ANCHORS
-    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    catalog_text = catalog_path.read_text(encoding="utf-8")
+    catalog = json.loads(catalog_text)
     anchors = json.loads(anchors_path.read_text(encoding="utf-8"))
+    unknown = set(args.recertify) - {error_id for error_id, _ in cited(catalog)}
+    if unknown:
+        parser.error(f"--recertify: no citations under {', '.join(sorted(unknown))}")
     for item in args.repin:
         key, _, sha = item.partition("=")
         if key not in REPO_DIRS:
@@ -212,22 +278,34 @@ def main(argv: list[str] | None = None) -> int:
         anchors["commits"][key] = done.stdout.strip()
     reader = Reader(args.root, args.repos_root, anchors["commits"])
 
-    if args.record:
-        for line in record(catalog, anchors, reader):
-            print("anchored", line)
+    # Everything is worked out in memory and written only if the result passes: a half-moved catalog would have
+    # lost what the unmoved citations meant.
+    report: list[str] = []
+    moved_text = catalog_text
+    if args.record or args.recertify:
+        try:
+            report += [f"anchored {line}" for line in record(catalog, anchors, reader, frozenset(args.recertify))]
+        except (Refused, OSError, ValueError, SyntaxError, KeyError) as exc:
+            print(exc)
+            print("nothing written")
+            return 1
+    if args.fix or args.repin:
+        _, moves = check(catalog, anchors, reader)
+        if moves:
+            moved_text = move_sources(catalog_text, moves)
+            catalog = json.loads(moved_text)
+            anchors["anchors"] = rekey(anchors["anchors"], moves)
+            report += [f"moved {error_id} {old} -> {new}" for (error_id, old), new in moves.items()]
+    problems, _ = check(catalog, anchors, reader)
+    for line in report + problems:
+        print(line)
+    writing = args.record or args.recertify or args.fix or args.repin
+    if writing and problems:
+        print("nothing written")
+    elif writing:
+        if moved_text != catalog_text:
+            catalog_path.write_text(moved_text, encoding="utf-8")
         dump(anchors_path, anchors)
-    problems, moves = check(catalog, anchors, reader)
-    if moves and (args.fix or args.repin):
-        catalog_path.write_text(move_sources(catalog_path.read_text(encoding="utf-8"), moves), encoding="utf-8")
-        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-        anchors["anchors"] = rekey(anchors["anchors"], moves)
-        for (error_id, old), new in moves.items():
-            print(f"moved {error_id} {old} -> {new}")
-        problems, _ = check(catalog, anchors, reader)
-    if args.repin or (args.fix and moves):
-        dump(anchors_path, anchors)
-    for problem in problems:
-        print(problem)
     print(f"{len(cited(catalog))} citations, {len(problems)} problems")
     return 1 if problems else 0
 
