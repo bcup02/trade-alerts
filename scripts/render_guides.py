@@ -50,7 +50,8 @@ HEALTH_CAPABILITIES = {"mcp": {"servers": [{"server": "Google Drive", "tools": [
 
 #: ops-notify target keys in the order the health panel lists them -> the glossary term that names them.
 HEALTH_TARGETS = [("momentum", "strategy.momentum"), ("mycrypto", "strategy.mycrypto"), ("seykota", "strategy.seykota"),
-                  ("btc-competition", "strategy.btc-competition"), ("trend-meteor", "strategy.meteor")]
+                  ("btc-competition", "strategy.btc-competition"), ("trend-meteor", "strategy.meteor"),
+                  ("eth-dual-ema", "strategy.eth-dual-ema")]
 HEALTH_HOST_TARGET = ("host", "主機")
 _FILE_ID = re.compile(r"^[A-Za-z0-9_-]{20,100}$")
 
@@ -114,7 +115,7 @@ def _axes_section(catalog: dict[str, Any]) -> str:
                     f"<td>{html.escape(meaning)}</td><td class=\"axis-ids\">{numbers}</td></tr>")
     return f"""  <div class="axes" id="axes">
     <h2>維運通知的「軸」是什麼</h2>
-    <p>維運通知每 10 分鐘會對每個對象（四支策略；主機只有時鐘）讀一輪狀態，每一種讀法叫一個<b>軸</b>：每個軸各自檢查、各自通知，
+    <p>維運通知每 10 分鐘會對每個對象（每支策略；主機只有時鐘）讀一輪狀態，每一種讀法叫一個<b>軸</b>：每個軸各自檢查、各自通知，
     一個軸壞了不影響其他軸。下面標「（維運通知…軸）」或出現在 ERR-043～049 的錯誤，就是從這幾個軸發現的；
     策略自己在程式裡偵測到的錯誤（例如開倉後停損被拒）沒有軸。所有讀數都放在 A1 的 <code>/var/lib/ops-notify/health.json</code>。</p>
     <div class="axes-table"><table>
@@ -597,6 +598,8 @@ _HEALTH_PANEL_JS = r"""
       if(!targets.some(function(t){return t.id === r.target;})) targets.push({id:r.target, label:r.target});
       if(!axes.some(function(x){return x.id === r.axis;})) axes.push({id:r.axis, label:r.axis});
     });
+    // The host row stays last, also after a target the page has no name for (appended above).
+    targets = targets.filter(function(t){return t.id !== "host";}).concat(targets.filter(function(t){return t.id === "host";}));
     var wrap = el("div","hm-wrap"), t = el("table","hm"), head = el("tr");
     head.appendChild(el("th",null,""));
     axes.forEach(function(x){ var th = el("th",null,x.label); th.scope = "col"; head.appendChild(th); });
