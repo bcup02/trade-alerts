@@ -1,0 +1,1255 @@
+{
+ "note": "Written by scripts/verify_catalog_sources.py. commits: what each other repo was read at.",
+ "commits": {
+  "btc-competition": "b03c9aa2f16e93d384d120591dc5942c0458ae35",
+  "trend-meteor": "0c8828f5cab9925c094c1a5fc50d57d6c47c7852",
+  "eth-dual-ema": "60ab6cef0e443cc4c510c99f6accf073e7bfa612",
+  "ops-notify": "9b0a2dbf435ce44e406dee936b89c8215170949c"
+ },
+ "anchors": {
+  "ERR-021": {
+   "src/btc_competition/runner.py:451": {
+    "function": "run",
+    "line": "book_corrupt = bool(verdict_reason) and verdict_reason.startswith(\"HOLDINGS_UNVERIFIED:negative\")",
+    "nth": 1,
+    "of": 1
+   },
+   "src/btc_competition/runner.py:552": {
+    "function": "run",
+    "line": "code = \"BOOK_CORRUPT_NEGATIVE_BALANCE\"",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-022": {
+   "src/btc_competition/runner.py:500": {
+    "function": "run",
+    "line": "halt_reason = f\"EXECUTION_BLOCKED:{_MAX_ZERO_FILL_DAYS} consecutive days with zero fills\"",
+    "nth": 1,
+    "of": 1
+   },
+   "src/btc_competition/runner.py:554": {
+    "function": "run",
+    "line": "code = \"EXECUTION_BLOCKED_ZERO_FILLS\"",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-023": {
+   "src/btc_competition/executor.py:317": {
+    "function": "CcxtSpotExecutor._resolve",
+    "line": "raise OrderOutcomeUnknown(",
+    "nth": 1,
+    "of": 1
+   },
+   "src/btc_competition/runner.py:542": {
+    "function": "run",
+    "line": "code = \"ORDER_STATUS_UNKNOWN\"",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-024": {
+   "src/btc_competition/runner.py:478": {
+    "function": "run",
+    "line": "st.pending_target_weights = dict(decision.target_weights)",
+    "nth": 3,
+    "of": 5
+   },
+   "src/btc_competition/runner.py:502": {
+    "function": "run",
+    "line": "st.pending_target_weights = dict(decision.target_weights)",
+    "nth": 5,
+    "of": 5
+   }
+  },
+  "ERR-025": {
+   "src/btc_competition/runner.py:75": {
+    "function": "",
+    "line": "_RUN_ATTEMPTS_PER_DAY = 3",
+    "nth": 1,
+    "of": 1
+   },
+   "src/btc_competition/runner.py:713": {
+    "function": "_record_run_failure._event",
+    "line": "config.ledger_path, code=fleet_events.RUNTIME_CYCLE_FAILED, risk_tier=\"R2\",",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-040": {
+   "trade-alerts/src/trade_alerts/unrecorded_fill.py:723": {
+    "function": "_Round._correct_spot",
+    "line": "event = append_fleet_event(",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-041": {
+   "trade-alerts/src/trade_alerts/unrecorded_fill.py:753": {
+    "function": "_Round._unresolved",
+    "line": "append_fleet_event(",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-043": {
+   "ops-notify/src/ops_notify/config.py:15": {
+    "function": "",
+    "line": "\"ledger\": (\"ledger_status.json\", \"帳本↔交易所\"),",
+    "nth": 1,
+    "of": 1
+   },
+   "ops-notify/src/ops_notify/watch.py:43": {
+    "function": "",
+    "line": "\"DIVERGED\": \"alert\",",
+    "nth": 1,
+    "of": 1
+   },
+   "ops-notify/src/ops_notify/watch.py:159": {
+    "function": "read_axis",
+    "line": "target.key, target.label, axis, axis_label, value, severity(value),",
+    "nth": 1,
+    "of": 1
+   },
+   "ops-notify/src/ops_notify/dispatch.py:284": {
+    "function": "render_status_text",
+    "line": "def render_status_text(reading: Any, *, kind: str, previous: str | None = None, extra: list[str] | None = None,",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-044": {
+   "ops-notify/src/ops_notify/config.py:16": {
+    "function": "",
+    "line": "\"google\": (\"google_reconcile_status.json\", \"帳本↔Google 表\"),",
+    "nth": 1,
+    "of": 1
+   },
+   "ops-notify/src/ops_notify/watch.py:43": {
+    "function": "",
+    "line": "\"DIVERGED\": \"alert\",",
+    "nth": 1,
+    "of": 1
+   },
+   "ops-notify/src/ops_notify/watch.py:159": {
+    "function": "read_axis",
+    "line": "target.key, target.label, axis, axis_label, value, severity(value),",
+    "nth": 1,
+    "of": 1
+   },
+   "ops-notify/src/ops_notify/dispatch.py:284": {
+    "function": "render_status_text",
+    "line": "def render_status_text(reading: Any, *, kind: str, previous: str | None = None, extra: list[str] | None = None,",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-045": {
+   "ops-notify/src/ops_notify/config.py:28": {
+    "function": "",
+    "line": "_STRATEGY_AXES: tuple[str, ...] = _RECONCILE_AXES + (\"runtime\",)",
+    "nth": 1,
+    "of": 1
+   },
+   "ops-notify/src/ops_notify/watch.py:53": {
+    "function": "",
+    "line": "\"AWAITING_FIRST_RUN\": \"ok\",  # main timer(s) enabled but not fired since: no heartbeat can exist yet (awaiting_first_run)",
+    "nth": 1,
+    "of": 1
+   },
+   "ops-notify/src/ops_notify/watch.py:54": {
+    "function": "",
+    "line": "\"ERROR\": \"alert\",",
+    "nth": 1,
+    "of": 1
+   },
+   "ops-notify/src/ops_notify/watch.py:366": {
+    "function": "read_runtime_axis",
+    "line": "def read_runtime_axis(target: Target, *, now: datetime, max_age: int,",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-046": {
+   "ops-notify/src/ops_notify/watch.py:493": {
+    "function": "read_units_axis",
+    "line": "target.key, target.label, axis, _UNITS_AXIS_LABEL, \"FAILED\",",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-047": {
+   "ops-notify/src/ops_notify/watch.py:514": {
+    "function": "read_export_axis",
+    "line": "return AxisReading(target.key, target.label, axis, _EXPORT_AXIS_LABEL, \"UNAVAILABLE\",",
+    "nth": 1,
+    "of": 2
+   },
+   "ops-notify/src/ops_notify/watch.py:524": {
+    "function": "read_export_axis",
+    "line": "return AxisReading(target.key, target.label, axis, _EXPORT_AXIS_LABEL, \"STALE\", severity(\"STALE\"),",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-048": {
+   "ops-notify/src/ops_notify/watch.py:141": {
+    "function": "read_axis",
+    "line": "target.key, target.label, axis, axis_label, \"UNAVAILABLE\",",
+    "nth": 1,
+    "of": 1
+   },
+   "ops-notify/src/ops_notify/watch.py:153": {
+    "function": "read_axis",
+    "line": "target.key, target.label, axis, axis_label, \"STALE\", severity(\"STALE\"),",
+    "nth": 1,
+    "of": 1
+   },
+   "ops-notify/src/ops_notify/watch.py:403": {
+    "function": "read_runtime_axis",
+    "line": "target.key, target.label, axis, _RUNTIME_AXIS_LABEL, \"UNAVAILABLE\",",
+    "nth": 2,
+    "of": 2
+   },
+   "ops-notify/src/ops_notify/watch.py:414": {
+    "function": "read_runtime_axis",
+    "line": "target.key, target.label, axis, _RUNTIME_AXIS_LABEL, \"STALE\", severity(\"STALE\"),",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-049": {
+   "ops-notify/src/ops_notify/config.py:17": {
+    "function": "",
+    "line": "\"clock\": (\"clock_status.json\", \"系統時鐘\"),",
+    "nth": 1,
+    "of": 1
+   },
+   "ops-notify/src/ops_notify/watch.py:49": {
+    "function": "",
+    "line": "\"DEGRADED\": \"alert\",   # the system time daemon was reverted -> silent -1021 risk",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-052": {
+   "src/btc_competition/interrupted_orders.py:160": {
+    "function": "_restate_order",
+    "line": "ledger_path, code=fleet_events.ORDER_RECOVERED_AFTER_INTERRUPTION, risk_tier=\"R3\",",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-053": {
+   "src/btc_competition/runner.py:758": {
+    "function": "_halt_on_unreadable_state",
+    "line": "code=fleet_events.STATE_FILE_CORRUPT, reason=reason, evidence=evidence,",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-056": {
+   "src/trade_alerts/projection_outbox.py:39": {
+    "function": "",
+    "line": "ORPHAN_CLOSE_PARKED_CODE = \"orphan_close_no_open_row\"",
+    "nth": 1,
+    "of": 1
+   },
+   "src/trade_alerts/projection_outbox.py:294": {
+    "function": "record_projection_park_event",
+    "line": "append_fleet_event(",
+    "nth": 1,
+    "of": 1
+   },
+   "src/trade_alerts/projection_outbox.py:335": {
+    "function": "_dispatch_next_locked",
+    "line": "if status == \"TRANSPORT_FAILED\" and error_code == ORPHAN_CLOSE_ERROR and intent.action in _CLOSE_ACTIONS:",
+    "nth": 1,
+    "of": 1
+   },
+   "src/trade_alerts/projection_outbox.py:341": {
+    "function": "_dispatch_next_locked",
+    "line": "elif status == \"TRANSPORT_FAILED\" and error_code == CORRECTION_UNCONFIRMED_ERROR and intent.action == \"correct_close_v2\":",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-061": {
+   "src/btc_competition/unrecorded_fill.py:235": {
+    "function": "announce_pending_expired",
+    "line": "event = announce_batch_expired(",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-069": {
+   "src/trade_alerts/projection_outbox.py:57": {
+    "function": "",
+    "line": "TRADE_ID_CONFLICT_ERROR = \"trade_id_conflict\"",
+    "nth": 1,
+    "of": 1
+   },
+   "src/trade_alerts/projection_outbox.py:70": {
+    "function": "",
+    "line": "TRADE_ID_CONFLICT_PARKED_EVENT = \"PROJECTION_TRADE_ID_CONFLICT_PARKED\"          # ERR-069",
+    "nth": 1,
+    "of": 1
+   },
+   "src/trade_alerts/projection_outbox.py:284": {
+    "function": "record_projection_park_event",
+    "line": "elif dispatch.error_code == TRADE_ID_CONFLICT_PARKED_CODE:                                   # ERR-069",
+    "nth": 1,
+    "of": 1
+   },
+   "src/trade_alerts/projection_outbox.py:338": {
+    "function": "_dispatch_next_locked",
+    "line": "elif status == \"TRANSPORT_FAILED\" and error_code == TRADE_ID_CONFLICT_ERROR and intent.action in _ROW_WRITE_ACTIONS:",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-070": {
+   "src/btc_competition/runner.py:593": {
+    "function": "run",
+    "line": "config.ledger_path, code=fleet_events.PAXG_DATA_UNAVAILABLE, risk_tier=\"R2\",",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-071": {
+   "src/btc_competition/runner.py:579": {
+    "function": "run",
+    "line": "config.ledger_path, code=fleet_events.PAXG_RULE_MISSING, risk_tier=\"R2\",",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-072": {
+   "src/trend_meteor/repair_bot.py:220": {
+    "function": "build_adapter",
+    "line": "def build_adapter(paths: RepairPaths, *, client_factory: Callable[[], Any]) -> RepairAdapter:",
+    "nth": 1,
+    "of": 1
+   },
+   "trade-alerts/src/trade_alerts/repair_runner.py:408": {
+    "function": "_Round._write",
+    "line": "event = append_fleet_event(",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-073": {
+   "src/trend_meteor/repair_bot.py:220": {
+    "function": "build_adapter",
+    "line": "def build_adapter(paths: RepairPaths, *, client_factory: Callable[[], Any]) -> RepairAdapter:",
+    "nth": 1,
+    "of": 1
+   },
+   "trade-alerts/src/trade_alerts/repair_runner.py:441": {
+    "function": "_Round._fail",
+    "line": "append_fleet_event(",
+    "nth": 1,
+    "of": 2
+   },
+   "trade-alerts/src/trade_alerts/repair_runner.py:455": {
+    "function": "_Round._fail",
+    "line": "append_fleet_event(",
+    "nth": 2,
+    "of": 2
+   }
+  },
+  "ERR-074": {
+   "src/trend_meteor/repair_bot.py:220": {
+    "function": "build_adapter",
+    "line": "def build_adapter(paths: RepairPaths, *, client_factory: Callable[[], Any]) -> RepairAdapter:",
+    "nth": 1,
+    "of": 1
+   },
+   "trade-alerts/src/trade_alerts/repair_runner.py:473": {
+    "function": "_Round._block",
+    "line": "append_fleet_event(",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-075": {
+   "src/trend_meteor/repair_bot.py:220": {
+    "function": "build_adapter",
+    "line": "def build_adapter(paths: RepairPaths, *, client_factory: Callable[[], Any]) -> RepairAdapter:",
+    "nth": 1,
+    "of": 1
+   },
+   "trade-alerts/src/trade_alerts/repair_runner.py:284": {
+    "function": "_Round._check_recurring",
+    "line": "event = append_fleet_event(",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-076": {
+   "src/trend_meteor/unrecorded_fill_adapter.py:85": {
+    "function": "build_adapter",
+    "line": "def build_adapter(paths: RepairPaths, *, client_factory: Callable[[], Any], now_ms: Callable[[], int] = lambda: int(time.time() * 1000)) -> UnrecordedFillAdapter:",
+    "nth": 1,
+    "of": 1
+   },
+   "trade-alerts/src/trade_alerts/unrecorded_fill.py:678": {
+    "function": "_Round._correct_trade",
+    "line": "event = append_fleet_event(",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-077": {
+   "src/trend_meteor/unrecorded_fill_adapter.py:85": {
+    "function": "build_adapter",
+    "line": "def build_adapter(paths: RepairPaths, *, client_factory: Callable[[], Any], now_ms: Callable[[], int] = lambda: int(time.time() * 1000)) -> UnrecordedFillAdapter:",
+    "nth": 1,
+    "of": 1
+   },
+   "trade-alerts/src/trade_alerts/unrecorded_fill.py:753": {
+    "function": "_Round._unresolved",
+    "line": "append_fleet_event(",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-078": {
+   "src/trend_meteor/ledger_audit.py:233": {
+    "function": "report",
+    "line": "recorded = events.record(code=\"LEDGER_DATA_QUALITY\", risk_tier=\"R3\", summary=_summary(a), evidence=evidence, execution_mode=execution_mode)",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-079": {
+   "src/trend_meteor/runner.py:485": {
+    "function": "_halt_unreadable_state",
+    "line": "return _halt(cfg, deps, fresh, \"STATE_FILE_CORRUPT\", f\"狀態檔讀不出來：{problem}\", {\"problem\": problem[:300], \"kept_copy\": kept}, exec_mode, save)",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-080": {
+   "src/trend_meteor/runner.py:222": {
+    "function": "_day",
+    "line": "return _halt(cfg, deps, st, \"MISSED_DAYS\", f\"{(closed - last_close).days} 個收盤日沒處理（上限 {cfg.max_catchup_days}）\",",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-081": {
+   "src/trend_meteor/executor.py:369": {
+    "function": "Executor.verify_ready",
+    "line": "raise SafeHalt(\"HEDGE_MODE\", \"帳戶是雙向持倉；V11 要單向持倉\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-082": {
+   "src/trend_meteor/executor.py:347": {
+    "function": "Executor._snapshot",
+    "line": "raise SafeHalt(\"NOT_ISOLATED\", f\"{p.symbol} 不是逐倉（{p.margin_type}）\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-083": {
+   "src/trend_meteor/executor.py:349": {
+    "function": "Executor._snapshot",
+    "line": "raise SafeHalt(\"LEVERAGE_NOT_1\", f\"{p.symbol} 槓桿 {p.leverage}\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-084": {
+   "src/trend_meteor/executor.py:324": {
+    "function": "Executor._leg_of",
+    "line": "raise SafeHalt(\"UNEXPECTED_POSITION\", f\"{p.symbol} 出現空單，策略從不空 BTC／PAXG\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-085": {
+   "src/trend_meteor/executor.py:211": {
+    "function": "_fin",
+    "line": "raise SafeHalt(\"BAD_EXCHANGE_DATA\", f\"{name} 不是數字：{x!r}\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-086": {
+   "src/trend_meteor/executor.py:854": {
+    "function": "Executor._market",
+    "line": "raise SafeHalt(\"ORDER_OUTCOME_UNKNOWN\", f\"{cid}：送單結果不明，{detail}；不重送、腿簿保留 pending\", result)",
+    "nth": 1,
+    "of": 1
+   },
+   "src/trend_meteor/executor.py:546": {
+    "function": "Executor._recover",
+    "line": "raise SafeHalt(\"ORDER_OUTCOME_UNKNOWN\", f\"{cid}：{why}，{detail}；不重送、腿簿保留 pending\")",
+    "nth": 1,
+    "of": 1
+   },
+   "src/trend_meteor/executor.py:560": {
+    "function": "Executor._recover",
+    "line": "raise SafeHalt(\"ORDER_OUTCOME_UNKNOWN\", f\"{cid}：訂單紀錄是零成交、成交明細卻有成交；腿簿保留 pending\")",
+    "nth": 1,
+    "of": 1
+   },
+   "src/trend_meteor/executor.py:657": {
+    "function": "Executor._await_terminal",
+    "line": "raise SafeHalt(\"ORDER_OUTCOME_UNKNOWN\", f\"{cid}：查單失敗（{exc}）；腿簿保留 pending\")",
+    "nth": 1,
+    "of": 1
+   },
+   "src/trend_meteor/executor.py:662": {
+    "function": "Executor._await_terminal",
+    "line": "raise SafeHalt(\"ORDER_OUTCOME_UNKNOWN\", f\"{cid}：交易所已接受這張單卻查無此單（{self.terminal_polls} 次查詢）；腿簿保留 pending\")",
+    "nth": 1,
+    "of": 1
+   },
+   "src/trend_meteor/executor.py:674": {
+    "function": "Executor._await_terminal",
+    "line": "raise SafeHalt(\"ORDER_OUTCOME_UNKNOWN\", f\"{cid}：查到的紀錄不能當證據（{problem}）；腿簿保留 pending，不得重送\")",
+    "nth": 1,
+    "of": 1
+   },
+   "src/trend_meteor/executor.py:882": {
+    "function": "Executor._market",
+    "line": "raise SafeHalt(\"ORDER_OUTCOME_UNKNOWN\", f\"{cid}：訂單紀錄是零成交、成交明細卻有成交；腿簿保留 pending\", result)",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-087": {
+   "src/trend_meteor/executor.py:675": {
+    "function": "Executor._await_terminal",
+    "line": "raise SafeHalt(\"ORDER_NOT_TERMINAL\", f\"{cid}：市價單 {self.terminal_polls} 次查詢後仍是 {status}（可能還會成交）；腿簿保留 pending，不得重送\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-088": {
+   "src/trend_meteor/executor.py:682": {
+    "function": "Executor.run_rebalance",
+    "line": "raise SafeHalt(\"PENDING_UNRESOLVED\", f\"腿簿還有 {len(book.pending)} 筆未結清的送單，先 recover()\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-089": {
+   "src/trend_meteor/executor.py:770": {
+    "function": "Executor._run_steps",
+    "line": "raise SafeHalt(\"STEP_OUTCOME_UNKNOWN\", f\"{step.kind}:{step.leg}：{exc}\", result)",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-090": {
+   "src/trend_meteor/executor.py:945": {
+    "function": "Executor._set_stop",
+    "line": "raise SafeHalt(\"STOP_OUTCOME_UNKNOWN\", f\"{cid}：條件單送出結果不明；腿簿保留 pending，重啟後 recover()\")",
+    "nth": 1,
+    "of": 1
+   },
+   "src/trend_meteor/executor.py:513": {
+    "function": "Executor._recover",
+    "line": "raise SafeHalt(\"STOP_OUTCOME_UNKNOWN\", f\"{cid}：條件單送出未滿 {INTERRUPTED_SETTLE_SECONDS / 60:.0f} 分鐘，{detail}；不重掛、腿簿保留 pending\")",
+    "nth": 1,
+    "of": 1
+   },
+   "src/trend_meteor/executor.py:520": {
+    "function": "Executor._recover",
+    "line": "raise SafeHalt(\"STOP_OUTCOME_UNKNOWN\", f\"{cid}：條件單查無，但活單清單仍有它或無法排除；不重掛、腿簿保留 pending\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-091": {
+   "src/trend_meteor/executor.py:719": {
+    "function": "Executor.run_rebalance",
+    "line": "raise SafeHalt(\"PROTECTION_UNVERIFIED\", f\"沒有強平條件單：{missing}\", result)",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-092": {
+   "src/trend_meteor/executor.py:393": {
+    "function": "Executor._cancel_or_halt",
+    "line": "raise SafeHalt(\"STALE_STOP_CANCEL_FAILED\", f\"{what} {cid} 取消失敗或結果不明（{exc}）；腿簿保留追蹤，處理好才能繼續交易\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-093": {
+   "src/trend_meteor/executor.py:461": {
+    "function": "Executor._resolve_orphan_stops",
+    "line": "raise SafeHalt(\"STOP_STATE_UNKNOWN\", f\"{leg} 持倉不見了，但查不到強平條件單 {rec['id']}\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-094": {
+   "src/trend_meteor/executor.py:480": {
+    "function": "Executor._resolve_orphan_stops",
+    "line": "raise SafeHalt(\"STOP_STATUS_UNRECOGNIZED\", f\"{leg} 條件單狀態 {status!r} 不在已知清單\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-095": {
+   "src/trend_meteor/executor.py:478": {
+    "function": "Executor._resolve_orphan_stops",
+    "line": "raise SafeHalt(\"POSITION_GONE_STOP_NOT_TRIGGERED\", f\"{leg} 持倉不見了，強平條件單狀態是 {status}（可能被爆倉或手動平倉）\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-096": {
+   "src/trend_meteor/executor.py:684": {
+    "function": "Executor.run_rebalance",
+    "line": "raise SafeHalt(\"STOP_TRIGGERED_UNREPORTED\", f\"{sorted(book.triggered)} 的強平條件單已觸發但還沒交給決策核心（detect_triggered_stops → 決策核心 → ack_triggered）\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-097": {
+   "src/trend_meteor/executor.py:722": {
+    "function": "Executor.run_rebalance",
+    "line": "raise SafeHalt(\"MARGIN_BELOW_FLOOR\", f\"保證金低於安全下限且補不起：{floor}\", result)",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-098": {
+   "src/trend_meteor/executor.py:541": {
+    "function": "Executor._recover",
+    "line": "raise SafeHalt(\"RECOVERY_LOOKUP_FAILED\", f\"{cid}：{exc}\")",
+    "nth": 3,
+    "of": 3
+   },
+   "src/trend_meteor/executor.py:507": {
+    "function": "Executor._recover",
+    "line": "raise SafeHalt(\"RECOVERY_LOOKUP_FAILED\", f\"{cid}：{exc}\")",
+    "nth": 1,
+    "of": 3
+   },
+   "src/trend_meteor/executor.py:518": {
+    "function": "Executor._recover",
+    "line": "raise SafeHalt(\"RECOVERY_LOOKUP_FAILED\", f\"{cid}：{exc}\")",
+    "nth": 2,
+    "of": 3
+   },
+   "src/trend_meteor/executor.py:558": {
+    "function": "Executor._recover",
+    "line": "raise SafeHalt(\"RECOVERY_LOOKUP_FAILED\", f\"{cid}：零成交紀錄的成交明細查不到（{type(exc).__name__}）；腿簿保留 pending\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-099": {
+   "src/trend_meteor/executor.py:534": {
+    "function": "Executor._recover",
+    "line": "raise SafeHalt(\"RECOVERY_STOP_STATE\", f\"{leg} 的條件單 {cid} 狀態是 {status!r}（已取消或不認得）；不能判定有沒有保護，保留 pending\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-100": {
+   "src/trend_meteor/executor.py:763": {
+    "function": "Executor._run_steps",
+    "line": "raise SafeHalt(\"UNKNOWN_STEP\", step.kind)",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-101": {
+   "src/trend_meteor/executor.py:724": {
+    "function": "Executor.run_rebalance",
+    "line": "raise SafeHalt(\"EXECUTION_FAILED\", f\"{len(result.failures)} 個步驟失敗：{result.failures[-1]}\", result)",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-102": {
+   "src/trend_meteor/runner.py:446": {
+    "function": "_data_unavailable",
+    "line": "return _halt(cfg, deps, st, \"DATA_UNAVAILABLE\", f\"連續 {st.data_failure_days} 個 UTC 日抓不到必要輸入：{exc}\",",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-103": {
+   "src/trend_meteor/runner.py:501": {
+    "function": "_record_run_failure",
+    "line": "deps.events.record(code=\"RUNTIME_CYCLE_FAILED\", risk_tier=\"R0\", summary=f\"{type(exc).__name__}\",",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-104": {
+   "src/trend_meteor/runner.py:306": {
+    "function": "_drain_ledger",
+    "line": "deps.events.record(code=\"LEDGER_ITEM_DROPPED\", risk_tier=\"R3\", summary=f\"待記帳項目 {key} 無法記帳（{type(exc).__name__}），已丟棄；請對帳確認\",",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-105": {
+   "src/trend_meteor/ledger_sink.py:264": {
+    "function": "LedgerSink._stop",
+    "line": "self.events.record(code=\"STOP_FILL_UNKNOWN\", risk_tier=\"R3\",",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-106": {
+   "src/trend_meteor/runner.py:381": {
+    "function": "_track_blocked",
+    "line": "deps.events.record(code=\"WINNER_NO_PERP\", risk_tier=\"R3\", summary=f\"勝者 {coin} 在下單交易所沒有永續：維持原持倉（{held or '空手'}），隔天用重算的勝者再判斷。累計被擋 {total} 天\",",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-107": {
+   "src/trend_meteor/funding_sheet.py:104": {
+    "function": "record_event",
+    "line": "append_fleet_event(event_log_path(ledger_path), project=PROJECT, code=EVENT_CODE, risk_tier=EVENT_TIER, summary=summary,",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-108": {
+   "src/trend_meteor/runner.py:360": {
+    "function": "_track_ledger_backlog",
+    "line": "recorded = deps.events.record(code=\"LEDGER_WRITE_STUCK\", risk_tier=\"R2\", summary=f\"待記帳項目累計 {st.ledger_backlog_days} 個 UTC 日沒能寫進帳本（目前積壓 {backlog} 筆）\",",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-109": {
+   "eth_dual_ema/executor.py:136": {
+    "function": "Executor.run_round",
+    "line": "self._say(\"STATE_LOST\", errors.say(exc))",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-110": {
+   "eth_dual_ema/executor.py:179": {
+    "function": "Executor._look",
+    "line": "self._halt(\"HEDGE_MODE\", \"the sub-account is in two-way position mode\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-111": {
+   "eth_dual_ema/executor.py:183": {
+    "function": "Executor._look",
+    "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:233": {
+    "function": "Executor._refresh_stops",
+    "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:277": {
+    "function": "Executor._watch_released_stop",
+    "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:354": {
+    "function": "Executor._order",
+    "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:791": {
+    "function": "Executor._protect",
+    "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:904": {
+    "function": "Executor._watch_for",
+    "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:924": {
+    "function": "Executor._exposed",
+    "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:1004": {
+    "function": "Executor._daily",
+    "line": "self._halt(\"BAD_EXCHANGE_DATA\", f\"the daily bars make no sense: {type(exc).__name__}\")",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:1009": {
+    "function": "Executor._daily",
+    "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/resize.py:119": {
+    "function": "Resizer.run",
+    "line": "ex._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-112": {
+   "eth_dual_ema/executor.py:191": {
+    "function": "Executor._look",
+    "line": "self._halt(\"FOREIGN_POSITION\", \"a position outside ETHUSDT shares the margin\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-113": {
+   "eth_dual_ema/executor.py:193": {
+    "function": "Executor._look",
+    "line": "self._halt(\"FOREIGN_ORDER\", \"an order on ETHUSDT that this line has no record of\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-114": {
+   "eth_dual_ema/executor.py:381": {
+    "function": "Executor._pending_order",
+    "line": "return None, (\"ORDER_OUTCOME_UNKNOWN\", f\"no evidence about {intent.client_id}; it is neither dropped nor resent\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-115": {
+   "eth_dual_ema/executor.py:385": {
+    "function": "Executor._pending_order",
+    "line": "return None, (\"ORDER_NOT_TERMINAL\", intent.client_id)",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-116": {
+   "eth_dual_ema/executor.py:433": {
+    "function": "Executor._settle_open",
+    "line": "return \"FILL_UNKNOWN\", intent.client_id",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:479": {
+    "function": "Executor._settle_grow",
+    "line": "return \"FILL_UNKNOWN\", intent.client_id",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:516": {
+    "function": "Executor._collect",
+    "line": "return [], (\"FILL_UNKNOWN\", intent_order.client_id)",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-117": {
+   "eth_dual_ema/executor.py:320": {
+    "function": "Executor._watch_released_order",
+    "line": "self._halt(\"POSITION_MISMATCH\", f\"{record.client_id} is not the order that was released\")",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:383": {
+    "function": "Executor._pending_order",
+    "line": "return None, (\"POSITION_MISMATCH\", f\"{intent.client_id} is not the order that was intended\")",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:437": {
+    "function": "Executor._settle_open",
+    "line": "return \"POSITION_MISMATCH\", \"the position is not what the open filled less what its stops took back\"",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:697": {
+    "function": "Executor._compare",
+    "line": "self._halt(\"POSITION_MISMATCH\", \"the book and the exchange disagree\")",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:1145": {
+    "function": "Executor._open",
+    "line": "self._halt(\"POSITION_MISMATCH\", \"the account is not empty before an open\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-118": {
+   "eth_dual_ema/executor.py:699": {
+    "function": "Executor._compare",
+    "line": "self._halt(\"WRONG_MARGIN\", \"the position is not cross 1x\")",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:1176": {
+    "function": "Executor._open",
+    "line": "self._halt(\"WRONG_MARGIN\", \"cross 1x could not be confirmed\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-119": {
+   "eth_dual_ema/executor.py:934": {
+    "function": "Executor._exposed",
+    "line": "self._halt(\"STOP_MISSING\", why)",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-120": {
+   "eth_dual_ema/executor.py:415": {
+    "function": "Executor._settle_open",
+    "line": "return \"STOP_OUTCOME_UNCLEAR\", \"a stop fired and has no order yet\"",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:470": {
+    "function": "Executor._settle_grow",
+    "line": "return \"STOP_OUTCOME_UNCLEAR\", \"a stop fired and has no order yet\"",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:524": {
+    "function": "Executor._collect",
+    "line": "return [], (\"STOP_OUTCOME_UNCLEAR\", f\"the order of stop {stop.client_id} is not finished\")",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:530": {
+    "function": "Executor._collect",
+    "line": "return [], (\"STOP_OUTCOME_UNCLEAR\", f\"fills of stop {stop.client_id} are incomplete\")",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:553": {
+    "function": "Executor._settle_reduction",
+    "line": "return \"STOP_OUTCOME_UNCLEAR\", \"a stop fired and has no order yet\"",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-121": {
+   "eth_dual_ema/executor.py:1139": {
+    "function": "Executor._open",
+    "line": "self._halt(\"STOP_UNRESOLVED\", \"stops of an earlier position are not finished; nothing is opened\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-122": {
+   "eth_dual_ema/executor.py:314": {
+    "function": "Executor._watch_released_order",
+    "line": "self._halt(\"LATE_ORDER\", f\"released order {record.client_id} is resting on the exchange\")",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:329": {
+    "function": "Executor._watch_released_order",
+    "line": "self._halt(\"LATE_ORDER\", f\"released order {record.client_id} appeared; nothing is booked by itself\")",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:341": {
+    "function": "Executor._take_back",
+    "line": "self._halt(\"LATE_ORDER\", f\"released stop {record.client_id}: {why}\")",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:685": {
+    "function": "Executor._settle_stale_stops",
+    "line": "self._halt(\"LATE_ORDER\", f\"stop {client_id} of an earlier position has fills\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-123": {
+   "eth_dual_ema/executor.py:1080": {
+    "function": "Executor._close",
+    "line": "self._halt(\"CLOSE_FAILED\", f\"{book.flip_attempts} attempts on the signal of {day}\")",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:1121": {
+    "function": "Executor._close_failed",
+    "line": "self._halt(\"CLOSE_FAILED\", f\"{self.book.flip_attempts} attempts on the signal of {day}\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-124": {
+   "eth_dual_ema/executor.py:1023": {
+    "function": "Executor._bars_missing",
+    "line": "self._halt(\"DATA_MISSING\", f\"no complete daily bars on {self.book.bars_failed_days} days; last on {today}\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-125": {
+   "eth_dual_ema/executor.py:629": {
+    "function": "Executor._note_dispute",
+    "line": "def _note_dispute(self, order_id: int, claimants: dict) -> bool:",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/notices.py:32": {
+    "function": "dispute_notice",
+    "line": "def dispute_notice(line_name: str, account: str, dispute: Mapping, halt: Mapping | None, env: Mapping[str, str]) -> str:",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-126": {
+   "eth_dual_ema/executor.py:783": {
+    "function": "Executor._unprotected",
+    "line": "self._say(\"unprotected_position\", \"a short without a stop that can be relied on: act by hand now\")",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:933": {
+    "function": "Executor._exposed",
+    "line": "self._say(\"unprotected_position\", why)",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-127": {
+   "eth_dual_ema/runner.py:154": {
+    "function": "_round",
+    "line": "return _broken(executor, WRITE_FAILED,",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-128": {
+   "eth_dual_ema/runner.py:157": {
+    "function": "_round",
+    "line": "return _broken(executor, FAILED, f\"the state was about to become impossible and was not saved: {errors.say(exc)}\")",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/runner.py:160": {
+    "function": "_round",
+    "line": "return _broken(executor, FAILED, f\"unexpected {type(exc).__name__}\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-129": {
+   "eth_dual_ema/runner.py:120": {
+    "function": "_keep_ledger",
+    "line": "def _keep_ledger(store: FileStore, result: LineResult) -> None:",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-130": {
+   "eth_dual_ema/executor.py:429": {
+    "function": "Executor._settle_open",
+    "line": "self._say(\"open_failed\", \"the open order ended without a fill\")",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:1188": {
+    "function": "Executor._open",
+    "line": "self._say(\"open_failed\", \"refused\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-131": {
+   "eth_dual_ema/executor.py:1155": {
+    "function": "Executor._open",
+    "line": "self._say(\"flat_insufficient\", \"not enough money for the smallest order\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-132": {
+   "eth_dual_ema/rebalance.py:630": {
+    "function": "_reduced",
+    "line": "_notice(doc, \"transfer_request\", now_ms, {\"donor\": plan[\"donor\"], \"receiver\": plan[\"receiver\"], \"amount\": _text(free),",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/rebalance.py:470": {
+    "function": "on_tick",
+    "line": "_remind(doc, today, now_ms, \"transfer_reminder\", {\"plan\": doc[\"plan\"], \"reduced\": doc[\"reduced\"]})",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-133": {
+   "eth_dual_ema/rebalance.py:666": {
+    "function": "_settle",
+    "line": "_notice(doc, \"transfer_mismatch\", now_ms, {\"expected\": _text(expected), \"out\": _text(out), \"in\": _text(got),",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-134": {
+   "eth_dual_ema/rebalance.py:672": {
+    "function": "_settle",
+    "line": "_notice(doc, \"transfer_one_sided\", now_ms, {\"plan\": plan, \"out\": _text(out), \"in\": _text(got)}, key=_day(now_ms))",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-135": {
+   "eth_dual_ema/rebalance.py:467": {
+    "function": "on_tick",
+    "line": "_notice(doc, \"transfer_unobserved\", now_ms, {\"plan\": doc[\"plan\"], \"reduced\": doc[\"reduced\"]},",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-136": {
+   "eth_dual_ema/rebalance.py:402": {
+    "function": "_halt",
+    "line": "_notice(doc, \"halted\", now_ms, {\"reason\": reason, \"from_phase\": doc[\"halted\"][\"from_phase\"], \"plan\": doc[\"plan\"]})",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/rebalance.py:691": {
+    "function": "on_replaced",
+    "line": "_notice(doc, \"halted\", now_ms, {\"reason\": REPLACED, \"from_phase\": doc[\"halted\"][\"from_phase\"], \"plan\": doc[\"plan\"]})",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-137": {
+   "eth_dual_ema/rebalance.py:567": {
+    "function": "on_result",
+    "line": "_notice(doc, \"refused\", now_ms, {\"action\": kind, \"times\": doc[\"attempts\"], \"plan\": doc[\"plan\"]}, key=_day(now_ms))",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-138": {
+   "eth_dual_ema/rebalance.py:677": {
+    "function": "_settle",
+    "line": "_notice(doc, \"abandoned\", now_ms, {\"plan\": plan, \"waited_days\": WAIT_MS // DAY_MS}, key=\"abandoned\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-139": {
+   "eth_dual_ema/rebalance.py:497": {
+    "function": "_maybe_start",
+    "line": "_close(doc, NO_READING, now_ms, {\"year\": doc[\"year\"]})",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-140": {
+   "eth_dual_ema/rebalance.py:623": {
+    "function": "_reduced",
+    "line": "_notice(doc, \"no_funds\", now_ms, {\"plan\": plan})",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/rebalance.py:625": {
+    "function": "_reduced",
+    "line": "_close(doc, NO_FUNDS, now_ms, {\"plan\": plan})",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-141": {
+   "eth_dual_ema/rebalance.py:408": {
+    "function": "_close",
+    "line": "_notice(doc, \"closed\", now_ms, {\"outcome\": outcome} | (data or {}))",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-142": {
+   "eth_dual_ema/yearly.py:139": {
+    "function": "_guarded",
+    "line": "except rebalance.RebalanceError as exc:",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/rebalance.py:84": {
+    "function": "RebalanceLost",
+    "line": "class RebalanceLost(RebalanceError):",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-143": {
+   "eth_dual_ema/wallet.py:221": {
+    "function": "judge",
+    "line": "return verdict | {\"value\": DIVERGED, \"evidence\": shown,",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-144": {
+   "eth_dual_ema/wallet.py:226": {
+    "function": "check",
+    "line": "def check(directory: str | Path, line_name: str, gateway: Any, account: str, *, rebaseline: bool = False,",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-145": {
+   "eth_dual_ema/income.py:179": {
+    "function": "sync",
+    "line": "def sync(directory: str | Path, line_name: str, gateway: Any, account: str, clock=time.time) -> SyncResult:",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/wallet.py:301": {
+    "function": "_publish",
+    "line": "synced = income.sync_locked(folder, line_name, gateway, account, clock)  # after the wallet: it must reach the reading",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-146": {
+   "eth_dual_ema/sheets.py:312": {
+    "function": "_send",
+    "line": "result.problem, result.urgent = f\"{what} was refused: {code}\", True",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/sheets.py:314": {
+    "function": "_send",
+    "line": "result.problem, result.urgent = f\"{what} cannot be sent until the setup is put right: {code}\", True",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/sheets.py:316": {
+    "function": "_send",
+    "line": "result.problem, result.urgent = f\"{what} has not arrived for over a day: {code}\", True",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-147": {
+   "eth_dual_ema/funding_sheet.py:229": {
+    "function": "publish",
+    "line": "def publish(directory: Path, folders: Callable[[], list], account: str, url: str, secret: str,",
+    "nth": 1,
+    "of": 1
+   }
+  }
+ }
+}

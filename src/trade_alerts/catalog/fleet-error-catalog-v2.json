@@ -46,8 +46,8 @@
       "title": "出現負／不可能的餘額，本地帳本本身不可信",
       "project": "btc-competition",
       "sources": [
-        "src/btc_competition/runner.py:330",
-        "src/btc_competition/runner.py:404"
+        "src/btc_competition/runner.py:451",
+        "src/btc_competition/runner.py:552"
       ],
       "current": {
         "latch": "HOLDINGS_UNVERIFIED:negative",
@@ -79,8 +79,8 @@
       "title": "連續 3 天該再平衡卻零成交",
       "project": "btc-competition",
       "sources": [
-        "src/btc_competition/runner.py:354",
-        "src/btc_competition/runner.py:406"
+        "src/btc_competition/runner.py:500",
+        "src/btc_competition/runner.py:554"
       ],
       "current": {
         "latch": "EXECUTION_BLOCKED:3 consecutive days with zero fills",
@@ -112,8 +112,8 @@
       "title": "送出的單 60 秒內確定不了有沒有成交",
       "project": "btc-competition",
       "sources": [
-        "src/btc_competition/executor.py:307",
-        "src/btc_competition/runner.py:394"
+        "src/btc_competition/executor.py:317",
+        "src/btc_competition/runner.py:542"
       ],
       "current": {
         "latch": "ORDER_STATUS_UNKNOWN",
@@ -145,8 +145,8 @@
       "title": "部分成交，目標權重尚未達成",
       "project": "btc-competition",
       "sources": [
-        "src/btc_competition/runner.py:348",
-        "src/btc_competition/runner.py:356"
+        "src/btc_competition/runner.py:478",
+        "src/btc_competition/runner.py:502"
       ],
       "current": {
         "latch": null,
@@ -174,8 +174,8 @@
       "title": "runner 未分類例外：還沒送單的失敗當天自動重試（15 分鐘一次、最多 3 次）；用盡、無法安全重試、或已嘗試送單才通知",
       "project": "btc-competition",
       "sources": [
-        "src/btc_competition/runner.py:65",
-        "src/btc_competition/runner.py:539"
+        "src/btc_competition/runner.py:75",
+        "src/btc_competition/runner.py:713"
       ],
       "current": {
         "latch": null,
@@ -207,7 +207,7 @@
       "title": "策略重複送單造成帳本漏記，已照交易所自動更正",
       "project": "btc-competition",
       "sources": [
-        "trade-alerts/src/trade_alerts/unrecorded_fill.py:722"
+        "trade-alerts/src/trade_alerts/unrecorded_fill.py:723"
       ],
       "current": {
         "latch": null,
@@ -238,7 +238,7 @@
       "title": "交易所有成交、帳本沒記，無法自動更正",
       "project": "btc-competition",
       "sources": [
-        "trade-alerts/src/trade_alerts/unrecorded_fill.py:752"
+        "trade-alerts/src/trade_alerts/unrecorded_fill.py:753"
       ],
       "current": {
         "latch": null,
@@ -271,9 +271,9 @@
       "project": "fleet",
       "sources": [
         "ops-notify/src/ops_notify/config.py:15",
-        "ops-notify/src/ops_notify/watch.py:38",
-        "ops-notify/src/ops_notify/watch.py:122",
-        "ops-notify/src/ops_notify/dispatch.py:26"
+        "ops-notify/src/ops_notify/watch.py:43",
+        "ops-notify/src/ops_notify/watch.py:159",
+        "ops-notify/src/ops_notify/dispatch.py:284"
       ],
       "current": {
         "latch": null,
@@ -306,9 +306,9 @@
       "project": "fleet",
       "sources": [
         "ops-notify/src/ops_notify/config.py:16",
-        "ops-notify/src/ops_notify/watch.py:38",
-        "ops-notify/src/ops_notify/watch.py:122",
-        "ops-notify/src/ops_notify/dispatch.py:26"
+        "ops-notify/src/ops_notify/watch.py:43",
+        "ops-notify/src/ops_notify/watch.py:159",
+        "ops-notify/src/ops_notify/dispatch.py:284"
       ],
       "current": {
         "latch": null,
@@ -339,9 +339,9 @@
       "project": "fleet",
       "sources": [
         "ops-notify/src/ops_notify/config.py:28",
-        "ops-notify/src/ops_notify/watch.py:50",
-        "ops-notify/src/ops_notify/watch.py:51",
-        "ops-notify/src/ops_notify/watch.py:362"
+        "ops-notify/src/ops_notify/watch.py:53",
+        "ops-notify/src/ops_notify/watch.py:54",
+        "ops-notify/src/ops_notify/watch.py:366"
       ],
       "current": {
         "latch": null,
@@ -373,7 +373,7 @@
       "title": "背景服務掛掉（維運通知服務單元軸）",
       "project": "fleet",
       "sources": [
-        "ops-notify/src/ops_notify/watch.py:239"
+        "ops-notify/src/ops_notify/watch.py:493"
       ],
       "current": {
         "latch": null,
@@ -404,8 +404,8 @@
       "title": "匯出檔讀不到或太久沒更新（維運通知匯出檔軸）",
       "project": "fleet",
       "sources": [
-        "ops-notify/src/ops_notify/watch.py:260",
-        "ops-notify/src/ops_notify/watch.py:270"
+        "ops-notify/src/ops_notify/watch.py:514",
+        "ops-notify/src/ops_notify/watch.py:524"
       ],
       "current": {
         "latch": null,
@@ -436,10 +436,10 @@
       "title": "策略停止回報（狀態檔不見或太舊）",
       "project": "fleet",
       "sources": [
-        "ops-notify/src/ops_notify/watch.py:104",
-        "ops-notify/src/ops_notify/watch.py:116",
-        "ops-notify/src/ops_notify/watch.py:159",
-        "ops-notify/src/ops_notify/watch.py:170"
+        "ops-notify/src/ops_notify/watch.py:141",
+        "ops-notify/src/ops_notify/watch.py:153",
+        "ops-notify/src/ops_notify/watch.py:403",
+        "ops-notify/src/ops_notify/watch.py:414"
       ],
       "current": {
         "latch": null,
@@ -471,7 +471,7 @@
       "project": "fleet",
       "sources": [
         "ops-notify/src/ops_notify/config.py:17",
-        "ops-notify/src/ops_notify/watch.py:44"
+        "ops-notify/src/ops_notify/watch.py:49"
       ],
       "current": {
         "latch": null,
@@ -502,7 +502,7 @@
       "title": "每日調整被中斷，重啟後發現其中一張單其實已成交、已照交易所補記",
       "project": "btc-competition",
       "sources": [
-        "src/btc_competition/interrupted_orders.py:165"
+        "src/btc_competition/interrupted_orders.py:160"
       ],
       "current": {
         "latch": null,
@@ -534,7 +534,7 @@
       "title": "狀態檔存在但讀不出來，已安全暫停（不當成第一次執行）",
       "project": "btc-competition",
       "sources": [
-        "src/btc_competition/runner.py:543"
+        "src/btc_competition/runner.py:758"
       ],
       "current": {
         "latch": "STATE_FILE_CORRUPT",
@@ -568,9 +568,9 @@
       "project": "fleet",
       "sources": [
         "src/trade_alerts/projection_outbox.py:39",
-        "src/trade_alerts/projection_outbox.py:307",
-        "src/trade_alerts/projection_outbox.py:348",
-        "src/trade_alerts/projection_outbox.py:351"
+        "src/trade_alerts/projection_outbox.py:294",
+        "src/trade_alerts/projection_outbox.py:335",
+        "src/trade_alerts/projection_outbox.py:341"
       ],
       "current": {
         "latch": null,
@@ -599,7 +599,7 @@
       "title": "調倉批次或現貨成交超過 24 小時沒結算，系統已不再等待",
       "project": "btc-competition",
       "sources": [
-        "src/btc_competition/unrecorded_fill.py:234"
+        "src/btc_competition/unrecorded_fill.py:235"
       ],
       "current": {
         "latch": null,
@@ -633,8 +633,8 @@
       "sources": [
         "src/trade_alerts/projection_outbox.py:57",
         "src/trade_alerts/projection_outbox.py:70",
-        "src/trade_alerts/projection_outbox.py:310",
-        "src/trade_alerts/projection_outbox.py:364"
+        "src/trade_alerts/projection_outbox.py:284",
+        "src/trade_alerts/projection_outbox.py:338"
       ],
       "current": {
         "latch": null,
@@ -664,7 +664,7 @@
       "title": "競賽策略連續 3 個 UTC 日讀不到 PAXG 行情",
       "project": "btc-competition",
       "sources": [
-        "src/btc_competition/runner.py:591"
+        "src/btc_competition/runner.py:593"
       ],
       "current": {
         "latch": null,
@@ -697,7 +697,7 @@
       "title": "競賽策略持有 PAXG，卻找不到 PAXGUSDT 的交易規則（賣單送不出去）",
       "project": "btc-competition",
       "sources": [
-        "src/btc_competition/runner.py:577"
+        "src/btc_competition/runner.py:579"
       ],
       "current": {
         "latch": null,
@@ -730,8 +730,8 @@
       "title": "無歧義的漏記平倉已自動補寫進帳本",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/repair_bot.py:208",
-        "trade-alerts/src/trade_alerts/repair_runner.py:407"
+        "src/trend_meteor/repair_bot.py:220",
+        "trade-alerts/src/trade_alerts/repair_runner.py:408"
       ],
       "current": {
         "latch": null,
@@ -760,9 +760,9 @@
       "title": "漏記平倉自動補寫失敗（連續失敗才通知）",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/repair_bot.py:208",
-        "trade-alerts/src/trade_alerts/repair_runner.py:440",
-        "trade-alerts/src/trade_alerts/repair_runner.py:454"
+        "src/trend_meteor/repair_bot.py:220",
+        "trade-alerts/src/trade_alerts/repair_runner.py:441",
+        "trade-alerts/src/trade_alerts/repair_runner.py:455"
       ],
       "current": {
         "latch": null,
@@ -792,8 +792,8 @@
       "title": "自動修復停手：帳本已有修復痕跡或整批寫入失敗",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/repair_bot.py:208",
-        "trade-alerts/src/trade_alerts/repair_runner.py:472"
+        "src/trend_meteor/repair_bot.py:220",
+        "trade-alerts/src/trade_alerts/repair_runner.py:473"
       ],
       "current": {
         "latch": null,
@@ -824,8 +824,8 @@
       "title": "自動補寫漏記平倉一直在發生，請追查為什麼一直漏記",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/repair_bot.py:208",
-        "trade-alerts/src/trade_alerts/repair_runner.py:283"
+        "src/trend_meteor/repair_bot.py:220",
+        "trade-alerts/src/trade_alerts/repair_runner.py:284"
       ],
       "current": {
         "latch": null,
@@ -856,7 +856,7 @@
       "project": "trend-meteor",
       "sources": [
         "src/trend_meteor/unrecorded_fill_adapter.py:85",
-        "trade-alerts/src/trade_alerts/unrecorded_fill.py:677"
+        "trade-alerts/src/trade_alerts/unrecorded_fill.py:678"
       ],
       "current": {
         "latch": null,
@@ -888,7 +888,7 @@
       "project": "trend-meteor",
       "sources": [
         "src/trend_meteor/unrecorded_fill_adapter.py:85",
-        "trade-alerts/src/trade_alerts/unrecorded_fill.py:752"
+        "trade-alerts/src/trade_alerts/unrecorded_fill.py:753"
       ],
       "current": {
         "latch": null,
@@ -950,7 +950,7 @@
       "title": "狀態檔讀不出來，策略安全暫停",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/runner.py:452"
+        "src/trend_meteor/runner.py:485"
       ],
       "current": {
         "latch": "STATE_FILE_CORRUPT",
@@ -984,7 +984,7 @@
       "title": "好幾個收盤日沒處理，超過允許補做的上限",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/runner.py:218"
+        "src/trend_meteor/runner.py:222"
       ],
       "current": {
         "latch": "MISSED_DAYS",
@@ -1021,7 +1021,7 @@
       "title": "交易所帳戶是雙向持倉模式",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:265"
+        "src/trend_meteor/executor.py:369"
       ],
       "current": {
         "latch": "HEDGE_MODE",
@@ -1057,7 +1057,7 @@
       "title": "某個交易對不是逐倉保證金",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:243"
+        "src/trend_meteor/executor.py:347"
       ],
       "current": {
         "latch": "NOT_ISOLATED",
@@ -1093,7 +1093,7 @@
       "title": "某個交易對的槓桿不是 1 倍",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:245"
+        "src/trend_meteor/executor.py:349"
       ],
       "current": {
         "latch": "LEVERAGE_NOT_1",
@@ -1129,7 +1129,7 @@
       "title": "交易所出現策略不會開的持倉",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:220"
+        "src/trend_meteor/executor.py:324"
       ],
       "current": {
         "latch": "UNEXPECTED_POSITION",
@@ -1165,7 +1165,7 @@
       "title": "交易所回傳的數字欄位無法使用",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:187"
+        "src/trend_meteor/executor.py:211"
       ],
       "current": {
         "latch": "BAD_EXCHANGE_DATA",
@@ -1314,7 +1314,7 @@
       "title": "某個執行步驟結果不明",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:516"
+        "src/trend_meteor/executor.py:770"
       ],
       "current": {
         "latch": "STEP_OUTCOME_UNKNOWN",
@@ -1386,7 +1386,7 @@
       "title": "有持倉的腿沒有強平條件單",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:467"
+        "src/trend_meteor/executor.py:719"
       ],
       "current": {
         "latch": "PROTECTION_UNVERIFIED",
@@ -1422,7 +1422,7 @@
       "title": "舊的強平條件單取消失敗",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:289"
+        "src/trend_meteor/executor.py:393"
       ],
       "current": {
         "latch": "STALE_STOP_CANCEL_FAILED",
@@ -1458,7 +1458,7 @@
       "title": "持倉消失、查不到它的強平條件單",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:327"
+        "src/trend_meteor/executor.py:461"
       ],
       "current": {
         "latch": "STOP_STATE_UNKNOWN",
@@ -1495,7 +1495,7 @@
       "title": "強平條件單回報了不認得的狀態",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:346"
+        "src/trend_meteor/executor.py:480"
       ],
       "current": {
         "latch": "STOP_STATUS_UNRECOGNIZED",
@@ -1531,7 +1531,7 @@
       "title": "持倉消失，但強平條件單沒有觸發",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:344"
+        "src/trend_meteor/executor.py:478"
       ],
       "current": {
         "latch": "POSITION_GONE_STOP_NOT_TRIGGERED",
@@ -1567,7 +1567,7 @@
       "title": "強平條件單已觸發，但還沒交給決策核心處理",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:433"
+        "src/trend_meteor/executor.py:684"
       ],
       "current": {
         "latch": "STOP_TRIGGERED_UNREPORTED",
@@ -1603,7 +1603,7 @@
       "title": "逐倉保證金低於安全下限且補不起",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:470"
+        "src/trend_meteor/executor.py:722"
       ],
       "current": {
         "latch": "MARGIN_BELOW_FLOOR",
@@ -1678,7 +1678,7 @@
       "title": "重啟後結清時，條件單狀態無法判定有沒有保護",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:373"
+        "src/trend_meteor/executor.py:534"
       ],
       "current": {
         "latch": "RECOVERY_STOP_STATE",
@@ -1714,7 +1714,7 @@
       "title": "執行計畫裡出現程式不認得的步驟",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:509"
+        "src/trend_meteor/executor.py:763"
       ],
       "current": {
         "latch": "UNKNOWN_STEP",
@@ -1750,7 +1750,7 @@
       "title": "這一輪的下單步驟失敗，重試後仍未全部完成",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/executor.py:472"
+        "src/trend_meteor/executor.py:724"
       ],
       "current": {
         "latch": "EXECUTION_FAILED",
@@ -1786,7 +1786,7 @@
       "title": "必要的輸入資料累計 3 個 UTC 日抓不到，策略安全暫停",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/runner.py:413"
+        "src/trend_meteor/runner.py:446"
       ],
       "current": {
         "latch": "DATA_UNAVAILABLE",
@@ -1823,7 +1823,7 @@
       "title": "每日單元的未分類例外",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/runner.py:468"
+        "src/trend_meteor/runner.py:501"
       ],
       "current": {
         "latch": null,
@@ -1852,7 +1852,7 @@
       "title": "有待記帳項目被丟棄，帳本會少記",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/runner.py:300"
+        "src/trend_meteor/runner.py:306"
       ],
       "current": {
         "latch": null,
@@ -1883,7 +1883,7 @@
       "title": "強平條件單已觸發，但查不到成交明細",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/ledger_sink.py:259"
+        "src/trend_meteor/ledger_sink.py:264"
       ],
       "current": {
         "latch": null,
@@ -1914,7 +1914,7 @@
       "title": "勝者幣在下單交易所沒有永續，維持原持倉（區段開始與結束各通知一次）",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/runner.py:348"
+        "src/trend_meteor/runner.py:381"
       ],
       "current": {
         "latch": null,
@@ -1944,7 +1944,7 @@
       "title": "資金費同步寫不進 Google 表的『帳戶餘額總表』分頁（重試用盡才通知）",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/funding_sheet.py:80"
+        "src/trend_meteor/funding_sheet.py:104"
       ],
       "current": {
         "latch": null,
@@ -1977,7 +1977,7 @@
       "title": "待記帳項目累計 3 個 UTC 日沒能寫進帳本（只通知，不暫停）",
       "project": "trend-meteor",
       "sources": [
-        "src/trend_meteor/runner.py:283"
+        "src/trend_meteor/runner.py:360"
       ],
       "current": {
         "latch": null,
@@ -2010,7 +2010,7 @@
       "title": "線的狀態檔不見或不能採信",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:131"
+        "eth_dual_ema/executor.py:136"
       ],
       "current": {
         "latch": "STATE_LOST",
@@ -2044,7 +2044,7 @@
       "title": "子帳戶是雙向持倉模式",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:171"
+        "eth_dual_ema/executor.py:179"
       ],
       "current": {
         "latch": "HEDGE_MODE",
@@ -2075,15 +2075,15 @@
       "title": "交易所回應看不懂",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:175",
-        "eth_dual_ema/executor.py:225",
-        "eth_dual_ema/executor.py:269",
-        "eth_dual_ema/executor.py:346",
-        "eth_dual_ema/executor.py:782",
-        "eth_dual_ema/executor.py:892",
-        "eth_dual_ema/executor.py:912",
-        "eth_dual_ema/executor.py:992",
-        "eth_dual_ema/executor.py:997",
+        "eth_dual_ema/executor.py:183",
+        "eth_dual_ema/executor.py:233",
+        "eth_dual_ema/executor.py:277",
+        "eth_dual_ema/executor.py:354",
+        "eth_dual_ema/executor.py:791",
+        "eth_dual_ema/executor.py:904",
+        "eth_dual_ema/executor.py:924",
+        "eth_dual_ema/executor.py:1004",
+        "eth_dual_ema/executor.py:1009",
         "eth_dual_ema/resize.py:119"
       ],
       "current": {
@@ -2114,7 +2114,7 @@
       "title": "子帳戶有 ETHUSDT 以外的持倉",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:183"
+        "eth_dual_ema/executor.py:191"
       ],
       "current": {
         "latch": "FOREIGN_POSITION",
@@ -2144,7 +2144,7 @@
       "title": "ETHUSDT 有策略不認得的掛單",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:185"
+        "eth_dual_ema/executor.py:193"
       ],
       "current": {
         "latch": "FOREIGN_ORDER",
@@ -2175,7 +2175,7 @@
       "title": "送出的市價單查不到結果",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:373"
+        "eth_dual_ema/executor.py:381"
       ],
       "current": {
         "latch": "ORDER_OUTCOME_UNKNOWN",
@@ -2206,7 +2206,7 @@
       "title": "市價單遲遲沒有結束",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:377"
+        "eth_dual_ema/executor.py:385"
       ],
       "current": {
         "latch": "ORDER_NOT_TERMINAL",
@@ -2236,9 +2236,9 @@
       "title": "市價單的成交明細不完整",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:425",
-        "eth_dual_ema/executor.py:471",
-        "eth_dual_ema/executor.py:508"
+        "eth_dual_ema/executor.py:433",
+        "eth_dual_ema/executor.py:479",
+        "eth_dual_ema/executor.py:516"
       ],
       "current": {
         "latch": "FILL_UNKNOWN",
@@ -2268,11 +2268,11 @@
       "title": "帳面持倉和交易所不一致",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:312",
-        "eth_dual_ema/executor.py:375",
-        "eth_dual_ema/executor.py:429",
-        "eth_dual_ema/executor.py:689",
-        "eth_dual_ema/executor.py:1133"
+        "eth_dual_ema/executor.py:320",
+        "eth_dual_ema/executor.py:383",
+        "eth_dual_ema/executor.py:437",
+        "eth_dual_ema/executor.py:697",
+        "eth_dual_ema/executor.py:1145"
       ],
       "current": {
         "latch": "POSITION_MISMATCH",
@@ -2306,8 +2306,8 @@
       "title": "不是全倉 1 倍",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:691",
-        "eth_dual_ema/executor.py:1156"
+        "eth_dual_ema/executor.py:699",
+        "eth_dual_ema/executor.py:1176"
       ],
       "current": {
         "latch": "WRONG_MARGIN",
@@ -2338,7 +2338,7 @@
       "title": "空單沒有可以依賴的停損單",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:922"
+        "eth_dual_ema/executor.py:934"
       ],
       "current": {
         "latch": "STOP_MISSING",
@@ -2372,11 +2372,11 @@
       "title": "停損觸發後的結果還不清楚",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:407",
-        "eth_dual_ema/executor.py:462",
-        "eth_dual_ema/executor.py:516",
-        "eth_dual_ema/executor.py:522",
-        "eth_dual_ema/executor.py:545"
+        "eth_dual_ema/executor.py:415",
+        "eth_dual_ema/executor.py:470",
+        "eth_dual_ema/executor.py:524",
+        "eth_dual_ema/executor.py:530",
+        "eth_dual_ema/executor.py:553"
       ],
       "current": {
         "latch": "STOP_OUTCOME_UNCLEAR",
@@ -2409,7 +2409,7 @@
       "title": "舊的停損單撤不掉，不開新倉",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:1127"
+        "eth_dual_ema/executor.py:1139"
       ],
       "current": {
         "latch": "STOP_UNRESOLVED",
@@ -2441,10 +2441,10 @@
       "title": "放棄等待的單又出現了",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:306",
-        "eth_dual_ema/executor.py:321",
-        "eth_dual_ema/executor.py:333",
-        "eth_dual_ema/executor.py:677"
+        "eth_dual_ema/executor.py:314",
+        "eth_dual_ema/executor.py:329",
+        "eth_dual_ema/executor.py:341",
+        "eth_dual_ema/executor.py:685"
       ],
       "current": {
         "latch": "LATE_ORDER",
@@ -2477,8 +2477,8 @@
       "title": "翻面時平倉連續失敗",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:1068",
-        "eth_dual_ema/executor.py:1109"
+        "eth_dual_ema/executor.py:1080",
+        "eth_dual_ema/executor.py:1121"
       ],
       "current": {
         "latch": "CLOSE_FAILED",
@@ -2509,7 +2509,7 @@
       "title": "連續多天抓不到完整日線",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:1011"
+        "eth_dual_ema/executor.py:1023"
       ],
       "current": {
         "latch": "DATA_MISSING",
@@ -2539,8 +2539,8 @@
       "title": "一張成交訂單的歸屬有爭議（要查帳）",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:621",
-        "eth_dual_ema/notices.py:29"
+        "eth_dual_ema/executor.py:629",
+        "eth_dual_ema/notices.py:32"
       ],
       "current": {
         "latch": null,
@@ -2570,8 +2570,8 @@
       "title": "交易所上有沒受停損保護的空單",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:775",
-        "eth_dual_ema/executor.py:921"
+        "eth_dual_ema/executor.py:783",
+        "eth_dual_ema/executor.py:933"
       ],
       "current": {
         "latch": null,
@@ -2605,7 +2605,7 @@
       "title": "狀態檔寫不進去，本輪中止",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/runner.py:153"
+        "eth_dual_ema/runner.py:154"
       ],
       "current": {
         "latch": null,
@@ -2635,8 +2635,8 @@
       "title": "一條線這一輪沒跑完",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/runner.py:156",
-        "eth_dual_ema/runner.py:159"
+        "eth_dual_ema/runner.py:157",
+        "eth_dual_ema/runner.py:160"
       ],
       "current": {
         "latch": null,
@@ -2666,7 +2666,7 @@
       "title": "成交帳本沒有跟上",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/runner.py:119"
+        "eth_dual_ema/runner.py:120"
       ],
       "current": {
         "latch": null,
@@ -2695,8 +2695,8 @@
       "title": "開倉被交易所拒絕",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:421",
-        "eth_dual_ema/executor.py:1168"
+        "eth_dual_ema/executor.py:429",
+        "eth_dual_ema/executor.py:1188"
       ],
       "current": {
         "latch": null,
@@ -2725,7 +2725,7 @@
       "title": "資金不足最小下單量，沒有開倉",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:1143"
+        "eth_dual_ema/executor.py:1155"
       ],
       "current": {
         "latch": null,
@@ -2755,8 +2755,8 @@
       "title": "年度再平衡：請你在兩個子帳戶之間轉帳",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/rebalance.py:601",
-        "eth_dual_ema/rebalance.py:444"
+        "eth_dual_ema/rebalance.py:630",
+        "eth_dual_ema/rebalance.py:470"
       ],
       "current": {
         "latch": null,
@@ -2786,7 +2786,7 @@
       "title": "年度再平衡：轉帳金額和通知的不一樣",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/rebalance.py:637"
+        "eth_dual_ema/rebalance.py:666"
       ],
       "current": {
         "latch": null,
@@ -2815,7 +2815,7 @@
       "title": "年度再平衡：期限過了只看到一邊的轉帳",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/rebalance.py:643"
+        "eth_dual_ema/rebalance.py:672"
       ],
       "current": {
         "latch": null,
@@ -2845,7 +2845,7 @@
       "title": "年度再平衡：期限過後讀不到轉帳紀錄",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/rebalance.py:441"
+        "eth_dual_ema/rebalance.py:467"
       ],
       "current": {
         "latch": null,
@@ -2875,8 +2875,8 @@
       "title": "年度再平衡停住（結果不明或線被重新初始化）",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/rebalance.py:376",
-        "eth_dual_ema/rebalance.py:662"
+        "eth_dual_ema/rebalance.py:402",
+        "eth_dual_ema/rebalance.py:691"
       ],
       "current": {
         "latch": "REBALANCE_HALTED",
@@ -2907,7 +2907,7 @@
       "title": "年度再平衡的下單被拒絕",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/rebalance.py:541"
+        "eth_dual_ema/rebalance.py:567"
       ],
       "current": {
         "latch": null,
@@ -2937,7 +2937,7 @@
       "title": "年度再平衡：期限內沒有轉帳，部位加回去",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/rebalance.py:648"
+        "eth_dual_ema/rebalance.py:677"
       ],
       "current": {
         "latch": null,
@@ -2967,7 +2967,7 @@
       "title": "年度再平衡：判定期間內沒能比較兩邊權益",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/rebalance.py:471"
+        "eth_dual_ema/rebalance.py:497"
       ],
       "current": {
         "latch": null,
@@ -2996,8 +2996,8 @@
       "title": "年度再平衡：減倉後沒有可轉出的錢，今年做不成",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/rebalance.py:594",
-        "eth_dual_ema/rebalance.py:596"
+        "eth_dual_ema/rebalance.py:623",
+        "eth_dual_ema/rebalance.py:625"
       ],
       "current": {
         "latch": null,
@@ -3027,7 +3027,7 @@
       "title": "年度再平衡本年度結束",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/rebalance.py:382"
+        "eth_dual_ema/rebalance.py:408"
       ],
       "current": {
         "latch": null,
@@ -3056,7 +3056,7 @@
       "project": "eth-dual-ema",
       "sources": [
         "eth_dual_ema/yearly.py:139",
-        "eth_dual_ema/rebalance.py:81"
+        "eth_dual_ema/rebalance.py:84"
       ],
       "current": {
         "latch": null,
@@ -3086,7 +3086,7 @@
       "title": "錢包餘額和收益紀錄對不起來",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/wallet.py:220"
+        "eth_dual_ema/wallet.py:221"
       ],
       "current": {
         "latch": null,
@@ -3116,7 +3116,7 @@
       "title": "錢包核對一直沒有結論",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/wallet.py:225"
+        "eth_dual_ema/wallet.py:226"
       ],
       "current": {
         "latch": null,
@@ -3146,7 +3146,7 @@
       "project": "eth-dual-ema",
       "sources": [
         "eth_dual_ema/income.py:179",
-        "eth_dual_ema/wallet.py:296"
+        "eth_dual_ema/wallet.py:301"
       ],
       "current": {
         "latch": null,
@@ -3175,9 +3175,9 @@
       "title": "成交送不上 Google 表",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/sheets.py:310",
         "eth_dual_ema/sheets.py:312",
-        "eth_dual_ema/sheets.py:314"
+        "eth_dual_ema/sheets.py:314",
+        "eth_dual_ema/sheets.py:316"
       ],
       "current": {
         "latch": null,
@@ -3206,7 +3206,7 @@
       "title": "資金費合計寫不進 Google 表的『帳戶餘額總表』分頁",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/funding_sheet.py:220"
+        "eth_dual_ema/funding_sheet.py:229"
       ],
       "current": {
         "latch": null,
