@@ -17,7 +17,7 @@ soon as anything in it changes.
 
 ``--fix`` / ``--repin`` move a citation only when its line can be identified again; anything else is left for a
 person, who sets the catalog's line numbers for that entry and passes ``--recertify`` (in the same command when
-repinning).  ``--record`` anchors citations that were added; it refuses an entry that also lost one, because that
+repinning); only the named entries are re-read.  ``--record`` anchors citations that were added; it refuses an entry that also lost one, because that
 is how a mistyped line number would be blessed.  Nothing is written unless the result passes the check.
 
 The strategy and ops-notify repos are private, so their half runs by hand (like ``verify_registry_evidence.py``);
@@ -221,13 +221,19 @@ def rekey(anchors: dict, moves: dict[tuple[str, str], str]) -> dict:
             for error_id, sources in anchors.items()}
 
 
-def record(catalog: dict, anchors: dict, reader: Reader, recertify: frozenset[str] = frozenset()) -> list[str]:
-    """Anchor citations that have none, drop anchors nothing cites, and re-read every anchor of the ``recertify``
-    entries.  Returns what was anchored.  An entry that both loses and gains an anchor is refused unless named."""
-    kept: dict[str, dict] = {}
+def record(catalog: dict, anchors: dict, reader: Reader, recertify: frozenset[str] = frozenset(),
+           everything: bool = True) -> list[str]:
+    """Re-read every anchor of the ``recertify`` entries; with ``everything`` (``--record``) also anchor citations
+    that have none and drop anchors nothing cites, in any entry.  Without it other entries are left exactly as they
+    were, for the check to report.  Returns what was anchored.  An entry that both loses and gains an anchor is
+    refused unless named."""
+    kept: dict[str, dict] = {} if everything else {
+        error_id: dict(sources) for error_id, sources in anchors["anchors"].items() if error_id not in recertify}
     added: list[str] = []
     gained: set[str] = set()
     for error_id, source in cited(catalog):
+        if not everything and error_id not in recertify:
+            continue
         anchor = anchors["anchors"].get(error_id, {}).get(source)
         if anchor is None or error_id in recertify:
             if anchor is None:
@@ -284,7 +290,8 @@ def main(argv: list[str] | None = None) -> int:
     moved_text = catalog_text
     if args.record or args.recertify:
         try:
-            report += [f"anchored {line}" for line in record(catalog, anchors, reader, frozenset(args.recertify))]
+            report += [f"anchored {line}" for line in record(catalog, anchors, reader, frozenset(args.recertify),
+                                                            everything=args.record)]
         except (Refused, OSError, ValueError, SyntaxError, KeyError) as exc:
             print(exc)
             print("nothing written")

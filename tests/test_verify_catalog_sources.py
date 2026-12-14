@@ -209,3 +209,18 @@ def test_a_move_onto_an_unresolved_citation_writes_nothing_and_can_be_settled_by
     _cite(root, {"ERR-001": ["src/trend_meteor/a.py:3", "src/trend_meteor/a.py:2"]})
     assert script.main(args + repin + ["--recertify", "ERR-001"]) == 0
     assert script.main(args) == 0
+
+
+@pytest.mark.parametrize("extra", [[], ["--fix"]])
+@pytest.mark.parametrize("others", [
+    ["src/trend_meteor/a.py:7", "src/trend_meteor/a.py:2"],   # a citation nobody has read
+    [],                                                       # one that was dropped
+])
+def test_recertify_alone_touches_only_the_named_entry(world, others, extra):
+    repo, root, args = world
+    _cite(root, {"ERR-001": ["src/trend_meteor/a.py:2"], "ERR-002": others})
+    before = _files(root)
+    assert script.main(args + ["--recertify", "ERR-001"] + extra) == 1
+    assert _files(root) == before
+    assert script.main(args + ["--recertify", "ERR-001", "--record"] + extra) == 0   # both asked for
+    assert script.main(args) == 0
