@@ -1,8 +1,10 @@
 """f-112: a connection failure's message carries the signed request URL; it must not reach a log, a snapshot or a notice."""
 from __future__ import annotations
 
+import io
 import json
 import logging
+import sys
 from urllib.parse import quote, quote_plus
 
 import pytest
@@ -10,7 +12,7 @@ import requests
 
 from trade_alerts.core import AlertDispatcher
 from trade_alerts.binance_reconcile_fetch import BinanceReconcileParams, fetch
-from trade_alerts.error_text import describe_error, error_message
+from trade_alerts.error_text import SafeFormatter, describe_error, error_message, install_safe_errors, safe_traceback
 
 _URL = "/fapi/v2/balance?timestamp=1&recvWindow=5000&signature=deadbeefcafe"
 
@@ -110,3 +112,70 @@ def test_a_failed_fetch_keeps_no_part_of_the_signed_url(caplog):
     assert document["fetch_status"]["complete"] is False and document["fetch_status"]["errors"]
     blob = json.dumps(document) + caplog.text
     assert "deadbeef" not in blob and "signature" not in blob and "ConnectionError" in blob
+
+
+def _refused(body: bytes, status: int = 400):
+    """The shape ccxt produces: its own exception raised while handling requests' HTTPError."""
+    response = requests.Response()
+    response.status_code = status
+    response._content = body
+    try:
+        try:
+            raise requests.HTTPError(f"{status} for url: https://x{_URL}", response=response)
+        except requests.HTTPError:
+            raise RuntimeError(f"binance POST https://x{_URL}")
+    except RuntimeError as outer:
+        return outer
+
+
+@pytest.mark.parametrize(("body", "added"), [
+    (b'{"code":-2010,"msg":"Account has insufficient balance for requested action."}',
+     " code=-2010 msg=Account has insufficient balance for requested action."),
+    (b'{"code":-1013,"msg":"Filter failure: NOTIONAL"}', " code=-1013 msg=Filter failure: NOTIONAL"),
+    (b'{"code":-1022,"msg":"Signature for this request is not valid."}', " code=-1022 msg=Signature for this request is not valid."),
+    (b'{"code":-1,"msg":"bad request ?timestamp=1&signature=deadbeef"}', " code=-1"),
+    (b'{"code":-1,"msg":"signature%3Ddeadbeef"}', " code=-1"),
+    (('{"code":-1,"msg":"v ' + "ab" * 32 + '"}').encode(), " code=-1 msg=v <redacted>"),
+    (('{"code":-1,"msg":"' + "x" * 201 + '"}').encode(), " code=-1"),
+    (b'{"code":-1,"msg":{"signature":"deadbeef"}}', " code=-1"),
+    (b'{"code":"deadbeef","msg":"ok"}', ""),
+    (b'{"code":123456789012,"msg":"ok"}', ""),
+    (b'["deadbeef"]', ""),
+    (b'<html>deadbeef</html>', ""),
+    (b'', ""),
+])
+def test_the_exchanges_reason_is_kept_and_nothing_else(body, added):
+    assert describe_error(_refused(body)) == f"RuntimeError: wraps HTTPError: status=400{added}"
+
+
+def test_a_safe_traceback_keeps_the_frames_and_drops_the_url():
+    text = safe_traceback(_refused(b'{"code":-2010,"msg":"no funds"}'))
+    assert "deadbeef" not in text and "in _refused" in text
+    assert "HTTPError: status=400 code=-2010 msg=no funds" in text and text.rstrip().endswith("msg=no funds")
+
+
+def test_the_formatter_covers_exc_info_even_after_a_raw_one_cached_the_text():
+    record = logging.LogRecord("x", logging.ERROR, __file__, 1, "leg_failed", (), None)
+    exc = _refused(b"")
+    record.exc_info = (type(exc), exc, exc.__traceback__)
+    assert "deadbeef" in logging.Formatter().format(record)
+    text = SafeFormatter("%(message)s").format(record)
+    assert text.startswith("leg_failed") and "deadbeef" not in text and record.exc_text is None
+
+
+def test_installing_covers_root_handlers_and_uncaught_errors(capsys, monkeypatch):
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", [handler])
+    monkeypatch.setattr(sys, "excepthook", sys.excepthook)
+    install_safe_errors()
+    exc = _refused(b"")
+    try:
+        raise exc
+    except RuntimeError:
+        root.error("boom", exc_info=True)
+    sys.excepthook(type(exc), exc, exc.__traceback__)
+    out = stream.getvalue() + capsys.readouterr().err
+    assert out.startswith("ERROR boom") and out.count("status=400") >= 2 and "deadbeef" not in out
