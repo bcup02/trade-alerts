@@ -1,15 +1,18 @@
 """f-112: a connection failure's message carries the signed request URL; it must not reach a log, a snapshot or a notice."""
 from __future__ import annotations
 
+import builtins
 import io
 import json
 import logging
 import sys
+import threading
 from urllib.parse import quote, quote_plus
 
 import pytest
 import requests
 
+from trade_alerts import error_text
 from trade_alerts.core import AlertDispatcher
 from trade_alerts.binance_reconcile_fetch import BinanceReconcileParams, fetch
 from trade_alerts.error_text import SafeFormatter, describe_error, error_message, install_safe_errors, safe_traceback
@@ -133,13 +136,16 @@ def _refused(body: bytes, status: int = 400):
      " code=-2010 msg=Account has insufficient balance for requested action."),
     (b'{"code":-1013,"msg":"Filter failure: NOTIONAL"}', " code=-1013 msg=Filter failure: NOTIONAL"),
     (b'{"code":-1022,"msg":"Signature for this request is not valid."}', " code=-1022 msg=Signature for this request is not valid."),
-    (b'{"code":-1,"msg":"bad request ?timestamp=1&signature=deadbeef"}', " code=-1"),
-    (b'{"code":-1,"msg":"signature%3Ddeadbeef"}', " code=-1"),
-    (('{"code":-1,"msg":"v ' + "ab" * 32 + '"}').encode(), " code=-1 msg=v <redacted>"),
-    (('{"code":-1,"msg":"' + "x" * 201 + '"}').encode(), " code=-1"),
+    (b'{"code":-2015,"msg":"API key deadbeefKEY"}', " code=-2015"),
+    (b'{"code":-2015,"msg":"123456:deadbeef-token"}', " code=-2015"),
+    (b'{"code":-1022,"msg":"signature deadbeef"}', " code=-1022"),
+    (b'{"code":-1,"msg":"Filter failure: deadbeef"}', " code=-1"),
+    (b'{"code":-1,"msg":"Invalid symbol. deadbeef"}', " code=-1"),
     (b'{"code":-1,"msg":{"signature":"deadbeef"}}', " code=-1"),
     (b'{"code":"deadbeef","msg":"ok"}', ""),
-    (b'{"code":123456789012,"msg":"ok"}', ""),
+    (b'{"code":true,"msg":"Invalid symbol."}', ""),
+    (b'{"code":-123456789012,"msg":"ok"}', ""),
+    (b'{"code":200,"msg":"ok"}', ""),
     (b'["deadbeef"]', ""),
     (b'<html>deadbeef</html>', ""),
     (b'', ""),
@@ -149,33 +155,141 @@ def test_the_exchanges_reason_is_kept_and_nothing_else(body, added):
 
 
 def test_a_safe_traceback_keeps_the_frames_and_drops_the_url():
-    text = safe_traceback(_refused(b'{"code":-2010,"msg":"no funds"}'))
+    text = safe_traceback(_refused(b'{"code":-2010,"msg":"Market is closed."}'))
     assert "deadbeef" not in text and "in _refused" in text
-    assert "HTTPError: status=400 code=-2010 msg=no funds" in text and text.rstrip().endswith("msg=no funds")
+    assert text.endswith("RuntimeError: wraps HTTPError: status=400 code=-2010 msg=Market is closed.")
 
 
-def test_the_formatter_covers_exc_info_even_after_a_raw_one_cached_the_text():
-    record = logging.LogRecord("x", logging.ERROR, __file__, 1, "leg_failed", (), None)
+def test_no_source_line_is_repeated():
+    try:
+        raise requests.ConnectionError("signature=deadbeef")
+    except requests.ConnectionError as exc:
+        text = safe_traceback(exc)
+    assert "deadbeef" not in text and "raise " not in text and "in test_no_source_line_is_repeated" in text
+
+
+class _Group(Exception):
+    """The shape of 3.11's group, so the same test runs on 3.10."""
+
+    def __init__(self, message, members):
+        super().__init__(message)
+        self.exceptions = tuple(members)
+
+
+_Group.__name__ = "BaseExceptionGroup"
+
+
+def _groups():
+    yield _Group
+    if hasattr(builtins, "ExceptionGroup"):
+        yield builtins.ExceptionGroup
+
+
+@pytest.mark.parametrize("group", list(_groups()))
+def test_an_exception_groups_message_is_never_repeated(group):
+    with_transport = group("API key deadbeefKEY", [requests.ConnectionError(_URL)])
+    without = group("API key deadbeefKEY", [ValueError("no trade t1")])
+    wrapper = RuntimeError(f"gave up {_URL}")
+    wrapper.__cause__ = with_transport
+    for exc in (with_transport, without, wrapper):
+        assert "deadbeef" not in safe_traceback(exc) and "deadbeef" not in describe_error(exc)
+    assert describe_error(wrapper) == "RuntimeError: wraps ConnectionError: request failed"
+    assert "ValueError: no trade t1" in safe_traceback(without) and "1 sub-exceptions" in safe_traceback(without)
+
+
+def test_a_long_chain_is_cut_but_its_transport_error_still_counts():
+    deepest: BaseException = requests.ConnectionError(_URL)
+    for n in range(8):
+        outer = RuntimeError(f"layer {n} {_URL}")
+        outer.__cause__, deepest = deepest, outer
+    text = safe_traceback(deepest)
+    assert "(earlier causes omitted)" in text and "deadbeef" not in text and "layer" not in text
+
+
+class _BrokenStr(Exception):
+    def __str__(self):
+        raise RuntimeError("deadbeef")
+
+
+class _BrokenEq(Exception):
+    def __eq__(self, other):
+        raise RuntimeError("deadbeef")
+
+    __hash__ = Exception.__hash__
+
+
+def test_an_unusual_exception_never_makes_rendering_raise():
+    assert describe_error(_BrokenStr()) == "_BrokenStr: <message unavailable>"
+    outer = _BrokenEq("outer")
+    outer.__cause__ = _BrokenEq("inner")
+    assert "_BrokenEq: inner" in safe_traceback(outer)
+
+
+def test_a_failure_inside_rendering_falls_back_to_names(monkeypatch, capsys):
+    def broken(*args):
+        raise RuntimeError("deadbeef")
+
+    monkeypatch.setattr(error_text, "_block", broken)
     exc = _refused(b"")
-    record.exc_info = (type(exc), exc, exc.__traceback__)
+    assert safe_traceback(exc) == "RuntimeError (details unavailable)"
+    error_text._uncaught(type(exc), exc, exc.__traceback__)
+    assert capsys.readouterr().err == "RuntimeError (details unavailable)\n"
+    record = logging.LogRecord("x", logging.ERROR, __file__, 1, "%d", ("deadbeef",), None)
+    assert SafeFormatter().format(record) == "ERROR x: (log record could not be formatted)"
+
+
+def _record(exc):
+    return logging.LogRecord("x", logging.ERROR, __file__, 1, "leg_failed", (), (type(exc), exc, exc.__traceback__))
+
+
+def test_the_formatter_ignores_raw_text_another_one_cached_and_leaves_the_record_alone():
+    record = _record(_refused(b""))
     assert "deadbeef" in logging.Formatter().format(record)
+    cached = record.exc_text
     text = SafeFormatter("%(message)s").format(record)
-    assert text.startswith("leg_failed") and "deadbeef" not in text and record.exc_text is None
+    assert text.startswith("leg_failed") and "deadbeef" not in text
+    assert record.exc_text == cached and record.exc_info is not None
 
 
-def test_installing_covers_root_handlers_and_uncaught_errors(capsys, monkeypatch):
-    stream = io.StringIO()
-    handler = logging.StreamHandler(stream)
-    handler.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
+def test_installing_keeps_each_handlers_layout(monkeypatch):
+    class Own(logging.Formatter):
+        def format(self, record):
+            return "own|" + super().format(record)
+
+    streams = [io.StringIO(), io.StringIO()]
+    handlers = [logging.StreamHandler(stream) for stream in streams]
+    handlers[0].setFormatter(logging.Formatter("{levelname} {message}", style="{"))
+    handlers[1].setFormatter(Own("%(message)s"))
     root = logging.getLogger()
-    monkeypatch.setattr(root, "handlers", [handler])
+    monkeypatch.setattr(root, "handlers", handlers)
     monkeypatch.setattr(sys, "excepthook", sys.excepthook)
+    monkeypatch.setattr(threading, "excepthook", threading.excepthook)
+    install_safe_errors()
+    install_safe_errors()
+    try:
+        raise _refused(b"")
+    except RuntimeError:
+        root.exception("boom")
+    first, second = (stream.getvalue() for stream in streams)
+    assert first.startswith("ERROR boom\n") and second.startswith("own|boom\n") and second.count("own|") == 1
+    assert all("status=400" in out and "deadbeef" not in out for out in (first, second))
+
+
+def test_uncaught_errors_of_the_main_thread_and_of_threads(capsys, monkeypatch):
+    monkeypatch.setattr(logging.getLogger(), "handlers", [])
+    monkeypatch.setattr(sys, "excepthook", sys.excepthook)
+    monkeypatch.setattr(threading, "excepthook", threading.excepthook)
     install_safe_errors()
     exc = _refused(b"")
-    try:
-        raise exc
-    except RuntimeError:
-        root.error("boom", exc_info=True)
     sys.excepthook(type(exc), exc, exc.__traceback__)
-    out = stream.getvalue() + capsys.readouterr().err
-    assert out.startswith("ERROR boom") and out.count("status=400") >= 2 and "deadbeef" not in out
+    main = capsys.readouterr().err
+    assert "status=400" in main and "deadbeef" not in main
+
+    def fail():
+        raise _refused(b"")
+
+    worker = threading.Thread(target=fail)
+    worker.start()
+    worker.join()
+    threaded = capsys.readouterr().err
+    assert "status=400" in threaded and "deadbeef" not in threaded
