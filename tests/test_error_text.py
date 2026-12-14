@@ -293,3 +293,49 @@ def test_uncaught_errors_of_the_main_thread_and_of_threads(capsys, monkeypatch):
     worker.join()
     threaded = capsys.readouterr().err
     assert "status=400" in threaded and "deadbeef" not in threaded
+
+
+class _Bare(BaseException):
+    pass
+
+
+@pytest.mark.parametrize("raised", [KeyboardInterrupt, SystemExit, GeneratorExit, _Bare])
+def test_a_base_exception_while_rendering_does_not_escape(raised, monkeypatch, capsys):
+    class Broken(Exception):
+        def __str__(self):
+            raise raised("deadbeef")
+
+    exc = Broken()
+    assert describe_error(exc) == "Broken: <message unavailable>"
+    assert safe_traceback(exc) == "Broken: <message unavailable>"
+    error_text._uncaught(Broken, exc, None)
+    assert capsys.readouterr().err == "Broken: <message unavailable>\n"
+    assert SafeFormatter("%(message)s").format(_record(exc)) == "leg_failed\nBroken: <message unavailable>"
+
+    class Layout(logging.Formatter):
+        def format(self, record):
+            raise raised("deadbeef")
+
+    assert SafeFormatter(inner=Layout()).format(_record(exc)) == "ERROR x: (log record could not be formatted)"
+
+    def broken(*args):
+        raise raised("deadbeef")
+
+    monkeypatch.setattr(error_text, "_block", broken)
+    assert safe_traceback(exc) == "Broken (details unavailable)"
+    error_text._uncaught(Broken, exc, None)
+    assert capsys.readouterr().err == "Broken (details unavailable)\n"
+    monkeypatch.setattr(error_text, "safe_traceback", broken)
+    error_text._uncaught(Broken, exc, None)  # nothing safe is left to say: it says nothing, and does not raise
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("raised", [KeyboardInterrupt, _Bare])
+def test_a_response_body_that_raises_a_base_exception_adds_nothing(raised):
+    class Response:
+        status_code = 400
+
+        def json(self):
+            raise raised("deadbeef")
+
+    assert describe_error(requests.HTTPError(_URL, response=Response())) == "HTTPError: status=400"

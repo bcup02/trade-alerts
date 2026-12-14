@@ -66,6 +66,11 @@ _CHAIN = 5
 _MEMBERS = 5
 
 
+# Every boundary below that renders or prints catches BaseException, not Exception: an exception's own ``__str__`` can raise
+# KeyboardInterrupt or anything else, and whatever escaped here would be printed raw by Python or logging.  The price is that
+# a real interrupt landing inside one rendering is swallowed; nothing outside these few lines is affected.
+
+
 def _members(exc: BaseException) -> tuple:
     """What an exception group holds (the builtin of 3.11 or its backport); empty for anything else."""
     if not any(cls.__name__ == "BaseExceptionGroup" for cls in type(exc).__mro__):
@@ -107,7 +112,7 @@ def _exchange_reason(transport: requests.RequestException) -> str:
         msg = body.get("msg")
         known = isinstance(msg, str) and msg in _KNOWN_REASONS
         return f" code={code} msg={msg}" if known else f" code={code}"
-    except Exception:  # noqa: BLE001 -- no response, not JSON, not that shape: there is nothing to add
+    except BaseException:  # noqa: BLE001 -- no response, not JSON, not that shape: there is nothing to add
         return ""
 
 
@@ -121,7 +126,7 @@ def error_message(exc: BaseException) -> str:
         status = getattr(getattr(transport, "response", None), "status_code", None)
         summary = f"status={status}{_exchange_reason(transport)}" if isinstance(status, int) else "request failed"
         return summary if transport is exc else f"wraps {type(transport).__name__}: {summary}"
-    except Exception:  # noqa: BLE001 -- a message that cannot be judged is not repeated at all
+    except BaseException:  # noqa: BLE001 -- a message that cannot be judged is not repeated at all
         return "<message unavailable>"
 
 
@@ -159,7 +164,7 @@ def safe_traceback(exc: BaseException) -> str:
     """The chain of ``exc`` with the place of every frame and each message made safe.  Never raises."""
     try:
         return _block(exc, set())
-    except Exception:  # noqa: BLE001 -- raising here would make logging or the hook print the raw one
+    except BaseException:  # noqa: BLE001 -- raising here would make logging or the hook print the raw one
         return f"{type(exc).__name__} (details unavailable)"
 
 
@@ -179,7 +184,7 @@ class SafeFormatter(logging.Formatter):
                 record.exc_text = safe_traceback(error) if error is not None else None
                 record.exc_info = None
             return self._inner.format(record)
-        except Exception:  # noqa: BLE001 -- logging's own handleError would print the raw record
+        except BaseException:  # noqa: BLE001 -- logging's own handleError would print the raw record
             return f"{record.levelname} {record.name}: (log record could not be formatted)"
 
 
@@ -187,7 +192,7 @@ def _uncaught(kind, value, trace) -> None:
     try:
         text = kind.__name__ if value is None else safe_traceback(value.with_traceback(trace))
         print(text, file=sys.stderr, flush=True)
-    except Exception:  # noqa: BLE001 -- raising here would make Python print the raw one
+    except BaseException:  # noqa: BLE001 -- raising here would make Python print the raw one
         pass
 
 
