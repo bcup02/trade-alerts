@@ -1015,3 +1015,20 @@ def test_a_request_is_not_withdrawn_for_a_note_but_is_for_a_booked_row(tmp_path)
         fh.write(json.dumps({"event_type": TRADE_CORRECTION_EVENT, "event_id": "manual", **fields}) + "\n")
     done = _round(_trade_adapter(paths, exchange, order_id_events=BOOKING), paths)
     assert {w["order_id"] for w in done["withdrawn"]} == {DUPLICATE, EXIT}
+
+
+def _original_as_a_note(kind):
+    return [dict(e, event_type=kind) if str(e.get("order_id")) == ORIGINAL else e for e in LEDGER]
+
+
+def test_a_note_with_the_same_symbol_time_and_client_id_is_no_partner_of_a_duplicate_send(tmp_path):
+    ledger = _original_as_a_note("ownership_dispute")
+    exchange = Exchange(_client_ids())
+    paths = _setup(tmp_path, ledger)
+    by_default = _round(_trade_adapter(paths, exchange), paths)
+    assert by_default["unresolved"][0]["reason_code"] == "NOT_RESTATABLE"      # the default finds the note's order the partner
+    other = tmp_path / "b"
+    other.mkdir()
+    paths = _setup(other, ledger)
+    result = _round(_trade_adapter(paths, exchange, order_id_events=BOOKING), paths)
+    assert result["corrected"] == [] and {u["reason_code"] for u in result["unresolved"]} == {"ORIGIN_UNKNOWN"}   # no partner at all

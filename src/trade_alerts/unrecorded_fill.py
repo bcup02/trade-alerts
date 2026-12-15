@@ -579,10 +579,13 @@ class _Round:
         if not mine:
             return None
         when = int(order["time_ms"] or 0)
+        kinds = self.adapter.order_id_events
         for event in ledger_events:
             oid = str(event.get("order_id") or "").strip()
             if not oid or oid == order["order_id"] or self.adapter.is_paper(event):
                 continue
+            if kinds is not None and (event.get("event_type") not in kinds or event.get("event_type") == TRADE_CORRECTION_EVENT):
+                continue                # a note that books no order is no recorded partner of a duplicate send
             if self.adapter.norm_symbol(event.get("symbol")) != order["norm_symbol"]:
                 continue
             at = _event_ms(event)
