@@ -1,0 +1,522 @@
+diff --git a/pyproject.toml b/pyproject.toml
+index af35ee1..f8b7207 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
+ 
+ [project]
+ name = "trade-alerts"
+-version = "0.30.68"
++version = "0.30.69"
+ description = "Reusable LINE Messaging API and Telegram alerting library for automated systems"
+ readme = "README.md"
+ requires-python = ">=3.10"
+diff --git a/scripts/catalog_source_anchors.json b/scripts/catalog_source_anchors.json
+index 15ee79d..f4a896c 100644
+--- a/scripts/catalog_source_anchors.json
++++ b/scripts/catalog_source_anchors.json
+@@ -3,7 +3,7 @@
+  "commits": {
+   "btc-competition": "b03c9aa2f16e93d384d120591dc5942c0458ae35",
+   "trend-meteor": "0c8828f5cab9925c094c1a5fc50d57d6c47c7852",
+-  "eth-dual-ema": "60ab6cef0e443cc4c510c99f6accf073e7bfa612",
++  "eth-dual-ema": "719901b7c28cad0ade67e44d047121de0c1e24a7",
+   "ops-notify": "9b0a2dbf435ce44e406dee936b89c8215170949c"
+  },
+  "anchors": {
+@@ -343,6 +343,28 @@
+     "of": 1
+    }
+   },
++  "ERR-073": {
++   "src/trend_meteor/repair_bot.py:220": {
++    "function": "build_adapter",
++    "line": "def build_adapter(paths: RepairPaths, *, client_factory: Callable[[], Any]) -> RepairAdapter:",
++    "nth": 1,
++    "of": 1
++   },
++   "trade-alerts/src/trade_alerts/repair_runner.py:415": {
++    "function": "_Round._fail",
++    "line": "append_fleet_event(",
++    "nth": 1,
++    "of": 2,
++    "scope": "484785706ee3d359"
++   },
++   "trade-alerts/src/trade_alerts/repair_runner.py:429": {
++    "function": "_Round._fail",
++    "line": "append_fleet_event(",
++    "nth": 2,
++    "of": 2,
++    "scope": "484785706ee3d359"
++   }
++  },
+   "ERR-074": {
+    "src/trend_meteor/repair_bot.py:220": {
+     "function": "build_adapter",
+@@ -757,31 +779,31 @@
+     "nth": 1,
+     "of": 1
+    },
+-   "eth_dual_ema/executor.py:791": {
++   "eth_dual_ema/executor.py:807": {
+     "function": "Executor._protect",
+     "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
+     "nth": 1,
+     "of": 1
+    },
+-   "eth_dual_ema/executor.py:904": {
++   "eth_dual_ema/executor.py:920": {
+     "function": "Executor._watch_for",
+     "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
+     "nth": 1,
+     "of": 1
+    },
+-   "eth_dual_ema/executor.py:924": {
++   "eth_dual_ema/executor.py:940": {
+     "function": "Executor._exposed",
+     "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
+     "nth": 1,
+     "of": 1
+    },
+-   "eth_dual_ema/executor.py:1004": {
++   "eth_dual_ema/executor.py:1020": {
+     "function": "Executor._daily",
+     "line": "self._halt(\"BAD_EXCHANGE_DATA\", f\"the daily bars make no sense: {type(exc).__name__}\")",
+     "nth": 1,
+     "of": 1
+    },
+-   "eth_dual_ema/executor.py:1009": {
++   "eth_dual_ema/executor.py:1025": {
+     "function": "Executor._daily",
+     "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
+     "nth": 1,
+@@ -865,13 +887,13 @@
+     "nth": 1,
+     "of": 1
+    },
+-   "eth_dual_ema/executor.py:697": {
++   "eth_dual_ema/executor.py:713": {
+     "function": "Executor._compare",
+     "line": "self._halt(\"POSITION_MISMATCH\", \"the book and the exchange disagree\")",
+     "nth": 1,
+     "of": 1
+    },
+-   "eth_dual_ema/executor.py:1145": {
++   "eth_dual_ema/executor.py:1161": {
+     "function": "Executor._open",
+     "line": "self._halt(\"POSITION_MISMATCH\", \"the account is not empty before an open\")",
+     "nth": 1,
+@@ -879,13 +901,13 @@
+    }
+   },
+   "ERR-118": {
+-   "eth_dual_ema/executor.py:699": {
++   "eth_dual_ema/executor.py:715": {
+     "function": "Executor._compare",
+     "line": "self._halt(\"WRONG_MARGIN\", \"the position is not cross 1x\")",
+     "nth": 1,
+     "of": 1
+    },
+-   "eth_dual_ema/executor.py:1176": {
++   "eth_dual_ema/executor.py:1192": {
+     "function": "Executor._open",
+     "line": "self._halt(\"WRONG_MARGIN\", \"cross 1x could not be confirmed\")",
+     "nth": 1,
+@@ -893,7 +915,7 @@
+    }
+   },
+   "ERR-119": {
+-   "eth_dual_ema/executor.py:934": {
++   "eth_dual_ema/executor.py:950": {
+     "function": "Executor._exposed",
+     "line": "self._halt(\"STOP_MISSING\", why)",
+     "nth": 1,
+@@ -933,7 +955,7 @@
+    }
+   },
+   "ERR-121": {
+-   "eth_dual_ema/executor.py:1139": {
++   "eth_dual_ema/executor.py:1155": {
+     "function": "Executor._open",
+     "line": "self._halt(\"STOP_UNRESOLVED\", \"stops of an earlier position are not finished; nothing is opened\")",
+     "nth": 1,
+@@ -959,7 +981,7 @@
+     "nth": 1,
+     "of": 1
+    },
+-   "eth_dual_ema/executor.py:685": {
++   "eth_dual_ema/executor.py:701": {
+     "function": "Executor._settle_stale_stops",
+     "line": "self._halt(\"LATE_ORDER\", f\"stop {client_id} of an earlier position has fills\")",
+     "nth": 1,
+@@ -967,13 +989,13 @@
+    }
+   },
+   "ERR-123": {
+-   "eth_dual_ema/executor.py:1080": {
++   "eth_dual_ema/executor.py:1096": {
+     "function": "Executor._close",
+     "line": "self._halt(\"CLOSE_FAILED\", f\"{book.flip_attempts} attempts on the signal of {day}\")",
+     "nth": 1,
+     "of": 1
+    },
+-   "eth_dual_ema/executor.py:1121": {
++   "eth_dual_ema/executor.py:1137": {
+     "function": "Executor._close_failed",
+     "line": "self._halt(\"CLOSE_FAILED\", f\"{self.book.flip_attempts} attempts on the signal of {day}\")",
+     "nth": 1,
+@@ -981,7 +1003,7 @@
+    }
+   },
+   "ERR-124": {
+-   "eth_dual_ema/executor.py:1023": {
++   "eth_dual_ema/executor.py:1039": {
+     "function": "Executor._bars_missing",
+     "line": "self._halt(\"DATA_MISSING\", f\"no complete daily bars on {self.book.bars_failed_days} days; last on {today}\")",
+     "nth": 1,
+@@ -989,7 +1011,7 @@
+    }
+   },
+   "ERR-125": {
+-   "eth_dual_ema/executor.py:629": {
++   "eth_dual_ema/executor.py:645": {
+     "function": "Executor._note_dispute",
+     "line": "def _note_dispute(self, order_id: int, claimants: dict) -> bool:",
+     "nth": 1,
+@@ -1003,13 +1025,13 @@
+    }
+   },
+   "ERR-126": {
+-   "eth_dual_ema/executor.py:783": {
++   "eth_dual_ema/executor.py:799": {
+     "function": "Executor._unprotected",
+     "line": "self._say(\"unprotected_position\", \"a short without a stop that can be relied on: act by hand now\")",
+     "nth": 1,
+     "of": 1
+    },
+-   "eth_dual_ema/executor.py:933": {
++   "eth_dual_ema/executor.py:949": {
+     "function": "Executor._exposed",
+     "line": "self._say(\"unprotected_position\", why)",
+     "nth": 1,
+@@ -1053,7 +1075,7 @@
+     "nth": 1,
+     "of": 1
+    },
+-   "eth_dual_ema/executor.py:1188": {
++   "eth_dual_ema/executor.py:1204": {
+     "function": "Executor._open",
+     "line": "self._say(\"open_failed\", \"refused\")",
+     "nth": 1,
+@@ -1061,7 +1083,7 @@
+    }
+   },
+   "ERR-131": {
+-   "eth_dual_ema/executor.py:1155": {
++   "eth_dual_ema/executor.py:1171": {
+     "function": "Executor._open",
+     "line": "self._say(\"flat_insufficient\", \"not enough money for the smallest order\")",
+     "nth": 1,
+@@ -1211,19 +1233,19 @@
+    }
+   },
+   "ERR-146": {
+-   "eth_dual_ema/sheets.py:312": {
++   "eth_dual_ema/sheets.py:323": {
+     "function": "_send",
+     "line": "result.problem, result.urgent = f\"{what} was refused: {code}\", True",
+     "nth": 1,
+     "of": 1
+    },
+-   "eth_dual_ema/sheets.py:314": {
++   "eth_dual_ema/sheets.py:325": {
+     "function": "_send",
+     "line": "result.problem, result.urgent = f\"{what} cannot be sent until the setup is put right: {code}\", True",
+     "nth": 1,
+     "of": 1
+    },
+-   "eth_dual_ema/sheets.py:316": {
++   "eth_dual_ema/sheets.py:327": {
+     "function": "_send",
+     "line": "result.problem, result.urgent = f\"{what} has not arrived for over a day: {code}\", True",
+     "nth": 1,
+@@ -1260,31 +1282,15 @@
+     "line": "event = append_fleet_event(",
+     "nth": 1,
+     "of": 1
+-   }
+-  },
+-  "ERR-152": {
+-   "trade-alerts/src/trade_alerts/repair_runner.py:447": {
+-    "function": "_Round._block",
+-    "line": "append_fleet_event(",
+-    "nth": 1,
+-    "of": 1
+-   }
+-  },
+-  "ERR-153": {
+-   "trade-alerts/src/trade_alerts/repair_runner.py:261": {
+-    "function": "_Round._check_recurring",
++   },
++   "eth_dual_ema/repair.py:184": {
++    "function": "_Round._announce",
+     "line": "event = append_fleet_event(",
+     "nth": 1,
+     "of": 1
+    }
+   },
+-  "ERR-073": {
+-   "src/trend_meteor/repair_bot.py:220": {
+-    "function": "build_adapter",
+-    "line": "def build_adapter(paths: RepairPaths, *, client_factory: Callable[[], Any]) -> RepairAdapter:",
+-    "nth": 1,
+-    "of": 1
+-   },
++  "ERR-151": {
+    "trade-alerts/src/trade_alerts/repair_runner.py:415": {
+     "function": "_Round._fail",
+     "line": "append_fleet_event(",
+@@ -1298,22 +1304,41 @@
+     "nth": 2,
+     "of": 2,
+     "scope": "484785706ee3d359"
++   },
++   "eth_dual_ema/repair.py:258": {
++    "function": "_Round._fail",
++    "line": "append_fleet_event(self.log, project=PROJECT, code=CODE_REPAIR_FAILED, risk_tier=tier, summary=summary,",
++    "nth": 2,
++    "of": 2,
++    "scope": "5f9aef5df53467f0"
+    }
+   },
+-  "ERR-151": {
+-   "trade-alerts/src/trade_alerts/repair_runner.py:415": {
+-    "function": "_Round._fail",
++  "ERR-152": {
++   "trade-alerts/src/trade_alerts/repair_runner.py:447": {
++    "function": "_Round._block",
+     "line": "append_fleet_event(",
+     "nth": 1,
+-    "of": 2,
+-    "scope": "484785706ee3d359"
++    "of": 1
+    },
+-   "trade-alerts/src/trade_alerts/repair_runner.py:429": {
+-    "function": "_Round._fail",
+-    "line": "append_fleet_event(",
+-    "nth": 2,
+-    "of": 2,
+-    "scope": "484785706ee3d359"
++   "eth_dual_ema/repair.py:267": {
++    "function": "_Round._block",
++    "line": "append_fleet_event(self.log, project=PROJECT, code=CODE_REPAIR_BLOCKED, risk_tier=tier, summary=f\"{self.label}: {reason}\",",
++    "nth": 1,
++    "of": 1
++   }
++  },
++  "ERR-153": {
++   "trade-alerts/src/trade_alerts/repair_runner.py:261": {
++    "function": "_Round._check_recurring",
++    "line": "event = append_fleet_event(",
++    "nth": 1,
++    "of": 1
++   },
++   "eth_dual_ema/repair.py:332": {
++    "function": "_Round._check_recurring",
++    "line": "event = append_fleet_event(self.log, project=PROJECT, code=CODE_REPAIR_RECURRING,",
++    "nth": 1,
++    "of": 1
+    }
+   }
+  }
+diff --git a/src/trade_alerts/__init__.py b/src/trade_alerts/__init__.py
+index e2e9be8..14ccd64 100644
+--- a/src/trade_alerts/__init__.py
++++ b/src/trade_alerts/__init__.py
+@@ -351,4 +351,4 @@ __all__ = [
+     "utc_now_iso",
+ ]
+ 
+-__version__ = "0.30.68"
++__version__ = "0.30.69"
+diff --git a/src/trade_alerts/catalog/fleet-error-catalog-v2.json b/src/trade_alerts/catalog/fleet-error-catalog-v2.json
+index ca0a795..1d95a47 100644
+--- a/src/trade_alerts/catalog/fleet-error-catalog-v2.json
++++ b/src/trade_alerts/catalog/fleet-error-catalog-v2.json
+@@ -2079,11 +2079,11 @@
+         "eth_dual_ema/executor.py:233",
+         "eth_dual_ema/executor.py:277",
+         "eth_dual_ema/executor.py:354",
+-        "eth_dual_ema/executor.py:791",
+-        "eth_dual_ema/executor.py:904",
+-        "eth_dual_ema/executor.py:924",
+-        "eth_dual_ema/executor.py:1004",
+-        "eth_dual_ema/executor.py:1009",
++        "eth_dual_ema/executor.py:807",
++        "eth_dual_ema/executor.py:920",
++        "eth_dual_ema/executor.py:940",
++        "eth_dual_ema/executor.py:1020",
++        "eth_dual_ema/executor.py:1025",
+         "eth_dual_ema/resize.py:119"
+       ],
+       "current": {
+@@ -2271,8 +2271,8 @@
+         "eth_dual_ema/executor.py:320",
+         "eth_dual_ema/executor.py:383",
+         "eth_dual_ema/executor.py:437",
+-        "eth_dual_ema/executor.py:697",
+-        "eth_dual_ema/executor.py:1145"
++        "eth_dual_ema/executor.py:713",
++        "eth_dual_ema/executor.py:1161"
+       ],
+       "current": {
+         "latch": "POSITION_MISMATCH",
+@@ -2306,8 +2306,8 @@
+       "title": "不是全倉 1 倍",
+       "project": "eth-dual-ema",
+       "sources": [
+-        "eth_dual_ema/executor.py:699",
+-        "eth_dual_ema/executor.py:1176"
++        "eth_dual_ema/executor.py:715",
++        "eth_dual_ema/executor.py:1192"
+       ],
+       "current": {
+         "latch": "WRONG_MARGIN",
+@@ -2338,7 +2338,7 @@
+       "title": "空單沒有可以依賴的停損單",
+       "project": "eth-dual-ema",
+       "sources": [
+-        "eth_dual_ema/executor.py:934"
++        "eth_dual_ema/executor.py:950"
+       ],
+       "current": {
+         "latch": "STOP_MISSING",
+@@ -2409,7 +2409,7 @@
+       "title": "舊的停損單撤不掉，不開新倉",
+       "project": "eth-dual-ema",
+       "sources": [
+-        "eth_dual_ema/executor.py:1139"
++        "eth_dual_ema/executor.py:1155"
+       ],
+       "current": {
+         "latch": "STOP_UNRESOLVED",
+@@ -2444,7 +2444,7 @@
+         "eth_dual_ema/executor.py:314",
+         "eth_dual_ema/executor.py:329",
+         "eth_dual_ema/executor.py:341",
+-        "eth_dual_ema/executor.py:685"
++        "eth_dual_ema/executor.py:701"
+       ],
+       "current": {
+         "latch": "LATE_ORDER",
+@@ -2477,8 +2477,8 @@
+       "title": "翻面時平倉連續失敗",
+       "project": "eth-dual-ema",
+       "sources": [
+-        "eth_dual_ema/executor.py:1080",
+-        "eth_dual_ema/executor.py:1121"
++        "eth_dual_ema/executor.py:1096",
++        "eth_dual_ema/executor.py:1137"
+       ],
+       "current": {
+         "latch": "CLOSE_FAILED",
+@@ -2509,7 +2509,7 @@
+       "title": "連續多天抓不到完整日線",
+       "project": "eth-dual-ema",
+       "sources": [
+-        "eth_dual_ema/executor.py:1023"
++        "eth_dual_ema/executor.py:1039"
+       ],
+       "current": {
+         "latch": "DATA_MISSING",
+@@ -2539,7 +2539,7 @@
+       "title": "一張成交訂單的歸屬有爭議（要查帳）",
+       "project": "eth-dual-ema",
+       "sources": [
+-        "eth_dual_ema/executor.py:629",
++        "eth_dual_ema/executor.py:645",
+         "eth_dual_ema/notices.py:32"
+       ],
+       "current": {
+@@ -2570,8 +2570,8 @@
+       "title": "交易所上有沒受停損保護的空單",
+       "project": "eth-dual-ema",
+       "sources": [
+-        "eth_dual_ema/executor.py:783",
+-        "eth_dual_ema/executor.py:933"
++        "eth_dual_ema/executor.py:799",
++        "eth_dual_ema/executor.py:949"
+       ],
+       "current": {
+         "latch": null,
+@@ -2696,7 +2696,7 @@
+       "project": "eth-dual-ema",
+       "sources": [
+         "eth_dual_ema/executor.py:429",
+-        "eth_dual_ema/executor.py:1188"
++        "eth_dual_ema/executor.py:1204"
+       ],
+       "current": {
+         "latch": null,
+@@ -2725,7 +2725,7 @@
+       "title": "資金不足最小下單量，沒有開倉",
+       "project": "eth-dual-ema",
+       "sources": [
+-        "eth_dual_ema/executor.py:1155"
++        "eth_dual_ema/executor.py:1171"
+       ],
+       "current": {
+         "latch": null,
+@@ -3175,9 +3175,9 @@
+       "title": "成交送不上 Google 表",
+       "project": "eth-dual-ema",
+       "sources": [
+-        "eth_dual_ema/sheets.py:312",
+-        "eth_dual_ema/sheets.py:314",
+-        "eth_dual_ema/sheets.py:316"
++        "eth_dual_ema/sheets.py:323",
++        "eth_dual_ema/sheets.py:325",
++        "eth_dual_ema/sheets.py:327"
+       ],
+       "current": {
+         "latch": null,
+@@ -3308,7 +3308,8 @@
+       "code": "ETH.VERIFIED_CLOSE_AUTO_REPAIRED",
+       "title": "狀態遺失空檔裡漏記的成交已自動補記進帳本",
+       "sources": [
+-        "trade-alerts/src/trade_alerts/repair_runner.py:382"
++        "trade-alerts/src/trade_alerts/repair_runner.py:382",
++        "eth_dual_ema/repair.py:184"
+       ],
+       "verdict": "MECHANICAL",
+       "risk_tier": "R1",
+@@ -3338,7 +3339,8 @@
+       "title": "狀態遺失空檔的漏記成交自動補記失敗（連續失敗才通知）",
+       "sources": [
+         "trade-alerts/src/trade_alerts/repair_runner.py:415",
+-        "trade-alerts/src/trade_alerts/repair_runner.py:429"
++        "trade-alerts/src/trade_alerts/repair_runner.py:429",
++        "eth_dual_ema/repair.py:258"
+       ],
+       "verdict": "JUDGEMENT",
+       "risk_tier": "R2",
+@@ -3369,7 +3371,8 @@
+       "code": "ETH.VERIFIED_CLOSE_REPAIR_BLOCKED",
+       "title": "自動補記停手：帳本已有補記痕跡或寫入無法驗證",
+       "sources": [
+-        "trade-alerts/src/trade_alerts/repair_runner.py:447"
++        "trade-alerts/src/trade_alerts/repair_runner.py:447",
++        "eth_dual_ema/repair.py:267"
+       ],
+       "verdict": "JUDGEMENT",
+       "risk_tier": "R3",
+@@ -3400,7 +3403,8 @@
+       "code": "ETH.VERIFIED_CLOSE_REPAIR_RECURRING",
+       "title": "自動補記漏記成交一直在發生，請追查為什麼狀態一直遺失",
+       "sources": [
+-        "trade-alerts/src/trade_alerts/repair_runner.py:261"
++        "trade-alerts/src/trade_alerts/repair_runner.py:261",
++        "eth_dual_ema/repair.py:332"
+       ],
+       "verdict": "JUDGEMENT",
+       "risk_tier": "R3",
