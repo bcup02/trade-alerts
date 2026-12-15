@@ -64,7 +64,7 @@ from .ledger_reconcile import (
 )
 from .notice_replay import events_for, read_evidence_files, replay_unannounced_requests
 from .ops_export import build_ops_export, write_ops_export
-from .trade_correction import TRADE_CORRECTION_EVENT, TradeNotFlatError, build_trade_correction
+from .trade_correction import TRADE_CORRECTION_EVENT, TradeNotFlatError, build_trade_correction, correction_order_ids
 
 LOGGER = logging.getLogger("trade_alerts.unrecorded_fill")
 
@@ -156,6 +156,12 @@ class UnrecordedFillAdapter:
     #: request queue may be shared, and rounds of different books must not run at the same moment (the notice replay
     #: reads, decides and appends in separate steps, so the caller serialises rounds on the shared log).
     label: str = ""
+    #: the ledger event types whose own ``order_id`` counts as "this order is accounted for".  ``None`` (the default):
+    #: every event's, as before.  A strategy whose ledger also holds notes that name an order without booking it (ETH雙均線
+    #: 組合: an ownership dispute over an order that never filled) lists the types that really book one, e.g.
+    #: ``{"trade_open", "trade_close"}``; an appended ``trade_correction`` still accounts for its ``exchange_order_ids``
+    #: and never for an ``order_id`` of its own.
+    order_id_events: frozenset[str] | None = None
 
     def __post_init__(self) -> None:
         if self.style not in ("trade", "spot"):
@@ -231,14 +237,23 @@ def _event_ms(event: Mapping[str, Any]) -> int | None:
     return int(parsed.timestamp() * 1000) if parsed else None
 
 
+def accounted_order_ids(ledger_events: list[dict[str, Any]], order_id_events: frozenset[str] | None = None) -> set[str]:
+    """The exchange order ids the ledger accounts for; see ``UnrecordedFillAdapter.order_id_events``."""
+    if order_id_events is None:
+        return recorded_order_ids(ledger_events)
+    booked = [e for e in ledger_events if e.get("event_type") in order_id_events and e.get("event_type") != TRADE_CORRECTION_EVENT]
+    return recorded_order_ids(booked) | correction_order_ids(ledger_events)
+
+
 def unrecorded_orders(ledger_status: Mapping[str, Any], ledger_events: list[dict[str, Any]],
-                      *, norm_symbol: Callable[[Any], str] = norm_symbol_plain) -> list[dict[str, Any]]:
+                      *, norm_symbol: Callable[[Any], str] = norm_symbol_plain,
+                      order_id_events: frozenset[str] | None = None) -> list[dict[str, Any]]:
     """The exchange orders behind ``unmatched_exchange_fills`` that the ledger
     still does not account for, oldest first, one entry per order."""
     if (ledger_status or {}).get("value") != "DIVERGED":
         return []
     evidence = ledger_status.get("evidence") or {}
-    accounted = recorded_order_ids(ledger_events)
+    accounted = accounted_order_ids(ledger_events, order_id_events)
     orders: dict[str, dict[str, Any]] = {}
     for fill in evidence.get("unmatched_exchange_fills") or []:
         oid = str(fill.get("order_id") or "").strip()
@@ -351,10 +366,10 @@ class _Round:
     def run(self) -> None:
         ledger_events = read_ledger(self.paths.ledger)
         self._replay_unannounced(ledger_events)
-        accounted = recorded_order_ids(ledger_events)
+        accounted = accounted_order_ids(ledger_events, self.adapter.order_id_events)
         open_requests = self._withdraw_accounted_requests(accounted)
         orders = unrecorded_orders(read_json(self.paths.ledger_status) or {}, ledger_events,
-                                   norm_symbol=self.adapter.norm_symbol)
+                                   norm_symbol=self.adapter.norm_symbol, order_id_events=self.adapter.order_id_events)
         self.result["unrecorded_orders"] = [o["order_id"] for o in orders]
 
         write_attempted = False
@@ -407,7 +422,7 @@ class _Round:
                 if details.get("correction_event_id"):
                     covered_corrections.add(str(details["correction_event_id"]))
                 covered_order_sets.add(frozenset(str(o) for o in (event.get("evidence") or {}).get("order_ids") or []))
-        accounted = recorded_order_ids(ledger_events)
+        accounted = accounted_order_ids(ledger_events, self.adapter.order_id_events)
         for path, content in read_evidence_files(self.paths.evidence_dir):
             ids = [str(o) for o in content.get("order_ids") or []]
             if not ids or not content.get("duplicate_of") or path in covered_paths:
@@ -668,12 +683,12 @@ class _Round:
             return {"order_ids": group_ids}
         # Re-read immediately before writing: another writer (a human with the
         # manual tool) may have corrected it since this round started.
-        if set(group_ids) & recorded_order_ids(read_ledger(self.paths.ledger)):
+        if set(group_ids) & accounted_order_ids(read_ledger(self.paths.ledger), self.adapter.order_id_events):
             self.result["deferred"].append({"order_id": order["order_id"], "reason": "accounted for since the round started"})
             return {"order_ids": group_ids}
         try:
             event_id = self.adapter.append_trade_correction(fields)
-            if set(group_ids) - recorded_order_ids(read_ledger(self.paths.ledger)):
+            if set(group_ids) - accounted_order_ids(read_ledger(self.paths.ledger), self.adapter.order_id_events):
                 raise RuntimeError("the appended correction does not account for every order")
         except Exception as exc:  # noqa: BLE001 -- a failed or unverifiable write is never retried
             self._unresolved(order, WRITE_FAILED, f"帳本更正寫入失敗或無法確認：{describe_error(exc)}",
@@ -724,12 +739,12 @@ class _Round:
         if evidence_path is None:
             self.result["deferred"].append({"order_id": oid, "reason": "could not persist the evidence file"})
             return {}
-        if oid in recorded_order_ids(read_ledger(self.paths.ledger)):
+        if oid in accounted_order_ids(read_ledger(self.paths.ledger), self.adapter.order_id_events):
             self.result["deferred"].append({"order_id": oid, "reason": "accounted for since the round started"})
             return {}
         try:
             written = dict(self.adapter.append_spot_fills(str(order["symbol"]), oid, fills) or {})
-            if oid not in recorded_order_ids(read_ledger(self.paths.ledger)):
+            if oid not in accounted_order_ids(read_ledger(self.paths.ledger), self.adapter.order_id_events):
                 raise RuntimeError("the appended rows do not account for the order")
         except Exception as exc:  # noqa: BLE001
             self._unresolved(order, WRITE_FAILED, f"補記成交寫入失敗或無法確認：{describe_error(exc)}",

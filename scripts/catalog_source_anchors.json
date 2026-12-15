@@ -80,7 +80,7 @@
    }
   },
   "ERR-040": {
-   "trade-alerts/src/trade_alerts/unrecorded_fill.py:745": {
+   "trade-alerts/src/trade_alerts/unrecorded_fill.py:760": {
     "function": "_Round._correct_spot",
     "line": "event = append_fleet_event(",
     "nth": 1,
@@ -88,7 +88,7 @@
    }
   },
   "ERR-041": {
-   "trade-alerts/src/trade_alerts/unrecorded_fill.py:777": {
+   "trade-alerts/src/trade_alerts/unrecorded_fill.py:792": {
     "function": "_Round._unresolved",
     "line": "append_fleet_event(",
     "nth": 1,
@@ -400,7 +400,7 @@
     "nth": 1,
     "of": 1
    },
-   "trade-alerts/src/trade_alerts/unrecorded_fill.py:699": {
+   "trade-alerts/src/trade_alerts/unrecorded_fill.py:714": {
     "function": "_Round._correct_trade",
     "line": "event = append_fleet_event(",
     "nth": 1,
@@ -414,7 +414,7 @@
     "nth": 1,
     "of": 1
    },
-   "trade-alerts/src/trade_alerts/unrecorded_fill.py:777": {
+   "trade-alerts/src/trade_alerts/unrecorded_fill.py:792": {
     "function": "_Round._unresolved",
     "line": "append_fleet_event(",
     "nth": 1,
@@ -1261,7 +1261,7 @@
    }
   },
   "ERR-148": {
-   "trade-alerts/src/trade_alerts/unrecorded_fill.py:699": {
+   "trade-alerts/src/trade_alerts/unrecorded_fill.py:714": {
     "function": "_Round._correct_trade",
     "line": "event = append_fleet_event(",
     "nth": 1,
@@ -1269,7 +1269,7 @@
    }
   },
   "ERR-149": {
-   "trade-alerts/src/trade_alerts/unrecorded_fill.py:777": {
+   "trade-alerts/src/trade_alerts/unrecorded_fill.py:792": {
     "function": "_Round._unresolved",
     "line": "append_fleet_event(",
     "nth": 1,
