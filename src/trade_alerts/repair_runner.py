@@ -243,7 +243,7 @@ class _Round:
                 written = replay_unannounced_requests(
                     fleet_event_log=self.paths.fleet_event_log, request_queue=self.paths.request_queue,
                     project=self.project, code=code, risk_tier=self.tiers[code],
-                    notice_text=lambda request, headline=headline: _replayed_notice(request, headline),
+                    notice_text=lambda request, headline=headline: replayed_notice(request, headline),
                     extra_details=extra,
                 )
             except Exception as exc:  # noqa: BLE001 -- a replay must never fail the round
@@ -254,42 +254,16 @@ class _Round:
                                          "fleet_event_id": e["event_id"]} for e in written]
 
     def _check_recurring(self) -> None:
-        """g2: tell the operator once when automatic repairs keep happening.
-
-        Evaluated every round, not only after a write, so a kill between the
-        repair and this check cannot lose it.  Counts this strategy's
-        ``VERIFIED_CLOSE_AUTO_REPAIRED`` events inside the window; stays quiet
-        while a recurring notice of its own is itself inside the window.
-        """
-        cutoff = self.now - timedelta(days=RECURRING_WINDOW_DAYS)
-        repairs, last_notice = [], None
-        for event in read_fleet_events(self.paths.fleet_event_log):
-            if event.get("project") != self.project:
-                continue
-            recorded = _parse_time(event.get("recorded_at"))
-            if recorded is None or recorded < cutoff:
-                continue
-            if event.get("code") == CODE_AUTO_REPAIRED:
-                repairs.append(event)
-            elif event.get("code") == CODE_REPAIR_RECURRING:
-                last_notice = event
-        if len(repairs) < RECURRING_THRESHOLD or last_notice is not None:
+        """g2: tell the operator once when automatic repairs keep happening (``plan_recurring_notice``)."""
+        plan = plan_recurring_notice(read_fleet_events(self.paths.fleet_event_log), self.project, self.now)
+        if plan is None:
             return
-        trade_ids = [str((e.get("evidence") or {}).get("trade_id")) for e in repairs]
-        notice = "\n".join([
-            f"最近 {RECURRING_WINDOW_DAYS} 天內，這支策略已經被自動補寫漏記的平倉 {len(repairs)} 次。",
-            "自動補寫只是把帳本補對，但一直需要補，代表有 bug 在持續漏記平倉，請追根因。",
-            *[f"- trade_id: {trade_id}" for trade_id in trade_ids],
-        ])
         event = append_fleet_event(
             self.paths.fleet_event_log, project=self.project, code=CODE_REPAIR_RECURRING,
-            risk_tier=self.tiers[CODE_REPAIR_RECURRING], recorded_at=utc_now_iso(self.now),
-            summary=f"{len(repairs)} automatic verified-close repairs in {RECURRING_WINDOW_DAYS} days",
-            evidence={"window_days": RECURRING_WINDOW_DAYS, "count": len(repairs), "trade_ids": trade_ids},
-            details={"threshold": RECURRING_THRESHOLD, "repair_event_ids": [e.get("event_id") for e in repairs],
-                     "notice_text": notice},
+            risk_tier=self.tiers[CODE_REPAIR_RECURRING], recorded_at=utc_now_iso(self.now), **plan,
         )
-        self.result["recurring"] = {"count": len(repairs), "trade_ids": trade_ids, "fleet_event_id": event["event_id"]}
+        self.result["recurring"] = {"count": plan["evidence"]["count"], "trade_ids": plan["evidence"]["trade_ids"],
+                                    "fleet_event_id": event["event_id"]}
 
     def _check_pending_expired(self) -> None:
         """f-30: tell the operator once per marker that the reconcile stopped waiting for it.
@@ -430,7 +404,7 @@ class _Round:
                                           "request_id": escalated_request["request_id"]})
             return
 
-        attempt = _failures_since_last_escalation(self.fleet_events, trade_id) + 1
+        attempt = failures_since_last_escalation(self.fleet_events, trade_id) + 1
         tier = self.tiers[CODE_REPAIR_FAILED]
         details: dict[str, Any] = {
             **extra, "reasons": reasons, "attempt": attempt, "escalate_after": self.escalate_after,
@@ -451,7 +425,7 @@ class _Round:
             details={"reasons": reasons, "attempts": attempt},
         )
         details.update(escalated=True, request_id=request["request_id"],
-                       notice_text=_notice_text(identity, reasons, f"已連續 {attempt} 次自動補寫失敗"))
+                       notice_text=notice_text(identity, reasons, f"已連續 {attempt} 次自動補寫失敗"))
         append_fleet_event(
             self.paths.fleet_event_log, project=self.project, code=CODE_REPAIR_FAILED, risk_tier=tier,
             summary=summary, evidence=identity, details=details,
@@ -474,7 +448,7 @@ class _Round:
             self.paths.fleet_event_log, project=self.project, code=CODE_REPAIR_BLOCKED, risk_tier=tier,
             summary=reason, evidence=identity,
             details={**extra, "request_id": request["request_id"],
-                     "notice_text": _notice_text(identity, reasons, "自動補寫已停手，這筆不會再自動重試")},
+                     "notice_text": notice_text(identity, reasons, "自動補寫已停手，這筆不會再自動重試")},
         )
         if escalated_request is not None:
             self._close_request(escalated_request, "SUPERSEDED", "the repair stopped; see the R3 request",
@@ -511,6 +485,40 @@ class _Round:
         })
 
 
+def plan_recurring_notice(fleet_events: list[dict[str, Any]], project: str, now: datetime) -> dict[str, Any] | None:
+    """g2: what to append when automatic repairs keep happening, or ``None``.
+
+    Evaluated every round, not only after a write, so a kill between the repair and this check cannot lose it.
+    Counts the project's ``VERIFIED_CLOSE_AUTO_REPAIRED`` events inside the window; stays quiet while a recurring
+    notice of its own is itself inside the window.  Shared by every strategy that writes repairs, whichever way."""
+    cutoff = now - timedelta(days=RECURRING_WINDOW_DAYS)
+    repairs, last_notice = [], None
+    for event in fleet_events:
+        if event.get("project") != project:
+            continue
+        recorded = _parse_time(event.get("recorded_at"))
+        if recorded is None or recorded < cutoff:
+            continue
+        if event.get("code") == CODE_AUTO_REPAIRED:
+            repairs.append(event)
+        elif event.get("code") == CODE_REPAIR_RECURRING:
+            last_notice = event
+    if len(repairs) < RECURRING_THRESHOLD or last_notice is not None:
+        return None
+    trade_ids = [str((e.get("evidence") or {}).get("trade_id")) for e in repairs]
+    text = "\n".join([
+        f"最近 {RECURRING_WINDOW_DAYS} 天內，這支策略已經被自動補寫漏記的平倉 {len(repairs)} 次。",
+        "自動補寫只是把帳本補對，但一直需要補，代表有 bug 在持續漏記平倉，請追根因。",
+        *[f"- trade_id: {trade_id}" for trade_id in trade_ids],
+    ])
+    return {
+        "summary": f"{len(repairs)} automatic verified-close repairs in {RECURRING_WINDOW_DAYS} days",
+        "evidence": {"window_days": RECURRING_WINDOW_DAYS, "count": len(repairs), "trade_ids": trade_ids},
+        "details": {"threshold": RECURRING_THRESHOLD, "repair_event_ids": [e.get("event_id") for e in repairs],
+                    "notice_text": text},
+    }
+
+
 def _parse_time(value: Any) -> datetime | None:
     if not isinstance(value, str) or not value:
         return None
@@ -528,7 +536,7 @@ def _symbol_of(ledger_events: list[dict[str, Any]], trade_id: str) -> str | None
     return None
 
 
-def _failures_since_last_escalation(fleet_events: list[dict[str, Any]], trade_id: str) -> int:
+def failures_since_last_escalation(fleet_events: list[dict[str, Any]], trade_id: str) -> int:
     """Failed attempts for this trade after its last escalation. Nothing but
     an escalation resets the count: a round that finds the position still
     open is not a success, and a success ends the candidate altogether."""
@@ -540,15 +548,15 @@ def _failures_since_last_escalation(fleet_events: list[dict[str, Any]], trade_id
     return count
 
 
-def _replayed_notice(request: Mapping[str, Any], headline: str) -> str:
+def replayed_notice(request: Mapping[str, Any], headline: str) -> str:
     evidence = request.get("evidence") if isinstance(request.get("evidence"), Mapping) else {}
     details = request.get("details") if isinstance(request.get("details"), Mapping) else {}
     reasons = [str(r) for r in details.get("reasons") or []] or [str(request.get("summary") or "")]
-    return "（補發：上一輪開了請求後被中斷，沒來得及通知。）\n" + _notice_text(
+    return "（補發：上一輪開了請求後被中斷，沒來得及通知。）\n" + notice_text(
         {"trade_id": evidence.get("trade_id"), "symbol": evidence.get("symbol")}, reasons, headline)
 
 
-def _notice_text(identity: dict[str, Any], reasons: list[str], headline: str) -> str:
+def notice_text(identity: dict[str, Any], reasons: list[str], headline: str) -> str:
     lines = [
         headline,
         f"trade_id: {identity['trade_id']}  symbol: {identity.get('symbol')}",

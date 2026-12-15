@@ -737,7 +737,7 @@ def test_every_eth_command_starts_the_way_the_strategy_writes_it(catalog):
                 assert command.startswith(ETH_COMMAND + " "), (code, command)
                 assert "<" not in command and ">" not in command, (code, command)    # nothing the shell redirects
                 found += 1
-    assert found == 45                                  # 45 in the steps; ai_prompt carries none (vetting rule)
+    assert found == 47                                  # 47 in the steps; ai_prompt carries none (vetting rule)
 
 
 @pytest.mark.parametrize("word", ["resume", "settle", "release", "init", "reviewed", "backfill", "rebalance-release",

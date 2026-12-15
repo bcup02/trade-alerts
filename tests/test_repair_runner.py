@@ -557,7 +557,8 @@ def test_catalog_sources_in_this_repo_point_at_the_call_that_emits_the_code():
     # v0.30.66: eth-dual-ema: CORRECTED + UNRESOLVED (2).
     # v0.30.25: trend-meteor (V11): 4 runner codes (FAILED from two sites = 5) + CORRECTED + UNRESOLVED = 7.
     # f-30 的待結清標記通知原本只有動能條目引用；現役條目沒有人引用它（現役策略不寫位置對帳標記）。
-    assert cited == 2 + 7 + 2                                 # v0.30.66: eth-dual-ema CORRECTED + UNRESOLVED
+    # v0.30.68: eth-dual-ema 4 runner codes (FAILED from two sites = 5).
+    assert cited == 2 + 7 + 2 + 5
 
 
 # --------------------------------------------------------------------------- #
@@ -927,3 +928,25 @@ def test_adapter_flag_opened_at_is_fill_time_decides_whether_a_late_booked_orpha
     trusted = dataclasses.replace(exchange.adapter(), opened_at_is_fill_time=True)
     accepted = run_repair_round(trusted, host, paused=False)
     assert [item["trade_id"] for item in accepted["repaired"]] == ["T1"]
+
+
+def test_the_recurring_plan_is_shared_by_whoever_writes_repairs():
+    """v0.30.68: the ETH strategy writes its own repairs and asks the same question the runner does."""
+    from datetime import datetime, timezone
+    from trade_alerts.repair_runner import (
+        CODE_AUTO_REPAIRED, CODE_REPAIR_RECURRING, failures_since_last_escalation, notice_text, plan_recurring_notice,
+    )
+    now = datetime(2026, 12, 20, tzinfo=timezone.utc)
+
+    def repaired(day, trade):
+        return {"project": "eth-dual-ema", "code": CODE_AUTO_REPAIRED, "event_id": f"e{day}",
+                "recorded_at": f"2026-12-{day:02d}T00:00:00Z", "evidence": {"trade_id": trade}}
+
+    assert plan_recurring_notice([repaired(18, "t1")], "eth-dual-ema", now) is None
+    plan = plan_recurring_notice([repaired(18, "t1"), repaired(19, "t2")], "eth-dual-ema", now)
+    assert plan["evidence"]["trade_ids"] == ["t1", "t2"] and "t1" in plan["details"]["notice_text"]
+    assert plan_recurring_notice([repaired(18, "t1"), repaired(19, "t2")], "momentum", now) is None
+    told = {"project": "eth-dual-ema", "code": CODE_REPAIR_RECURRING, "recorded_at": "2026-12-19T12:00:00Z"}
+    assert plan_recurring_notice([repaired(18, "t1"), repaired(19, "t2"), told], "eth-dual-ema", now) is None
+    assert plan_recurring_notice([repaired(1, "t1"), repaired(2, "t2")], "eth-dual-ema", now) is None     # outside 7 days
+    assert failures_since_last_escalation([], "t1") == 0 and "t1" in notice_text({"trade_id": "t1"}, ["x"], "h")

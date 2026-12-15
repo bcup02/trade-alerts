@@ -1216,7 +1216,7 @@ def test_a_single_owner_rule_still_needs_its_own_cell(registry, catalog):
 def test_the_ledger_write_stuck_entry_notifies_once_and_never_halts(catalog, registry):
     entry = next(e for e in catalog["entries"] if e["code"] == "MET.LEDGER_WRITE_STUCK")
     assert (entry["error_id"], entry["risk_tier"], entry["resume"]) == ("ERR-108", "R2", "n/a")
-    assert entry["current"]["latch"] is None and catalog["error_ids_issued"] == 149
+    assert entry["current"]["latch"] is None and catalog["error_ids_issued"] == 153
     assert "不暫停" in entry["auto_action"] and "3 天" in entry["auto_action"] and "不同的 UTC 日" in entry["auto_action"]
     assert "MET.LEDGER_ITEM_DROPPED" in entry["auto_action"]                                       # 丟棄是另一條（R3），這條不取代它
     # BLOCK-355-01：自動補記只適用於仍留在待記帳清單的項目；已被丟棄的（MET.LEDGER_ITEM_DROPPED）不會自動補回，文字不可無條件承諾「不需要手動補記」
@@ -1271,11 +1271,13 @@ def test_eth_dual_ema_has_its_column_and_nothing_in_it_is_live(registry, catalog
     assert registry["projects"]["eth-dual-ema"] == "ETH雙均線組合"
     assert registry["sources"]["eth-dual-ema"]["repo"] == "AI-for-column5/my-crypto-bot"
     entries = [e for e in catalog["entries"] if e["project"] == "eth-dual-ema"]
-    assert [e["error_id"] for e in entries] == [f"ERR-{n}" for n in range(109, 150)]
+    assert [e["error_id"] for e in entries] == [f"ERR-{n}" for n in range(109, 154)]
     rows = project_rows(registry, "eth-dual-ema")
-    assert len(rows) == 36 + 2 * (9 + 41) and "done" not in {r["state"] for r in rows.values()}
+    assert len(rows) == 36 + 2 * (9 + 45) and "done" not in {r["state"] for r in rows.values()}
     # v0.30.66：少記成交的兩條先進共用庫，策略的處理單元還沒合併
-    later = {"ETH.UNRECORDED_FILL_CORRECTED", "ETH.UNRECORDED_FILL_UNRESOLVED"}
+    # v0.30.68：修復機器人的四條也先進共用庫，策略的自動回補還沒做
+    later = {"ETH.UNRECORDED_FILL_CORRECTED", "ETH.UNRECORDED_FILL_UNRESOLVED", "ETH.VERIFIED_CLOSE_AUTO_REPAIRED",
+             "ETH.VERIFIED_CLOSE_REPAIR_FAILED", "ETH.VERIFIED_CLOSE_REPAIR_BLOCKED", "ETH.VERIFIED_CLOSE_REPAIR_RECURRING"}
     for code in later:
         assert rows[f"{code}:behaviour"]["state"] == rows[f"{code}:emits_event"]["state"] == "pending", code
     for entry in entries:

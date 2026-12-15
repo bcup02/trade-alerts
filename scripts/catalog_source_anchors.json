@@ -336,33 +336,11 @@
     "nth": 1,
     "of": 1
    },
-   "trade-alerts/src/trade_alerts/repair_runner.py:408": {
+   "trade-alerts/src/trade_alerts/repair_runner.py:382": {
     "function": "_Round._write",
     "line": "event = append_fleet_event(",
     "nth": 1,
     "of": 1
-   }
-  },
-  "ERR-073": {
-   "src/trend_meteor/repair_bot.py:220": {
-    "function": "build_adapter",
-    "line": "def build_adapter(paths: RepairPaths, *, client_factory: Callable[[], Any]) -> RepairAdapter:",
-    "nth": 1,
-    "of": 1
-   },
-   "trade-alerts/src/trade_alerts/repair_runner.py:441": {
-    "function": "_Round._fail",
-    "line": "append_fleet_event(",
-    "nth": 1,
-    "of": 2,
-    "scope": "694d02a33f0830a5"
-   },
-   "trade-alerts/src/trade_alerts/repair_runner.py:455": {
-    "function": "_Round._fail",
-    "line": "append_fleet_event(",
-    "nth": 2,
-    "of": 2,
-    "scope": "694d02a33f0830a5"
    }
   },
   "ERR-074": {
@@ -372,7 +350,7 @@
     "nth": 1,
     "of": 1
    },
-   "trade-alerts/src/trade_alerts/repair_runner.py:473": {
+   "trade-alerts/src/trade_alerts/repair_runner.py:447": {
     "function": "_Round._block",
     "line": "append_fleet_event(",
     "nth": 1,
@@ -386,7 +364,7 @@
     "nth": 1,
     "of": 1
    },
-   "trade-alerts/src/trade_alerts/repair_runner.py:284": {
+   "trade-alerts/src/trade_alerts/repair_runner.py:261": {
     "function": "_Round._check_recurring",
     "line": "event = append_fleet_event(",
     "nth": 1,
@@ -1274,6 +1252,68 @@
     "line": "append_fleet_event(",
     "nth": 1,
     "of": 1
+   }
+  },
+  "ERR-150": {
+   "trade-alerts/src/trade_alerts/repair_runner.py:382": {
+    "function": "_Round._write",
+    "line": "event = append_fleet_event(",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-152": {
+   "trade-alerts/src/trade_alerts/repair_runner.py:447": {
+    "function": "_Round._block",
+    "line": "append_fleet_event(",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-153": {
+   "trade-alerts/src/trade_alerts/repair_runner.py:261": {
+    "function": "_Round._check_recurring",
+    "line": "event = append_fleet_event(",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-073": {
+   "src/trend_meteor/repair_bot.py:220": {
+    "function": "build_adapter",
+    "line": "def build_adapter(paths: RepairPaths, *, client_factory: Callable[[], Any]) -> RepairAdapter:",
+    "nth": 1,
+    "of": 1
+   },
+   "trade-alerts/src/trade_alerts/repair_runner.py:415": {
+    "function": "_Round._fail",
+    "line": "append_fleet_event(",
+    "nth": 1,
+    "of": 2,
+    "scope": "484785706ee3d359"
+   },
+   "trade-alerts/src/trade_alerts/repair_runner.py:429": {
+    "function": "_Round._fail",
+    "line": "append_fleet_event(",
+    "nth": 2,
+    "of": 2,
+    "scope": "484785706ee3d359"
+   }
+  },
+  "ERR-151": {
+   "trade-alerts/src/trade_alerts/repair_runner.py:415": {
+    "function": "_Round._fail",
+    "line": "append_fleet_event(",
+    "nth": 1,
+    "of": 2,
+    "scope": "484785706ee3d359"
+   },
+   "trade-alerts/src/trade_alerts/repair_runner.py:429": {
+    "function": "_Round._fail",
+    "line": "append_fleet_event(",
+    "nth": 2,
+    "of": 2,
+    "scope": "484785706ee3d359"
    }
   }
  }
