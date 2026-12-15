@@ -38,7 +38,7 @@
     "eth-dual-ema": "my-crypto-bot (ETH雙均線組合，eth_dual_ema/)",
     "fleet": "(cross-repo: same condition implemented in every strategy)"
   },
-  "error_ids_issued": 147,
+  "error_ids_issued": 149,
   "entries": [
     {
       "error_id": "ERR-021",
@@ -207,7 +207,7 @@
       "title": "策略重複送單造成帳本漏記，已照交易所自動更正",
       "project": "btc-competition",
       "sources": [
-        "trade-alerts/src/trade_alerts/unrecorded_fill.py:723"
+        "trade-alerts/src/trade_alerts/unrecorded_fill.py:741"
       ],
       "current": {
         "latch": null,
@@ -238,7 +238,7 @@
       "title": "交易所有成交、帳本沒記，無法自動更正",
       "project": "btc-competition",
       "sources": [
-        "trade-alerts/src/trade_alerts/unrecorded_fill.py:753"
+        "trade-alerts/src/trade_alerts/unrecorded_fill.py:773"
       ],
       "current": {
         "latch": null,
@@ -856,7 +856,7 @@
       "project": "trend-meteor",
       "sources": [
         "src/trend_meteor/unrecorded_fill_adapter.py:85",
-        "trade-alerts/src/trade_alerts/unrecorded_fill.py:678"
+        "trade-alerts/src/trade_alerts/unrecorded_fill.py:695"
       ],
       "current": {
         "latch": null,
@@ -888,7 +888,7 @@
       "project": "trend-meteor",
       "sources": [
         "src/trend_meteor/unrecorded_fill_adapter.py:85",
-        "trade-alerts/src/trade_alerts/unrecorded_fill.py:753"
+        "trade-alerts/src/trade_alerts/unrecorded_fill.py:773"
       ],
       "current": {
         "latch": null,
@@ -3228,6 +3228,71 @@
           "把追查指令貼給 Claude。"
         ],
         "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查資金費合計沒有寫入：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，看帳戶目錄的 funding_sheet_status.json 與指令輸出的原因。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-148",
+      "code": "ETH.UNRECORDED_FILL_CORRECTED",
+      "title": "策略重複送單造成帳本漏記，已照交易所自動更正",
+      "project": "eth-dual-ema",
+      "sources": [
+        "trade-alerts/src/trade_alerts/unrecorded_fill.py:695"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "只在「多出來的單跟帳本已記的某張單自訂編號相同」（確定是自己重複送單）時自動處理：以交易所成交重述整筆已平倉的交易，追加一列帳本更正事件，不改舊紀錄、不改狀態檔、不下單。同一筆交易一併納入的其他未記單必須逐張證明是這條線自己下的；只收一次整筆出清、訂單沒和別筆交易共用、還沒被更正過、手續費是 USDT 的交易，且新增的訂單要在前後兩筆交易之間成交，任何一項不合就整筆不寫、改開請求。寫入前先把帳本加這一列整份重播並試算 Google 表的投影，持有那條線的鎖。Google 表的更正由之後的 sync-sheet 送出。每條線每輪最多寫一筆；寫完立刻通知，不開請求。",
+      "human_action": "帳本已經更正好，不用再動帳本；要做的是追出為什麼同一張單被送了兩次（重送 bug），並確認修正。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "只有確定是自己重複送單時，更正的內容完全由交易所成交決定、沒有猜的空間；但重複送單本身是 bug，一律立刻通知人追根因，所以是 R3。永續合約重複送單會讓部位多持一倍。",
+      "operator_message": {
+        "what": "ETH雙均線組合自己把同一張單送了兩次（交易所上兩張單的自訂編號一樣），帳本只記了一張。系統已照交易所成交把那筆交易整筆重述、追加一筆帳本更正（不改舊紀錄）。Google 表的更正要等下一次 sync-sheet 送出並經接收端確認，在那之前表上可能還是舊數字。",
+        "direction": "本地帳本不用再處理。重複送單是程式的 bug，要追出原因，免得下次在部位還開著時又發生（那時會多持一倍）。",
+        "steps": [
+          "看訊息裡的「位置」（哪一條線）、訂單編號與更正前後的數字，到那條線子帳戶的幣安 App 訂單紀錄確認兩張單都在。",
+          "跑 reconcile 指令確認帳本和交易所一致。在主機上貼：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env reconcile --account live`（真倉的寫法；測試網把 live 換成 demo）。",
+          "到 Google 表確認那筆交易的備註出現「已更正」；超過一小時還沒有，請 Claude 查。",
+          "把下方「給 AI 的追查指令」整段貼給 Claude，追查為什麼同一張單被送了兩次並提出修正。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查這次重複送單：看那條線目錄的 ledger.jsonl 最後一筆 trade_correction、unrecorded-fill-evidence/ 的證據檔與 state.json，看稽核目錄的 fleet_event_log.jsonl，對照該時段的 journal 與送單程式（eth_dual_ema/executor.py），找出同一個自訂編號為什麼被送出兩次，提出治本修正與回歸測試。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init／correct／backfill 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-149",
+      "code": "ETH.UNRECORDED_FILL_UNRESOLVED",
+      "title": "交易所有成交、帳本沒記，無法自動更正",
+      "project": "eth-dual-ema",
+      "sources": [
+        "trade-alerts/src/trade_alerts/unrecorded_fill.py:773"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "不寫帳本、不下單。開一個請求（同一張單只開一次）、記事件日誌，由匯出檔通知；帳本之後記到這張單時請求自動撤回。會走這條的情況：來源不明（例如 App 手動下單）、重複送單但交易還沒平倉、同一筆交易還有查不出來源的未記單、交易分批減碼過或和別筆交易共用訂單或已更正過、交易所成交讀不懂或手續費不是 USDT、查單持續失敗、或更正寫入失敗。那條線被別的指令占用、狀態檔讀不了或還有成交等著寫進帳本時，這一輪先不處理、下一輪再看。",
+      "human_action": "先確認這張單是不是策略下的，再讓帳本以交易所為準：部位還開著用 settle，已平倉的交易用 correct；手動下的單另外處理那筆部位。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "不能確定是策略自己重複送單的成交，自動寫進帳本就是在猜（例如把 App 手動下的單當成策略的交易），所以一律交給人，並立刻通知附步驟。",
+      "operator_message": {
+        "what": "ETH雙均線組合的某個子帳戶在交易所有成交，但帳本沒有記到，系統沒辦法確定它是怎麼來的（或這筆交易不適合自動更正），所以沒有自動改帳本。",
+        "direction": "交易所的紀錄是標準答案。先確認這張單是誰下的，再讓帳本跟交易所一致；系統不會自動下單。",
+        "steps": [
+          "看訊息裡的「位置」（哪一條線）、訂單編號、方向、數量、時間，到那條線子帳戶的幣安 App 訂單紀錄找到這張單。",
+          "部位還開著，或那條線正在安全暫停：不要改任何檔案。要記帳時用 settle 指令列出交易所有、帳本沒有的全部訂單，少一個多一個都會拒絕。先確認交易所部位和帳本記的同方向、不超過帳本記的部位（平到 0 也可以）；部位在這個範圍內不代表 settle 一定成功。它還要求：在途的市價單、觸發過的停損單和清單上的訂單都已經結束，成交明細讀得齊；查不到的單要超過 1 小時而且不在掛單清單上；清單訂單的成交加起來剛好解釋交易所現在的部位。被拒絕就維持安全暫停，照它列出的原因處理，不要改狀態檔或帳本。只有拒絕原因點名、而且確認可以安全撤掉的單才撤；還有空單時，仍有效的停損單不要撤。分不清楚先請 Claude 唯讀查。在主機上貼：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env settle --account live --line 28/55 --orders ORDER_ID`（真倉、28/55 這條線的寫法；測試網把 live 換成 demo，另一條線把 28/55 換成 12/20）；ORDER_ID 換成訂單編號，多張用空白隔開。settle 成功後，安全暫停中的線在原因排除後仍要 resume 指令。在主機上貼：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env resume --account live --line 28/55`（真倉、28/55 這條線的寫法；測試網把 live 換成 demo，另一條線把 28/55 換成 12/20）。",
+          "交易已經一次整筆平倉、而帳本少了訂單或價格／手續費不對：用 correct 指令。在主機上貼：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env correct --account live --line 28/55 --trade TRADE_ID --orders ORDER_ID --reason-code UNRECORDED_FILL --reason \"REASON\"`（真倉、28/55 這條線的寫法；測試網把 live 換成 demo，另一條線把 28/55 換成 12/20）；TRADE_ID、ORDER_ID、REASON 請 Claude 查給你。分批減碼過、或和別筆交易共用訂單的交易 correct 不收，維持現狀請 Claude 查。",
+          "跑 reconcile 指令確認一致。在主機上貼：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env reconcile --account live`（真倉的寫法；測試網把 live 換成 demo）。一致後請求會在下一輪自動撤回。",
+          "把下方「給 AI 的追查指令」整段貼給 Claude，追查帳本為什麼漏記。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀處理一筆帳本漏記的交易所成交：讀稽核目錄 error_requests.jsonl 這個請求的 details（label、reason_code、order_ids、fills），看那條線目錄的 ledger_status.json、ledger.jsonl、state.json，用 query 指令唯讀查這幾張單，判斷是策略下的還是手動下的；提出讓帳本以交易所為準的做法，並追查策略為什麼沒記到。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init／correct／backfill 等指令，查完先把結論與建議做法告訴我。"
       }
     }
   ],

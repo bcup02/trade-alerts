@@ -853,3 +853,39 @@ def test_only_a_not_flat_error_waits_a_failed_exchange_read_does_not(tmp_path):
 
     [item] = result["unresolved"]
     assert item["reason_code"] == "NOT_RESTATABLE" and result["deferred"] == []
+
+
+# -- v0.30.66: a label for strategies with more than one book; a price the source did not give --------------------------
+def _notices(paths):
+    return [e["details"]["notice_text"] for e in read_fleet_events(paths.fleet_event_log)]
+
+
+def test_a_labelled_adapter_says_where_in_the_notices_and_keeps_it_on_the_request(tmp_path):
+    paths = _setup(tmp_path)
+    _round(_trade_adapter(paths, Exchange(_client_ids(**{DUPLICATE: "web_manual_123"})), label="28/55 線"), paths)
+    assert all("位置: 28/55 線" in text for text in _notices(paths))
+    assert all(r["details"]["label"] == "28/55 線" for r in outstanding_error_requests(paths.request_queue))
+
+
+def test_a_labelled_correction_notice_says_where(tmp_path):
+    paths = _setup(tmp_path)
+    _round(_trade_adapter(paths, Exchange(_client_ids()), label="12/20 線"), paths)
+    [text] = _notices(paths)
+    assert "位置: 12/20 線" in text
+
+
+def test_without_a_label_nothing_is_added(tmp_path):
+    paths = _setup(tmp_path)
+    _round(_trade_adapter(paths, Exchange(_client_ids(**{DUPLICATE: "web_manual_123"}))), paths)
+    assert not any("位置:" in text for text in _notices(paths))
+    assert not any("label" in r["details"] for r in outstanding_error_requests(paths.request_queue))
+
+
+def test_a_fill_without_a_price_is_not_shown_as_none(tmp_path):
+    paths = _setup(tmp_path)
+    status = json.loads(Path(paths.ledger_status).read_text(encoding="utf-8"))
+    for fill in status["evidence"]["unmatched_exchange_fills"]:
+        fill["price"] = None
+    Path(paths.ledger_status).write_text(json.dumps(status), encoding="utf-8")
+    _round(_trade_adapter(paths, Exchange(_client_ids(**{DUPLICATE: "web_manual_123"}))), paths)
+    assert all("價格未取得" in text and "@ None" not in text for text in _notices(paths))

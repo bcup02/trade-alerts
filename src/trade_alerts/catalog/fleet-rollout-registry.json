@@ -3446,6 +3446,40 @@
           "evidence": "eth_dual_ema/sync_alerts.py:118 資金費合計寫不進帳戶餘額總表時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
+    },
+    {
+      "code": "ETH.UNRECORDED_FILL_CORRECTED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-gaps",
+          "reason": "共用庫條目已就位（v0.30.66）；my-crypto-bot 的少記成交處理單元還沒合併、部署。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-gaps",
+          "reason": "共用庫條目已就位（v0.30.66）；my-crypto-bot 的少記成交處理單元還沒合併、部署。"
+        }
+      }
+    },
+    {
+      "code": "ETH.UNRECORDED_FILL_UNRESOLVED",
+      "behaviour": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-gaps",
+          "reason": "共用庫條目已就位（v0.30.66）；my-crypto-bot 的少記成交處理單元還沒合併、部署。"
+        }
+      },
+      "emits_event": {
+        "eth-dual-ema": {
+          "state": "pending",
+          "phase": "eth-gaps",
+          "reason": "共用庫條目已就位（v0.30.66）；my-crypto-bot 的少記成交處理單元還沒合併、部署。"
+        }
+      }
     }
   ],
   "recent_changes": []
