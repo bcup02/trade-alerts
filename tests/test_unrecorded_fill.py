@@ -968,3 +968,67 @@ def test_without_a_label_the_request_fingerprint_is_what_it_always_was(tmp_path)
     for request in outstanding_error_requests(paths.request_queue):
         assert request["evidence"] == {"order_id": request["evidence"]["order_id"]}
         assert request["fingerprint"] == request_fingerprint(request["project"], request["code"], request["evidence"])
+
+
+BOOKING = frozenset({"trade_open", "trade_close"})
+
+
+def _note(paths, kind, order_id, **more):
+    with open(paths.ledger, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"event_type": kind, "event_id": f"note-{kind}-{order_id}", "order_id": order_id, **more}) + "\n")
+
+
+def test_by_default_any_event_naming_an_order_accounts_for_it(tmp_path):
+    paths = _setup(tmp_path)
+    _note(paths, "ownership_dispute", DUPLICATE)
+    result = _round(_trade_adapter(paths, Exchange(_client_ids(**{DUPLICATE: "web_manual_123"}))), paths)
+    assert DUPLICATE not in result["unrecorded_orders"]                     # the old behaviour stays the default
+
+
+def test_a_note_that_books_nothing_does_not_account_for_an_order_when_the_adapter_says_so(tmp_path):
+    paths = _setup(tmp_path)
+    _note(paths, "ownership_dispute", DUPLICATE)
+    _note(paths, "unknown_event", EXIT)
+    result = _round(_trade_adapter(paths, Exchange(_client_ids(**{DUPLICATE: "web_manual_123"})), order_id_events=BOOKING), paths)
+    assert set(result["unrecorded_orders"]) == {DUPLICATE, EXIT} and len(result["unresolved"]) == 2
+
+
+def test_a_correction_with_an_order_id_of_its_own_accounts_only_for_its_exchange_order_ids(tmp_path):
+    paths = _setup(tmp_path)
+    _note(paths, TRADE_CORRECTION_EVENT, DUPLICATE, exchange_order_ids=[])
+    result = _round(_trade_adapter(paths, Exchange(_client_ids(**{DUPLICATE: "web_manual_123"})), order_id_events=BOOKING), paths)
+    assert DUPLICATE in result["unrecorded_orders"]
+
+
+def test_a_request_is_not_withdrawn_for_a_note_but_is_for_a_booked_row(tmp_path):
+    paths = _setup(tmp_path)
+    exchange = Exchange(_client_ids(**{DUPLICATE: "web_manual_123"}))
+    _round(_trade_adapter(paths, exchange, order_id_events=BOOKING), paths)
+    assert len(outstanding_error_requests(paths.request_queue)) == 2
+    _note(paths, "ownership_dispute", DUPLICATE)
+    _note(paths, "ownership_dispute", EXIT)
+    kept = _round(_trade_adapter(paths, exchange, order_id_events=BOOKING), paths)
+    assert kept["withdrawn"] == [] and len(outstanding_error_requests(paths.request_queue)) == 2
+    fields = build_trade_correction(read_ledger(paths.ledger), trade_id=TRADE_B, fills=exchange.fetch_fills("", sorted(ORDERS_B)),
+                                    reason_code="UNRECORDED_FILL", reason="manual", evidence_source="fixture")
+    with open(paths.ledger, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"event_type": TRADE_CORRECTION_EVENT, "event_id": "manual", **fields}) + "\n")
+    done = _round(_trade_adapter(paths, exchange, order_id_events=BOOKING), paths)
+    assert {w["order_id"] for w in done["withdrawn"]} == {DUPLICATE, EXIT}
+
+
+def _original_as_a_note(kind):
+    return [dict(e, event_type=kind) if str(e.get("order_id")) == ORIGINAL else e for e in LEDGER]
+
+
+def test_a_note_with_the_same_symbol_time_and_client_id_is_no_partner_of_a_duplicate_send(tmp_path):
+    ledger = _original_as_a_note("ownership_dispute")
+    exchange = Exchange(_client_ids())
+    paths = _setup(tmp_path, ledger)
+    by_default = _round(_trade_adapter(paths, exchange), paths)
+    assert by_default["unresolved"][0]["reason_code"] == "NOT_RESTATABLE"      # the default finds the note's order the partner
+    other = tmp_path / "b"
+    other.mkdir()
+    paths = _setup(other, ledger)
+    result = _round(_trade_adapter(paths, exchange, order_id_events=BOOKING), paths)
+    assert result["corrected"] == [] and {u["reason_code"] for u in result["unresolved"]} == {"ORIGIN_UNKNOWN"}   # no partner at all
