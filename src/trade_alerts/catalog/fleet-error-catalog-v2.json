@@ -38,7 +38,7 @@
     "eth-dual-ema": "my-crypto-bot (ETH雙均線組合，eth_dual_ema/)",
     "fleet": "(cross-repo: same condition implemented in every strategy)"
   },
-  "error_ids_issued": 149,
+  "error_ids_issued": 153,
   "entries": [
     {
       "error_id": "ERR-021",
@@ -731,7 +731,7 @@
       "project": "trend-meteor",
       "sources": [
         "src/trend_meteor/repair_bot.py:220",
-        "trade-alerts/src/trade_alerts/repair_runner.py:408"
+        "trade-alerts/src/trade_alerts/repair_runner.py:382"
       ],
       "current": {
         "latch": null,
@@ -761,8 +761,8 @@
       "project": "trend-meteor",
       "sources": [
         "src/trend_meteor/repair_bot.py:220",
-        "trade-alerts/src/trade_alerts/repair_runner.py:441",
-        "trade-alerts/src/trade_alerts/repair_runner.py:455"
+        "trade-alerts/src/trade_alerts/repair_runner.py:415",
+        "trade-alerts/src/trade_alerts/repair_runner.py:429"
       ],
       "current": {
         "latch": null,
@@ -793,7 +793,7 @@
       "project": "trend-meteor",
       "sources": [
         "src/trend_meteor/repair_bot.py:220",
-        "trade-alerts/src/trade_alerts/repair_runner.py:473"
+        "trade-alerts/src/trade_alerts/repair_runner.py:447"
       ],
       "current": {
         "latch": null,
@@ -825,7 +825,7 @@
       "project": "trend-meteor",
       "sources": [
         "src/trend_meteor/repair_bot.py:220",
-        "trade-alerts/src/trade_alerts/repair_runner.py:284"
+        "trade-alerts/src/trade_alerts/repair_runner.py:261"
       ],
       "current": {
         "latch": null,
@@ -3293,6 +3293,128 @@
           "把下方「給 AI 的追查指令」整段貼給 Claude，追查帳本為什麼漏記。"
         ],
         "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀處理一筆帳本漏記的交易所成交：讀稽核目錄 error_requests.jsonl 這個請求的 details（label、reason_code、order_ids、fills），看那條線目錄的 ledger_status.json、ledger.jsonl、state.json，用 query 指令唯讀查這幾張單，判斷是策略下的還是手動下的；提出讓帳本以交易所為準的做法，並追查策略為什麼沒記到。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init／correct／backfill 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "project": "eth-dual-ema",
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "error_id": "ERR-150",
+      "code": "ETH.VERIFIED_CLOSE_AUTO_REPAIRED",
+      "title": "狀態遺失空檔裡漏記的成交已自動補記進帳本",
+      "sources": [
+        "trade-alerts/src/trade_alerts/repair_runner.py:382"
+      ],
+      "verdict": "MECHANICAL",
+      "risk_tier": "R1",
+      "auto_action": "只在「狀態檔遺失、線重新初始化」留下的空檔裡，帳本上前一次初始化停在未平倉時才動：自動從交易所找出空檔內該子帳戶的成交單（不看別條線，也不看空檔之外），套用人工補記指令的全部驗證（每張單都是完整成交、依成交時間排得出順序、被補記的那次初始化補完剛好歸零、帳本／狀態檔／交易所三方持倉相同、整份帳本重播與品質檢查都通過），先搶通知目錄的鎖再搶該線的鎖，鎖內重算指紋沒變才一次原子寫入，列是手動列並標註自動補記；不改狀態檔、不下單。一輪每條線最多寫一次。成功不通知，記事件日誌。",
+      "human_action": "無需決定。證據檔與事件日誌留有完整紀錄。",
+      "rationale": "交易所是權威資料。空檔內子帳戶只有這條線在交易，成交單加起來讓前一次初始化剛好歸零、三方持倉一致時，照交易所補記就是唯一解，沒有猜的空間，所以不通知；但這種事只會在狀態檔遺失後發生，所以一旦重複發生，另有一則請追根因的通知（ERR-153）。任何一項驗證不過都不寫，改走失敗計數與升格（ERR-151、ERR-152）。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線的狀態檔曾經遺失、重新初始化，空檔裡在交易所發生的成交（停損觸發或人工平倉）沒進帳本，前一次初始化的最後一筆交易停在未平倉。修復機器人核對過交易所成交紀錄與全部驗證，已經自動把這些成交補記進帳本。",
+        "direction": "不需要做任何決定，不另外發通知：帳本只是照交易所已經發生的成交補上紀錄。",
+        "steps": [
+          "不需要任何動作。",
+          "想核對：那條線目錄的帳本裡這些列標註為自動補記，通知目錄的事件日誌記著補記的訂單與前後持倉。"
+        ]
+      }
+    },
+    {
+      "project": "eth-dual-ema",
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "error_id": "ERR-151",
+      "code": "ETH.VERIFIED_CLOSE_REPAIR_FAILED",
+      "title": "狀態遺失空檔的漏記成交自動補記失敗（連續失敗才通知）",
+      "sources": [
+        "trade-alerts/src/trade_alerts/repair_runner.py:415",
+        "trade-alerts/src/trade_alerts/repair_runner.py:429"
+      ],
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R2",
+      "auto_action": "每輪重試：查交易所失敗、空檔成交單不完整或查不到、驗證不過（補完不歸零、三方持倉不同、成交交錯排不出順序、帳本重播或品質檢查不過、狀態檔讀不出來）各記一次失敗事件、不通知；同一筆交易連續 escalate_after 次失敗才開請求、事件標 escalated、由 ops_export 通知一次（附給 AI 的追查指令）。升格後每輪靜默重試，成功則請求自動結案；帳本出現那筆交易的平倉（人工補好）則撤回。交易所仍有部位、或這條線的一般回合正在跑（拿不到鎖），都不算失敗。",
+      "human_action": "升格時：以交易所成交紀錄為準讓帳本、狀態檔、交易所三方一致（人工 backfill 指令），並請 AI 追查為什麼無法自動補記。",
+      "rationale": "與其他策略同一條規則：能對應的一律照交易所補，真正需要人的只剩結構上對不上或交易所一直查不到。ETH 的補記驗證比其他策略嚴（必須剛好歸零、三方持倉相同），所以失敗多半代表帳本、狀態檔或交易所之間有人要看的差異。查交易所失敗也算一次失敗，否則 API 長期壞掉不會有人知道。",
+      "operator_message": {
+        "what": "ETH雙均線組合有一條線的帳本停在未平倉（狀態檔遺失、重新初始化後，空檔裡的成交沒進帳本），系統照交易所的成交紀錄自動補記，連續 3 次都補不起來。",
+        "direction": "交易所的成交紀錄是標準答案。自動試了 3 次都不行，代表空檔的成交單查不到、不完整，或補記後會讓帳本、狀態檔、交易所三者對不起來，需要有人看。系統會繼續自己重試，成功了會自動結案。",
+        "steps": [
+          "看訊息裡的「位置」（哪一條線）與失敗原因，到那條線子帳戶的幣安 App 看空檔期間的成交。",
+          "跑 reconcile 指令確認帳本和交易所一致。在主機上貼：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env reconcile --account live`（真倉的寫法；測試網把 live 換成 demo）。",
+          "把下方「給 AI 的追查指令」整段貼給 Claude，讓它唯讀查出對不上的地方，提出人工 backfill 的指令與訂單清單，先給你確認再執行。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md 第十八節與自動回補那一節）唯讀追查這筆漏記成交為什麼無法自動補記：看那條線目錄的 ledger.jsonl 與 state.json，看通知目錄的 fleet_event_log.jsonl 裡這個 trade_id 的 VERIFIED_CLOSE_REPAIR_FAILED 事件（details.reasons 記著每次失敗原因），用唯讀方式向交易所查空檔期間的成交，列出是哪一條驗證不過、為什麼，提出治本修正與（必要時）人工 backfill 的指令。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init／correct／backfill 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "project": "eth-dual-ema",
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "error_id": "ERR-152",
+      "code": "ETH.VERIFIED_CLOSE_REPAIR_BLOCKED",
+      "title": "自動補記停手：帳本已有補記痕跡或寫入無法驗證",
+      "sources": [
+        "trade-alerts/src/trade_alerts/repair_runner.py:447"
+      ],
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "不寫、不重試。開請求、記事件日誌，由 ops_export 通知；那筆交易之後一律跳過，直到請求關閉（帳本出現那筆交易的平倉時自動撤回）。",
+      "human_action": "帳本裡那筆交易已有補到一半的紀錄（或這次寫入無法驗證），自動補完可能重複記帳。先讀清楚帳本現況，再以交易所成交紀錄為準讓帳本、狀態檔、交易所三方一致，最後關閉請求。",
+      "rationale": "帳本已經不是「乾淨的停在未平倉」，或寫入結果無法驗證時，自動補完後半段等於猜，猜錯會重複或錯記真倉損益，必須交給人。",
+      "operator_message": {
+        "what": "ETH雙均線組合的修復機器人要把狀態遺失空檔裡漏記的成交補進帳本，但發現帳本裡那筆交易已經有補到一半的紀錄（或這次寫入無法驗證），所以停手，之後不會再自動碰這筆。",
+        "direction": "交易所的成交紀錄是標準答案，目標是讓帳本、狀態檔、交易所三方一致。停手是因為帳本現況不乾淨，自動補完可能重複記帳。",
+        "steps": [
+          "看訊息裡的「位置」（哪一條線）與交易編號。",
+          "跑 reconcile 指令確認帳本和交易所一致。在主機上貼：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env reconcile --account live`（真倉的寫法；測試網把 live 換成 demo）。",
+          "把下方「給 AI 的追查指令」整段貼給 Claude，讓它列出帳本缺什麼、重複什麼，並提出修正步驟給你確認。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md 第十八節與自動回補那一節）處理一筆自動補記停手的漏記成交：讀那條線目錄的 ledger.jsonl 裡這個 trade_id 的所有列、state.json、通知目錄的 error_requests.jsonl 與 fleet_event_log.jsonl 的相關紀錄，唯讀向交易所查空檔期間的成交，列出帳本缺少或重複的列，提出讓三方一致的修正步驟，並追查為什麼會留下半套紀錄。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init／correct／backfill 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "project": "eth-dual-ema",
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "error_id": "ERR-153",
+      "code": "ETH.VERIFIED_CLOSE_REPAIR_RECURRING",
+      "title": "自動補記漏記成交一直在發生，請追查為什麼狀態一直遺失",
+      "sources": [
+        "trade-alerts/src/trade_alerts/repair_runner.py:261"
+      ],
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "不動帳本、不暫停。每輪結束時數最近 7 天內這支策略的自動補記事件；達 2 次就寫一筆事件日誌並由 ops_export 通知一次（附次數與交易編號），之後 7 天內不重發。",
+      "human_action": "帳本已經被自動補對，不用再動帳本；要追出為什麼狀態檔一直遺失、重新初始化，並確認修正。",
+      "rationale": "自動補記本身不通知，若狀態檔一直遺失，修復機器人會每次默默補好、對帳永遠一致，根因永遠不會被發現。ETH 這種補記只在狀態檔遺失後才會發生，所以重複發生一定是有東西在弄丟狀態檔。",
+      "operator_message": {
+        "what": "ETH雙均線組合最近 7 天內已經自動把狀態遺失空檔裡漏記的成交補進帳本至少 2 次。每次都補對了，但「一直需要補」代表狀態檔一直在遺失、線一直在重新初始化。",
+        "direction": "帳本不用再處理。要追出狀態檔為什麼一直遺失，免得哪天補不起來時才發現。",
+        "steps": [
+          "看訊息裡列出的交易編號，這些都是被自動補記的交易。",
+          "把下方「給 AI 的追查指令」整段貼給 Claude，追查狀態檔為什麼遺失並提出修正。"
+        ],
+        "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md 第十八節與自動回補那一節）追查狀態檔一直遺失的原因：讀通知目錄 fleet_event_log.jsonl 最近 7 天的 VERIFIED_CLOSE_AUTO_REPAIRED 事件與那條線目錄的 ledger.jsonl 裡各次初始化（book_born_ms），對照該時段的 journal、部署與磁碟狀況（systemd 單元、安裝腳本、檔案權限、磁碟滿），找出狀態檔為什麼被刪或讀不出來，提出治本修正與回歸測試。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init／correct／backfill 等指令，查完先把結論與建議做法告訴我。"
       }
     }
   ],
