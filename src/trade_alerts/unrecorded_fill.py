@@ -148,6 +148,14 @@ class UnrecordedFillAdapter:
     #: public event).  It must be idempotent: the round calls it only for a
     #: correction whose announcement was missing, but a retry may repeat it.
     replay_trade_correction: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+    #: which part of the project this adapter looks at, for a strategy that runs
+    #: more than one book (ETH雙均線組合: one adapter per line).  Shown in the
+    #: notices and kept on the request; empty adds nothing.  A non-empty label is also part of the request's identity
+    #: (evidence): books with a label never withdraw, skip or merge each other's requests, even with the same order id.
+    #: Each book still needs its own ``ledger``, ``ledger_status`` and ``evidence_dir`` in its paths; the event log and
+    #: request queue may be shared, and rounds of different books must not run at the same moment (the notice replay
+    #: reads, decides and appends in separate steps, so the caller serialises rounds on the shared log).
+    label: str = ""
 
     def __post_init__(self) -> None:
         if self.style not in ("trade", "spot"):
@@ -306,6 +314,15 @@ def _google_queue_failed(result: Mapping[str, Any]) -> bool:
 GOOGLE_QUEUE_FAILED_LINE = "注意：Google 表的更正沒有排進待派送佇列，帳本已正確，但表上可能還是舊數字，請檢查 Google 表對帳並重新排入。"
 
 
+def _label_lines(label: str) -> list[str]:
+    return [f"位置: {label}"] if label else []
+
+
+def _fill_line(fill: Mapping[str, Any]) -> str:
+    price = "價格未取得" if fill.get("price") is None else fill.get("price")
+    return f"- {fill.get('side')} {fill.get('quantity')} @ {price}（time_ms {fill.get('time_ms')}）"
+
+
 def _request_notice(request: Mapping[str, Any]) -> str:
     """The unresolved-order notice rebuilt from the request alone."""
     details = request.get("details") if isinstance(request.get("details"), Mapping) else {}
@@ -313,8 +330,9 @@ def _request_notice(request: Mapping[str, Any]) -> str:
     return "\n".join([
         "（補發：上一輪開了請求後被中斷，沒來得及通知。）",
         f"帳本漏記交易所成交，沒有自動更正（{details.get('reason_code')}）。",
+        *_label_lines(str(details.get("label") or "")),
         f"symbol: {details.get('symbol')}  訂單: {', '.join(map(str, details.get('order_ids') or []))}",
-        *[f"- {f.get('side')} {f.get('quantity')} @ {f.get('price')}（time_ms {f.get('time_ms')}）" for f in fills],
+        *[_fill_line(f) for f in fills],
         f"原因：{request.get('summary')}",
     ])
 
@@ -444,6 +462,7 @@ class _Round:
         notice = "\n".join([
             "（補發：上一輪寫完帳本後被中斷，沒來得及通知。）",
             "策略自己重複送單，帳本漏記的成交已照交易所自動更正（只追加、不改舊紀錄）。",
+            *_label_lines(self.adapter.label),
             f"trade_id: {trade_id}",
             f"重複的訂單: {', '.join(ids)}（與帳本已記的 {dup} 同一個自訂編號 {content.get('client_order_id')}）",
             f"數量 {previous.get('exit_volume')} → {corrected.get('exit_volume')}；"
@@ -471,6 +490,7 @@ class _Round:
         notice = "\n".join([
             "（補發：上一輪寫完帳本後被中斷，沒來得及通知。）",
             "策略自己重複送單，帳本漏記的現貨成交已照交易所自動補記（只追加）。",
+            *_label_lines(self.adapter.label),
             f"重複的訂單: {', '.join(ids)}（與帳本已記的 {dup} 同一個自訂編號 {content.get('client_order_id')}）",
         ])
         event = append_fleet_event(
@@ -668,6 +688,7 @@ class _Round:
         previous, corrected = fields["previous"], fields["corrected"]
         notice = "\n".join([
             "策略自己重複送單，帳本漏記的成交已照交易所自動更正（只追加、不改舊紀錄）。",
+            *_label_lines(self.adapter.label),
             f"trade_id: {trade_id}  symbol: {order['symbol']}",
             f"重複的訂單: {order['order_id']}（與帳本已記的 {match['order_id']} 同一個自訂編號 {match['client_order_id']}）",
             f"一併重述的訂單: {', '.join(group_ids)}",
@@ -716,6 +737,7 @@ class _Round:
             return {"wrote": True}
         notice = "\n".join([
             "策略自己重複送單，帳本漏記的現貨成交已照交易所自動補記（只追加）。",
+            *_label_lines(self.adapter.label),
             f"symbol: {order['symbol']}  重複的訂單: {oid}（與帳本已記的 {match['order_id']} 同一個自訂編號 {match['client_order_id']}）",
             f"補記事件: {', '.join(map(str, written.get('event_ids') or []))}",
             *([GOOGLE_QUEUE_FAILED_LINE] if _google_queue_failed(written) else []),
@@ -739,15 +761,17 @@ class _Round:
         fills = [{k: f.get(k) for k in ("order_id", "side", "quantity", "price", "time_ms")} for f in order["fills"]]
         request = open_error_request(
             self.paths.request_queue, project=self.project, code=CODE_UNRESOLVED, risk_tier=tier,
-            summary=reason, evidence={"order_id": oid},
+            summary=reason, evidence={"order_id": oid, **self._label_evidence()},
             details={"reason_code": reason_code, "order_ids": ids, "symbol": order["symbol"], "fills": fills,
                      **({"duplicate_of": match["order_id"], "client_order_id": match["client_order_id"]} if match else {}),
+                     **({"label": self.adapter.label} if self.adapter.label else {}),
                      **dict(extra or {})},
         )
         notice = "\n".join([
             f"帳本漏記交易所成交，沒有自動更正（{reason_code}）。",
+            *_label_lines(self.adapter.label),
             f"symbol: {order['symbol']}  訂單: {', '.join(ids)}",
-            *[f"- {f['side']} {f['quantity']} @ {f['price']}（time_ms {f['time_ms']}）" for f in fills],
+            *[_fill_line(f) for f in fills],
             f"原因：{reason}",
         ])
         append_fleet_event(
@@ -760,20 +784,29 @@ class _Round:
         self.result["unresolved"].append({"order_id": oid, "order_ids": ids, "reason_code": reason_code,
                                           "request_id": request["request_id"]})
 
+    def _label_evidence(self) -> dict[str, str]:
+        """What tells one book's request from another's (the fingerprint is made of the evidence).  Nothing for an
+        adapter without a label, so a strategy with one book keeps the fingerprints it always had."""
+        return {"label": self.adapter.label} if self.adapter.label else {}
+
     def _withdraw_accounted_requests(self, accounted: set[str]) -> dict[str, dict[str, Any]]:
         still_open: dict[str, dict[str, Any]] = {}
         for request in outstanding_error_requests(self.paths.request_queue):
             if request.get("project") != self.project or request.get("code") != CODE_UNRESOLVED:
                 continue
+            if str((request.get("evidence") or {}).get("label") or "") != self.adapter.label:
+                continue        # another book's request: its ledger is not the one that was read
             oid = str((request.get("evidence") or {}).get("order_id") or "")
-            if oid and oid in accounted:
+            covered_all = {oid, *map(str, (request.get("details") or {}).get("order_ids") or [])}
+            if oid and covered_all <= accounted:
                 record_request_outcome(self.paths.request_queue, request_id=request["request_id"], status="WITHDRAWN",
                                        note="the ledger now accounts for this order", details={})
                 self.result["withdrawn"].append({"order_id": oid, "request_id": request["request_id"]})
             elif oid:
                 # Every order the request covers waits for the human, not just
-                # the one it was opened for: one incident, one notice.
-                for covered in {oid, *map(str, (request.get("details") or {}).get("order_ids") or [])}:
+                # the one it was opened for: one incident, one notice.  It is withdrawn only when the ledger
+                # accounts for all of them.
+                for covered in covered_all:
                     still_open[covered] = request
         return still_open
 

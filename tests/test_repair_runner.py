@@ -554,9 +554,10 @@ def test_catalog_sources_in_this_repo_point_at_the_call_that_emits_the_code():
             cited += 1
     # 舊趨勢（SEY）2026-11-18、動能（MOM）2026-12-04、舊加密（MYC）2026-12-13 退役。
     # btc-competition: UNRECORDED_FILL_CORRECTED and UNRESOLVED (2).
+    # v0.30.66: eth-dual-ema: CORRECTED + UNRESOLVED (2).
     # v0.30.25: trend-meteor (V11): 4 runner codes (FAILED from two sites = 5) + CORRECTED + UNRESOLVED = 7.
     # f-30 的待結清標記通知原本只有動能條目引用；現役條目沒有人引用它（現役策略不寫位置對帳標記）。
-    assert cited == 2 + 7
+    assert cited == 2 + 7 + 2                                 # v0.30.66: eth-dual-ema CORRECTED + UNRESOLVED
 
 
 # --------------------------------------------------------------------------- #

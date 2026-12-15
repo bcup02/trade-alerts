@@ -853,3 +853,118 @@ def test_only_a_not_flat_error_waits_a_failed_exchange_read_does_not(tmp_path):
 
     [item] = result["unresolved"]
     assert item["reason_code"] == "NOT_RESTATABLE" and result["deferred"] == []
+
+
+# -- v0.30.66: a label for strategies with more than one book; a price the source did not give --------------------------
+def _notices(paths):
+    return [e["details"]["notice_text"] for e in read_fleet_events(paths.fleet_event_log)]
+
+
+def test_a_labelled_adapter_says_where_in_the_notices_and_keeps_it_on_the_request(tmp_path):
+    paths = _setup(tmp_path)
+    _round(_trade_adapter(paths, Exchange(_client_ids(**{DUPLICATE: "web_manual_123"})), label="28/55 線"), paths)
+    assert all("位置: 28/55 線" in text for text in _notices(paths))
+    assert all(r["details"]["label"] == "28/55 線" for r in outstanding_error_requests(paths.request_queue))
+
+
+def test_a_labelled_correction_notice_says_where(tmp_path):
+    paths = _setup(tmp_path)
+    _round(_trade_adapter(paths, Exchange(_client_ids()), label="12/20 線"), paths)
+    [text] = _notices(paths)
+    assert "位置: 12/20 線" in text
+
+
+def test_without_a_label_nothing_is_added(tmp_path):
+    paths = _setup(tmp_path)
+    _round(_trade_adapter(paths, Exchange(_client_ids(**{DUPLICATE: "web_manual_123"}))), paths)
+    assert not any("位置:" in text for text in _notices(paths))
+    assert not any("label" in r["details"] for r in outstanding_error_requests(paths.request_queue))
+
+
+def test_a_fill_without_a_price_is_not_shown_as_none(tmp_path):
+    paths = _setup(tmp_path)
+    status = json.loads(Path(paths.ledger_status).read_text(encoding="utf-8"))
+    for fill in status["evidence"]["unmatched_exchange_fills"]:
+        fill["price"] = None
+    Path(paths.ledger_status).write_text(json.dumps(status), encoding="utf-8")
+    _round(_trade_adapter(paths, Exchange(_client_ids(**{DUPLICATE: "web_manual_123"}))), paths)
+    assert all("價格未取得" in text and "@ None" not in text for text in _notices(paths))
+
+
+# -- v0.30.66: two books of one strategy share the request queue and the event log ----------------------------------
+def _two_books(tmp_path):
+    """The same exchange order ids in two ledgers, one request queue and one event log."""
+    import dataclasses
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    a, b = _setup(tmp_path / "a"), _setup(tmp_path / "b")
+    b = dataclasses.replace(b, fleet_event_log=a.fleet_event_log, request_queue=a.request_queue, ops_export=a.ops_export)
+    return a, b
+
+
+def _requests(paths, label):
+    return [r for r in outstanding_error_requests(paths.request_queue) if (r["evidence"].get("label") or "") == label]
+
+
+def test_two_labelled_books_with_the_same_order_ids_each_get_their_own_request(tmp_path):
+    a, b = _two_books(tmp_path)
+    ids = _client_ids(**{DUPLICATE: "web_manual_123"})
+    _round(_trade_adapter(a, Exchange(ids), label="28/55"), a)
+    result = _round(_trade_adapter(b, Exchange(ids), label="12/20"), b)
+    assert len(result["unresolved"]) == 2 and result["awaiting_human"] == []         # not taken for the other book's
+    assert len(_requests(a, "28/55")) == 2 and len(_requests(a, "12/20")) == 2
+    assert len({r["fingerprint"] for r in outstanding_error_requests(a.request_queue)}) == 4
+
+
+def test_a_book_withdraws_only_its_own_requests(tmp_path):
+    a, b = _two_books(tmp_path)
+    ids = _client_ids(**{DUPLICATE: "web_manual_123"})
+    exchange = Exchange(ids)
+    _round(_trade_adapter(a, exchange, label="28/55"), a)
+    _round(_trade_adapter(b, exchange, label="12/20"), b)
+    fields = build_trade_correction(read_ledger(a.ledger), trade_id=TRADE_B, fills=exchange.fetch_fills("", sorted(ORDERS_B)),
+                                    reason_code="UNRECORDED_FILL", reason="manual", evidence_source="fixture")
+    with open(a.ledger, "a", encoding="utf-8") as fh:                  # only book A's ledger is corrected
+        fh.write(json.dumps({"event_type": TRADE_CORRECTION_EVENT, "event_id": "manual", **fields}) + "\n")
+    result = _round(_trade_adapter(a, exchange, label="28/55"), a)
+    assert {w["order_id"] for w in result["withdrawn"]} == {DUPLICATE, EXIT}
+    assert _requests(a, "28/55") == [] and len(_requests(a, "12/20")) == 2
+    again = _round(_trade_adapter(b, exchange, label="12/20"), b)
+    assert again["withdrawn"] == [] and len(again["awaiting_human"]) == 2
+
+
+def test_a_replayed_notice_keeps_the_place_of_the_request_it_came_from(tmp_path):
+    a, b = _two_books(tmp_path)
+    _round(_trade_adapter(a, Exchange(_client_ids(**{DUPLICATE: "web_manual_123"})), label="28/55"), a)
+    Path(a.fleet_event_log).unlink()                                    # killed before the events were written
+    _round(_trade_adapter(b, Exchange(_client_ids()), label="12/20"), b)  # the other book's round announces them
+    texts = [e["details"]["notice_text"] for e in read_fleet_events(a.fleet_event_log) if e["code"] == CODE_UNRESOLVED]
+    assert texts and all("位置: 28/55" in t for t in texts)
+
+
+def test_a_request_for_several_orders_waits_until_all_of_them_are_accounted(tmp_path):
+    paths = _setup(tmp_path)
+    exchange = Exchange(_client_ids(**{EXIT: "web_manual_123"}))        # the duplicate is certain, the exit is not ours
+    result = _round(_trade_adapter(paths, exchange), paths)
+    (request,) = outstanding_error_requests(paths.request_queue)
+    assert request["details"]["reason_code"] == "UNATTRIBUTED_ORDERS" and set(request["details"]["order_ids"]) == {DUPLICATE, EXIT}
+    with open(paths.ledger, "a", encoding="utf-8") as fh:               # the ledger comes to hold one of the two
+        fh.write(json.dumps({"event_type": "trade_close", "order_id": request["evidence"]["order_id"], "source": "manual",
+                             "trade_id": "x", "symbol": "BTCUSDT", "event_epoch_ms": 1790200000000}) + "\n")
+    half = _round(_trade_adapter(paths, exchange), paths)
+    assert half["withdrawn"] == [] and len(outstanding_error_requests(paths.request_queue)) == 1
+    with open(paths.ledger, "a", encoding="utf-8") as fh:
+        other = ({DUPLICATE, EXIT} - {request["evidence"]["order_id"]}).pop()
+        fh.write(json.dumps({"event_type": "trade_close", "order_id": other, "source": "manual", "trade_id": "y",
+                             "symbol": "BTCUSDT", "event_epoch_ms": 1790200000000}) + "\n")
+    done = _round(_trade_adapter(paths, exchange), paths)
+    assert len(done["withdrawn"]) == 1 and outstanding_error_requests(paths.request_queue) == []
+
+
+def test_without_a_label_the_request_fingerprint_is_what_it_always_was(tmp_path):
+    from trade_alerts.error_request_queue import request_fingerprint
+    paths = _setup(tmp_path)
+    _round(_trade_adapter(paths, Exchange(_client_ids(**{DUPLICATE: "web_manual_123"}))), paths)
+    for request in outstanding_error_requests(paths.request_queue):
+        assert request["evidence"] == {"order_id": request["evidence"]["order_id"]}
+        assert request["fingerprint"] == request_fingerprint(request["project"], request["code"], request["evidence"])
