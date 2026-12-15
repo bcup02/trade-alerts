@@ -207,7 +207,7 @@
       "title": "策略重複送單造成帳本漏記，已照交易所自動更正",
       "project": "btc-competition",
       "sources": [
-        "trade-alerts/src/trade_alerts/unrecorded_fill.py:741"
+        "trade-alerts/src/trade_alerts/unrecorded_fill.py:745"
       ],
       "current": {
         "latch": null,
@@ -238,7 +238,7 @@
       "title": "交易所有成交、帳本沒記，無法自動更正",
       "project": "btc-competition",
       "sources": [
-        "trade-alerts/src/trade_alerts/unrecorded_fill.py:773"
+        "trade-alerts/src/trade_alerts/unrecorded_fill.py:777"
       ],
       "current": {
         "latch": null,
@@ -856,7 +856,7 @@
       "project": "trend-meteor",
       "sources": [
         "src/trend_meteor/unrecorded_fill_adapter.py:85",
-        "trade-alerts/src/trade_alerts/unrecorded_fill.py:695"
+        "trade-alerts/src/trade_alerts/unrecorded_fill.py:699"
       ],
       "current": {
         "latch": null,
@@ -888,7 +888,7 @@
       "project": "trend-meteor",
       "sources": [
         "src/trend_meteor/unrecorded_fill_adapter.py:85",
-        "trade-alerts/src/trade_alerts/unrecorded_fill.py:773"
+        "trade-alerts/src/trade_alerts/unrecorded_fill.py:777"
       ],
       "current": {
         "latch": null,
@@ -3236,7 +3236,7 @@
       "title": "策略重複送單造成帳本漏記，已照交易所自動更正",
       "project": "eth-dual-ema",
       "sources": [
-        "trade-alerts/src/trade_alerts/unrecorded_fill.py:695"
+        "trade-alerts/src/trade_alerts/unrecorded_fill.py:699"
       ],
       "current": {
         "latch": null,
@@ -3268,7 +3268,7 @@
       "title": "交易所有成交、帳本沒記，無法自動更正",
       "project": "eth-dual-ema",
       "sources": [
-        "trade-alerts/src/trade_alerts/unrecorded_fill.py:773"
+        "trade-alerts/src/trade_alerts/unrecorded_fill.py:777"
       ],
       "current": {
         "latch": null,
@@ -3288,7 +3288,7 @@
         "steps": [
           "看訊息裡的「位置」（哪一條線）、訂單編號、方向、數量、時間，到那條線子帳戶的幣安 App 訂單紀錄找到這張單。",
           "部位還開著，或那條線正在安全暫停：不要改任何檔案。要記帳時用 settle 指令列出交易所有、帳本沒有的全部訂單，少一個多一個都會拒絕。先確認交易所部位和帳本記的同方向、不超過帳本記的部位（平到 0 也可以）；部位在這個範圍內不代表 settle 一定成功。它還要求：在途的市價單、觸發過的停損單和清單上的訂單都已經結束，成交明細讀得齊；查不到的單要超過 1 小時而且不在掛單清單上；清單訂單的成交加起來剛好解釋交易所現在的部位。被拒絕就維持安全暫停，照它列出的原因處理，不要改狀態檔或帳本。只有拒絕原因點名、而且確認可以安全撤掉的單才撤；還有空單時，仍有效的停損單不要撤。分不清楚先請 Claude 唯讀查。在主機上貼：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env settle --account live --line 28/55 --orders ORDER_ID`（真倉、28/55 這條線的寫法；測試網把 live 換成 demo，另一條線把 28/55 換成 12/20）；ORDER_ID 換成訂單編號，多張用空白隔開。settle 成功後，安全暫停中的線在原因排除後仍要 resume 指令。在主機上貼：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env resume --account live --line 28/55`（真倉、28/55 這條線的寫法；測試網把 live 換成 demo，另一條線把 28/55 換成 12/20）。",
-          "交易已經一次整筆平倉、而帳本少了訂單或價格／手續費不對：用 correct 指令。在主機上貼：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env correct --account live --line 28/55 --trade TRADE_ID --orders ORDER_ID --reason-code UNRECORDED_FILL --reason \"REASON\"`（真倉、28/55 這條線的寫法；測試網把 live 換成 demo，另一條線把 28/55 換成 12/20）；TRADE_ID、ORDER_ID、REASON 請 Claude 查給你。分批減碼過、或和別筆交易共用訂單的交易 correct 不收，維持現狀請 Claude 查。",
+          "交易已經一次整筆平倉、而帳本少了訂單或價格／手續費不對：用 correct 指令。在主機上貼：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env correct --account live --line 28/55 --trade TRADE_ID --orders ORDER_ID --reason-code UNRECORDED_FILL --reason \"REASON\"`（真倉、28/55 這條線的寫法；測試網把 live 換成 demo，另一條線把 28/55 換成 12/20）；TRADE_ID、ORDER_ID、REASON 請 Claude 查給你。只是價格或手續費不對、沒有新增訂單時，指令裡的 --orders 那一段整段省略。分批減碼過、和別筆交易共用訂單、或已經更正過一次的交易 correct 不收，維持現狀請 Claude 查。",
           "跑 reconcile 指令確認一致。在主機上貼：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env reconcile --account live`（真倉的寫法；測試網把 live 換成 demo）。一致後請求會在下一輪自動撤回。",
           "把下方「給 AI 的追查指令」整段貼給 Claude，追查帳本為什麼漏記。"
         ],

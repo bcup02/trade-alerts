@@ -150,7 +150,11 @@ class UnrecordedFillAdapter:
     replay_trade_correction: Callable[[dict[str, Any]], dict[str, Any]] | None = None
     #: which part of the project this adapter looks at, for a strategy that runs
     #: more than one book (ETH雙均線組合: one adapter per line).  Shown in the
-    #: notices and kept on the request; empty adds nothing.
+    #: notices and kept on the request; empty adds nothing.  A non-empty label is also part of the request's identity
+    #: (evidence): books with a label never withdraw, skip or merge each other's requests, even with the same order id.
+    #: Each book still needs its own ``ledger``, ``ledger_status`` and ``evidence_dir`` in its paths; the event log and
+    #: request queue may be shared, and rounds of different books must not run at the same moment (the notice replay
+    #: reads, decides and appends in separate steps, so the caller serialises rounds on the shared log).
     label: str = ""
 
     def __post_init__(self) -> None:
@@ -757,7 +761,7 @@ class _Round:
         fills = [{k: f.get(k) for k in ("order_id", "side", "quantity", "price", "time_ms")} for f in order["fills"]]
         request = open_error_request(
             self.paths.request_queue, project=self.project, code=CODE_UNRESOLVED, risk_tier=tier,
-            summary=reason, evidence={"order_id": oid},
+            summary=reason, evidence={"order_id": oid, **self._label_evidence()},
             details={"reason_code": reason_code, "order_ids": ids, "symbol": order["symbol"], "fills": fills,
                      **({"duplicate_of": match["order_id"], "client_order_id": match["client_order_id"]} if match else {}),
                      **({"label": self.adapter.label} if self.adapter.label else {}),
@@ -780,20 +784,29 @@ class _Round:
         self.result["unresolved"].append({"order_id": oid, "order_ids": ids, "reason_code": reason_code,
                                           "request_id": request["request_id"]})
 
+    def _label_evidence(self) -> dict[str, str]:
+        """What tells one book's request from another's (the fingerprint is made of the evidence).  Nothing for an
+        adapter without a label, so a strategy with one book keeps the fingerprints it always had."""
+        return {"label": self.adapter.label} if self.adapter.label else {}
+
     def _withdraw_accounted_requests(self, accounted: set[str]) -> dict[str, dict[str, Any]]:
         still_open: dict[str, dict[str, Any]] = {}
         for request in outstanding_error_requests(self.paths.request_queue):
             if request.get("project") != self.project or request.get("code") != CODE_UNRESOLVED:
                 continue
+            if str((request.get("evidence") or {}).get("label") or "") != self.adapter.label:
+                continue        # another book's request: its ledger is not the one that was read
             oid = str((request.get("evidence") or {}).get("order_id") or "")
-            if oid and oid in accounted:
+            covered_all = {oid, *map(str, (request.get("details") or {}).get("order_ids") or [])}
+            if oid and covered_all <= accounted:
                 record_request_outcome(self.paths.request_queue, request_id=request["request_id"], status="WITHDRAWN",
                                        note="the ledger now accounts for this order", details={})
                 self.result["withdrawn"].append({"order_id": oid, "request_id": request["request_id"]})
             elif oid:
                 # Every order the request covers waits for the human, not just
-                # the one it was opened for: one incident, one notice.
-                for covered in {oid, *map(str, (request.get("details") or {}).get("order_ids") or [])}:
+                # the one it was opened for: one incident, one notice.  It is withdrawn only when the ledger
+                # accounts for all of them.
+                for covered in covered_all:
                     still_open[covered] = request
         return still_open
 
