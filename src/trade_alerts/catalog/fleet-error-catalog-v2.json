@@ -2079,11 +2079,11 @@
         "eth_dual_ema/executor.py:233",
         "eth_dual_ema/executor.py:277",
         "eth_dual_ema/executor.py:354",
-        "eth_dual_ema/executor.py:791",
-        "eth_dual_ema/executor.py:904",
-        "eth_dual_ema/executor.py:924",
-        "eth_dual_ema/executor.py:1004",
-        "eth_dual_ema/executor.py:1009",
+        "eth_dual_ema/executor.py:807",
+        "eth_dual_ema/executor.py:920",
+        "eth_dual_ema/executor.py:940",
+        "eth_dual_ema/executor.py:1020",
+        "eth_dual_ema/executor.py:1025",
         "eth_dual_ema/resize.py:119"
       ],
       "current": {
@@ -2271,8 +2271,8 @@
         "eth_dual_ema/executor.py:320",
         "eth_dual_ema/executor.py:383",
         "eth_dual_ema/executor.py:437",
-        "eth_dual_ema/executor.py:697",
-        "eth_dual_ema/executor.py:1145"
+        "eth_dual_ema/executor.py:713",
+        "eth_dual_ema/executor.py:1161"
       ],
       "current": {
         "latch": "POSITION_MISMATCH",
@@ -2306,8 +2306,8 @@
       "title": "不是全倉 1 倍",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:699",
-        "eth_dual_ema/executor.py:1176"
+        "eth_dual_ema/executor.py:715",
+        "eth_dual_ema/executor.py:1192"
       ],
       "current": {
         "latch": "WRONG_MARGIN",
@@ -2338,7 +2338,7 @@
       "title": "空單沒有可以依賴的停損單",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:934"
+        "eth_dual_ema/executor.py:950"
       ],
       "current": {
         "latch": "STOP_MISSING",
@@ -2409,7 +2409,7 @@
       "title": "舊的停損單撤不掉，不開新倉",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:1139"
+        "eth_dual_ema/executor.py:1155"
       ],
       "current": {
         "latch": "STOP_UNRESOLVED",
@@ -2444,7 +2444,7 @@
         "eth_dual_ema/executor.py:314",
         "eth_dual_ema/executor.py:329",
         "eth_dual_ema/executor.py:341",
-        "eth_dual_ema/executor.py:685"
+        "eth_dual_ema/executor.py:701"
       ],
       "current": {
         "latch": "LATE_ORDER",
@@ -2477,8 +2477,8 @@
       "title": "翻面時平倉連續失敗",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:1080",
-        "eth_dual_ema/executor.py:1121"
+        "eth_dual_ema/executor.py:1096",
+        "eth_dual_ema/executor.py:1137"
       ],
       "current": {
         "latch": "CLOSE_FAILED",
@@ -2509,7 +2509,7 @@
       "title": "連續多天抓不到完整日線",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:1023"
+        "eth_dual_ema/executor.py:1039"
       ],
       "current": {
         "latch": "DATA_MISSING",
@@ -2539,7 +2539,7 @@
       "title": "一張成交訂單的歸屬有爭議（要查帳）",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:629",
+        "eth_dual_ema/executor.py:645",
         "eth_dual_ema/notices.py:32"
       ],
       "current": {
@@ -2570,8 +2570,8 @@
       "title": "交易所上有沒受停損保護的空單",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:783",
-        "eth_dual_ema/executor.py:933"
+        "eth_dual_ema/executor.py:799",
+        "eth_dual_ema/executor.py:949"
       ],
       "current": {
         "latch": null,
@@ -2696,7 +2696,7 @@
       "project": "eth-dual-ema",
       "sources": [
         "eth_dual_ema/executor.py:429",
-        "eth_dual_ema/executor.py:1188"
+        "eth_dual_ema/executor.py:1204"
       ],
       "current": {
         "latch": null,
@@ -2725,7 +2725,7 @@
       "title": "資金不足最小下單量，沒有開倉",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:1155"
+        "eth_dual_ema/executor.py:1171"
       ],
       "current": {
         "latch": null,
@@ -3175,9 +3175,9 @@
       "title": "成交送不上 Google 表",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/sheets.py:312",
-        "eth_dual_ema/sheets.py:314",
-        "eth_dual_ema/sheets.py:316"
+        "eth_dual_ema/sheets.py:323",
+        "eth_dual_ema/sheets.py:325",
+        "eth_dual_ema/sheets.py:327"
       ],
       "current": {
         "latch": null,
@@ -3308,7 +3308,8 @@
       "code": "ETH.VERIFIED_CLOSE_AUTO_REPAIRED",
       "title": "狀態遺失空檔裡漏記的成交已自動補記進帳本",
       "sources": [
-        "trade-alerts/src/trade_alerts/repair_runner.py:382"
+        "trade-alerts/src/trade_alerts/repair_runner.py:382",
+        "eth_dual_ema/repair.py:184"
       ],
       "verdict": "MECHANICAL",
       "risk_tier": "R1",
@@ -3338,7 +3339,8 @@
       "title": "狀態遺失空檔的漏記成交自動補記失敗（連續失敗才通知）",
       "sources": [
         "trade-alerts/src/trade_alerts/repair_runner.py:415",
-        "trade-alerts/src/trade_alerts/repair_runner.py:429"
+        "trade-alerts/src/trade_alerts/repair_runner.py:429",
+        "eth_dual_ema/repair.py:258"
       ],
       "verdict": "JUDGEMENT",
       "risk_tier": "R2",
@@ -3369,7 +3371,8 @@
       "code": "ETH.VERIFIED_CLOSE_REPAIR_BLOCKED",
       "title": "自動補記停手：帳本已有補記痕跡或寫入無法驗證",
       "sources": [
-        "trade-alerts/src/trade_alerts/repair_runner.py:447"
+        "trade-alerts/src/trade_alerts/repair_runner.py:447",
+        "eth_dual_ema/repair.py:267"
       ],
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
@@ -3400,7 +3403,8 @@
       "code": "ETH.VERIFIED_CLOSE_REPAIR_RECURRING",
       "title": "自動補記漏記成交一直在發生，請追查為什麼狀態一直遺失",
       "sources": [
-        "trade-alerts/src/trade_alerts/repair_runner.py:261"
+        "trade-alerts/src/trade_alerts/repair_runner.py:261",
+        "eth_dual_ema/repair.py:332"
       ],
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",

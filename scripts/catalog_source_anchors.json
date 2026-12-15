@@ -3,7 +3,7 @@
  "commits": {
   "btc-competition": "b03c9aa2f16e93d384d120591dc5942c0458ae35",
   "trend-meteor": "0c8828f5cab9925c094c1a5fc50d57d6c47c7852",
-  "eth-dual-ema": "60ab6cef0e443cc4c510c99f6accf073e7bfa612",
+  "eth-dual-ema": "719901b7c28cad0ade67e44d047121de0c1e24a7",
   "ops-notify": "9b0a2dbf435ce44e406dee936b89c8215170949c"
  },
  "anchors": {
@@ -341,6 +341,28 @@
     "line": "event = append_fleet_event(",
     "nth": 1,
     "of": 1
+   }
+  },
+  "ERR-073": {
+   "src/trend_meteor/repair_bot.py:220": {
+    "function": "build_adapter",
+    "line": "def build_adapter(paths: RepairPaths, *, client_factory: Callable[[], Any]) -> RepairAdapter:",
+    "nth": 1,
+    "of": 1
+   },
+   "trade-alerts/src/trade_alerts/repair_runner.py:415": {
+    "function": "_Round._fail",
+    "line": "append_fleet_event(",
+    "nth": 1,
+    "of": 2,
+    "scope": "484785706ee3d359"
+   },
+   "trade-alerts/src/trade_alerts/repair_runner.py:429": {
+    "function": "_Round._fail",
+    "line": "append_fleet_event(",
+    "nth": 2,
+    "of": 2,
+    "scope": "484785706ee3d359"
    }
   },
   "ERR-074": {
@@ -757,31 +779,31 @@
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:791": {
+   "eth_dual_ema/executor.py:807": {
     "function": "Executor._protect",
     "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:904": {
+   "eth_dual_ema/executor.py:920": {
     "function": "Executor._watch_for",
     "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:924": {
+   "eth_dual_ema/executor.py:940": {
     "function": "Executor._exposed",
     "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:1004": {
+   "eth_dual_ema/executor.py:1020": {
     "function": "Executor._daily",
     "line": "self._halt(\"BAD_EXCHANGE_DATA\", f\"the daily bars make no sense: {type(exc).__name__}\")",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:1009": {
+   "eth_dual_ema/executor.py:1025": {
     "function": "Executor._daily",
     "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
     "nth": 1,
@@ -865,13 +887,13 @@
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:697": {
+   "eth_dual_ema/executor.py:713": {
     "function": "Executor._compare",
     "line": "self._halt(\"POSITION_MISMATCH\", \"the book and the exchange disagree\")",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:1145": {
+   "eth_dual_ema/executor.py:1161": {
     "function": "Executor._open",
     "line": "self._halt(\"POSITION_MISMATCH\", \"the account is not empty before an open\")",
     "nth": 1,
@@ -879,13 +901,13 @@
    }
   },
   "ERR-118": {
-   "eth_dual_ema/executor.py:699": {
+   "eth_dual_ema/executor.py:715": {
     "function": "Executor._compare",
     "line": "self._halt(\"WRONG_MARGIN\", \"the position is not cross 1x\")",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:1176": {
+   "eth_dual_ema/executor.py:1192": {
     "function": "Executor._open",
     "line": "self._halt(\"WRONG_MARGIN\", \"cross 1x could not be confirmed\")",
     "nth": 1,
@@ -893,7 +915,7 @@
    }
   },
   "ERR-119": {
-   "eth_dual_ema/executor.py:934": {
+   "eth_dual_ema/executor.py:950": {
     "function": "Executor._exposed",
     "line": "self._halt(\"STOP_MISSING\", why)",
     "nth": 1,
@@ -933,7 +955,7 @@
    }
   },
   "ERR-121": {
-   "eth_dual_ema/executor.py:1139": {
+   "eth_dual_ema/executor.py:1155": {
     "function": "Executor._open",
     "line": "self._halt(\"STOP_UNRESOLVED\", \"stops of an earlier position are not finished; nothing is opened\")",
     "nth": 1,
@@ -959,7 +981,7 @@
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:685": {
+   "eth_dual_ema/executor.py:701": {
     "function": "Executor._settle_stale_stops",
     "line": "self._halt(\"LATE_ORDER\", f\"stop {client_id} of an earlier position has fills\")",
     "nth": 1,
@@ -967,13 +989,13 @@
    }
   },
   "ERR-123": {
-   "eth_dual_ema/executor.py:1080": {
+   "eth_dual_ema/executor.py:1096": {
     "function": "Executor._close",
     "line": "self._halt(\"CLOSE_FAILED\", f\"{book.flip_attempts} attempts on the signal of {day}\")",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:1121": {
+   "eth_dual_ema/executor.py:1137": {
     "function": "Executor._close_failed",
     "line": "self._halt(\"CLOSE_FAILED\", f\"{self.book.flip_attempts} attempts on the signal of {day}\")",
     "nth": 1,
@@ -981,7 +1003,7 @@
    }
   },
   "ERR-124": {
-   "eth_dual_ema/executor.py:1023": {
+   "eth_dual_ema/executor.py:1039": {
     "function": "Executor._bars_missing",
     "line": "self._halt(\"DATA_MISSING\", f\"no complete daily bars on {self.book.bars_failed_days} days; last on {today}\")",
     "nth": 1,
@@ -989,7 +1011,7 @@
    }
   },
   "ERR-125": {
-   "eth_dual_ema/executor.py:629": {
+   "eth_dual_ema/executor.py:645": {
     "function": "Executor._note_dispute",
     "line": "def _note_dispute(self, order_id: int, claimants: dict) -> bool:",
     "nth": 1,
@@ -1003,13 +1025,13 @@
    }
   },
   "ERR-126": {
-   "eth_dual_ema/executor.py:783": {
+   "eth_dual_ema/executor.py:799": {
     "function": "Executor._unprotected",
     "line": "self._say(\"unprotected_position\", \"a short without a stop that can be relied on: act by hand now\")",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:933": {
+   "eth_dual_ema/executor.py:949": {
     "function": "Executor._exposed",
     "line": "self._say(\"unprotected_position\", why)",
     "nth": 1,
@@ -1053,7 +1075,7 @@
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:1188": {
+   "eth_dual_ema/executor.py:1204": {
     "function": "Executor._open",
     "line": "self._say(\"open_failed\", \"refused\")",
     "nth": 1,
@@ -1061,7 +1083,7 @@
    }
   },
   "ERR-131": {
-   "eth_dual_ema/executor.py:1155": {
+   "eth_dual_ema/executor.py:1171": {
     "function": "Executor._open",
     "line": "self._say(\"flat_insufficient\", \"not enough money for the smallest order\")",
     "nth": 1,
@@ -1211,19 +1233,19 @@
    }
   },
   "ERR-146": {
-   "eth_dual_ema/sheets.py:312": {
+   "eth_dual_ema/sheets.py:323": {
     "function": "_send",
     "line": "result.problem, result.urgent = f\"{what} was refused: {code}\", True",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/sheets.py:314": {
+   "eth_dual_ema/sheets.py:325": {
     "function": "_send",
     "line": "result.problem, result.urgent = f\"{what} cannot be sent until the setup is put right: {code}\", True",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/sheets.py:316": {
+   "eth_dual_ema/sheets.py:327": {
     "function": "_send",
     "line": "result.problem, result.urgent = f\"{what} has not arrived for over a day: {code}\", True",
     "nth": 1,
@@ -1260,44 +1282,12 @@
     "line": "event = append_fleet_event(",
     "nth": 1,
     "of": 1
-   }
-  },
-  "ERR-152": {
-   "trade-alerts/src/trade_alerts/repair_runner.py:447": {
-    "function": "_Round._block",
-    "line": "append_fleet_event(",
-    "nth": 1,
-    "of": 1
-   }
-  },
-  "ERR-153": {
-   "trade-alerts/src/trade_alerts/repair_runner.py:261": {
-    "function": "_Round._check_recurring",
+   },
+   "eth_dual_ema/repair.py:184": {
+    "function": "_Round._announce",
     "line": "event = append_fleet_event(",
     "nth": 1,
     "of": 1
-   }
-  },
-  "ERR-073": {
-   "src/trend_meteor/repair_bot.py:220": {
-    "function": "build_adapter",
-    "line": "def build_adapter(paths: RepairPaths, *, client_factory: Callable[[], Any]) -> RepairAdapter:",
-    "nth": 1,
-    "of": 1
-   },
-   "trade-alerts/src/trade_alerts/repair_runner.py:415": {
-    "function": "_Round._fail",
-    "line": "append_fleet_event(",
-    "nth": 1,
-    "of": 2,
-    "scope": "484785706ee3d359"
-   },
-   "trade-alerts/src/trade_alerts/repair_runner.py:429": {
-    "function": "_Round._fail",
-    "line": "append_fleet_event(",
-    "nth": 2,
-    "of": 2,
-    "scope": "484785706ee3d359"
    }
   },
   "ERR-151": {
@@ -1314,6 +1304,41 @@
     "nth": 2,
     "of": 2,
     "scope": "484785706ee3d359"
+   },
+   "eth_dual_ema/repair.py:258": {
+    "function": "_Round._fail",
+    "line": "append_fleet_event(self.log, project=PROJECT, code=CODE_REPAIR_FAILED, risk_tier=tier, summary=summary,",
+    "nth": 2,
+    "of": 2,
+    "scope": "5f9aef5df53467f0"
+   }
+  },
+  "ERR-152": {
+   "trade-alerts/src/trade_alerts/repair_runner.py:447": {
+    "function": "_Round._block",
+    "line": "append_fleet_event(",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/repair.py:267": {
+    "function": "_Round._block",
+    "line": "append_fleet_event(self.log, project=PROJECT, code=CODE_REPAIR_BLOCKED, risk_tier=tier, summary=f\"{self.label}: {reason}\",",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-153": {
+   "trade-alerts/src/trade_alerts/repair_runner.py:261": {
+    "function": "_Round._check_recurring",
+    "line": "event = append_fleet_event(",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/repair.py:332": {
+    "function": "_Round._check_recurring",
+    "line": "event = append_fleet_event(self.log, project=PROJECT, code=CODE_REPAIR_RECURRING,",
+    "nth": 1,
+    "of": 1
    }
   }
  }
