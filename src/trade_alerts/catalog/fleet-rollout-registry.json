@@ -1352,7 +1352,7 @@
       "status": {
         "momentum": {
           "state": "n/a",
-          "reason": "動能策略已停用、程式已封存（tag momentum-v2-final，2026-12-13 起不再上線），不再改登記方式。"
+          "reason": "動能策略 2026-11-06 兩台停用、研究 2026-11-22 結案，程式 2026-12-04 移出開發分支並封存（tag momentum-v2-final），不再改登記方式。"
         },
         "seykota": {
           "state": "n/a",
