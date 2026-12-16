@@ -365,9 +365,9 @@
           "limit": "A1 修復單元每 15 分鐘正常跑完，但還沒遇過漏記平倉或未記帳成交，這條路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "這支沒有接共用修復執行器；帳本差異由對帳抓出，人用 settle／backfill 指令處理。要不要接上，上線前決定。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/repair.py:346 run_line 每輪（deploy/eth-dual-ema-repair-ledger.timer）找出交易所有成交而帳本沒記的平倉，共用修復執行器的規則；證據不全就停手並開請求（eth_dual_ema/repair.py:262 _block），不亂寫。已合併到開發分支；兩台主機都還沒裝這個計時器。"
         }
       }
     },
@@ -405,9 +405,9 @@
           "limit": "A1 修復單元每 15 分鐘正常跑完，但還沒遇過漏記平倉或未記帳成交，這條路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "這支沒有接共用修復執行器；帳本差異由對帳抓出，人用 settle／backfill 指令處理。要不要接上，上線前決定。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/repair.py:183 照交易所成交把漏記平倉直接補進帳本並寫自動補記事件；失敗累計後升格（eth_dual_ema/repair.py:249、:253），一輪一筆。已合併到開發分支；兩台主機都還沒裝。"
         }
       }
     },
@@ -441,9 +441,9 @@
           "limit": "A1 沒有按過這個停用開關，只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "這支沒有接共用修復執行器；帳本差異由對帳抓出，人用 settle／backfill 指令處理。要不要接上，上線前決定。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "deploy/eth-dual-ema.env.example:36 的 ETH_DUAL_EMA_REPAIR_PAUSED 為真時，eth_dual_ema/repair.py:351 run_line 直接回傳：不讀帳本、不查交易所、不寫入。少記成交處理另有自己的開關（eth_dual_ema/cli.py:489 UNRECORDED_PAUSE）。已合併到開發分支；兩台主機都還沒裝。"
         }
       }
     },
@@ -794,9 +794,9 @@
           "limit": "A1 還沒有需要更正的交易，這條路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "帳本只追加，差異用人工列（settle／backfill）補，沒有接共用庫的帳本更正事件。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/correct.py:146 用共用庫 build_trade_correction 從交易所成交算更正列、只追加；讀帳本處都認得：eth_dual_ema/ledger.py:260 effective 套用更正（投資人快照 eth_dual_ema/snapshot.py:365 用它）、eth_dual_ema/ledger.py:224 restated_orders 讓對帳與查詢把被更正的單號算作已記錄（eth_dual_ema/query.py:35）、eth_dual_ema/sheets.py:141 更正列排入 Google 表投影。已合併到開發分支；兩台主機都還沒裝。"
         }
       }
     },
@@ -831,9 +831,9 @@
           "limit": "A1 修復單元每 15 分鐘正常跑完，但還沒遇過漏記平倉或未記帳成交，這條路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "對帳會判 DIVERGED（eth_dual_ema/reconcile.py），但沒有接共用的少記成交處理程式。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/unrecorded.py:92 run_line 每條線持該線的鎖，呼叫共用處理程式 run_unrecorded_fill_round（:120）：確定是自己重複送單且已平倉才追加帳本更正，其餘開請求通知人（只通知一次）；單元 deploy/eth-dual-ema-unrecorded-fill.timer。已合併到開發分支；兩台主機都還沒裝。"
         }
       }
     },
@@ -871,9 +871,9 @@
           "limit": "A1 修復單元每 15 分鐘正常跑完，但還沒遇過漏記平倉或未記帳成交，這條路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "這支沒有接共用修復執行器；帳本差異由對帳抓出，人用 settle／backfill 指令處理。要不要接上，上線前決定。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/repair.py:328 _check_recurring 每輪（run 結束時一定執行）用共用庫的規則判斷「7 天內自動補記達 2 次」，達到就寫一次升格事件（VERIFIED_CLOSE_REPAIR_RECURRING）。已合併到開發分支；兩台主機都還沒裝。"
         }
       }
     },
@@ -1095,9 +1095,9 @@
           "limit": "A1 沒有停放的項目，工具沒用過，只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "接收端退回的列目前只會一直列出，還沒有重新排入的指令，也沒演練過用共用庫的做法。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/cli.py:446 requeue-sheet 指令（要人在終端機確認、只寫本機送表佇列）呼叫 eth_dual_ema/sheets.py:279 requeue，用共用庫 requeue_rejected_projection_intents（eth_dual_ema/sheets.py:297）依原順序重新排入被退回的列；已送達或還在排隊的不動。已合併到開發分支；兩台主機都還沒裝。"
         }
       }
     },
@@ -3514,16 +3514,16 @@
       "code": "ETH.UNRECORDED_FILL_CORRECTED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "共用庫條目已就位（v0.30.66）；my-crypto-bot 的少記成交處理單元還沒合併、部署。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/unrecorded.py:76 確定是自己重複送單且已平倉，才追加帳本更正（:120 共用處理程式 run_unrecorded_fill_round）並立刻通知。 已合併到開發分支；兩台主機都還沒裝這個單元。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "共用庫條目已就位（v0.30.66）；my-crypto-bot 的少記成交處理單元還沒合併、部署。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/unrecorded.py:76 確定是自己重複送單且已平倉，才追加帳本更正（:120 共用處理程式 run_unrecorded_fill_round）並立刻通知。 已合併到開發分支；兩台主機都還沒裝這個單元。"
         }
       }
     },
@@ -3531,16 +3531,16 @@
       "code": "ETH.UNRECORDED_FILL_UNRESOLVED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "共用庫條目已就位（v0.30.66）；my-crypto-bot 的少記成交處理單元還沒合併、部署。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/unrecorded.py:120 共用處理程式遇到不是確定重複送單的成交，不寫帳本、開請求並通知一次。 已合併到開發分支；兩台主機都還沒裝這個單元。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "共用庫條目已就位（v0.30.66）；my-crypto-bot 的少記成交處理單元還沒合併、部署。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/unrecorded.py:120 共用處理程式遇到不是確定重複送單的成交，不寫帳本、開請求並通知一次。 已合併到開發分支；兩台主機都還沒裝這個單元。"
         }
       }
     },
@@ -3548,16 +3548,16 @@
       "code": "ETH.VERIFIED_CLOSE_AUTO_REPAIRED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "共用庫條目已就位（v0.30.68）；my-crypto-bot 的自動回補（修復機器人）還沒做。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/repair.py:183 補寫成功後寫一筆 R1 事件（只記錄、不通知）。 已合併到開發分支；兩台主機都還沒裝這個單元。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "共用庫條目已就位（v0.30.68）；my-crypto-bot 的自動回補（修復機器人）還沒做。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/repair.py:183 補寫成功後寫一筆 R1 事件（只記錄、不通知）。 已合併到開發分支；兩台主機都還沒裝這個單元。"
         }
       }
     },
@@ -3565,16 +3565,16 @@
       "code": "ETH.VERIFIED_CLOSE_REPAIR_FAILED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "共用庫條目已就位（v0.30.68）；my-crypto-bot 的自動回補（修復機器人）還沒做。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/repair.py:237 尚未升格的補寫失敗會寫事件（:249），累計達門檻才升格開請求通知（:253）；已有升格請求時，後續失敗靜默重試、不再寫事件。 已合併到開發分支；兩台主機都還沒裝這個單元。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "共用庫條目已就位（v0.30.68）；my-crypto-bot 的自動回補（修復機器人）還沒做。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/repair.py:237 尚未升格的補寫失敗會寫事件（:249），累計達門檻才升格開請求通知（:253）；已有升格請求時，後續失敗靜默重試、不再寫事件。 已合併到開發分支；兩台主機都還沒裝這個單元。"
         }
       }
     },
@@ -3582,16 +3582,16 @@
       "code": "ETH.VERIFIED_CLOSE_REPAIR_BLOCKED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "共用庫條目已就位（v0.30.68）；my-crypto-bot 的自動回補（修復機器人）還沒做。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/repair.py:262 證據不全或對不上時停手：開請求並寫事件，這筆不再自動重試。 已合併到開發分支；兩台主機都還沒裝這個單元。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "共用庫條目已就位（v0.30.68）；my-crypto-bot 的自動回補（修復機器人）還沒做。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/repair.py:262 證據不全或對不上時停手：開請求並寫事件，這筆不再自動重試。 已合併到開發分支；兩台主機都還沒裝這個單元。"
         }
       }
     },
@@ -3599,16 +3599,16 @@
       "code": "ETH.VERIFIED_CLOSE_REPAIR_RECURRING",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "共用庫條目已就位（v0.30.68）；my-crypto-bot 的自動回補（修復機器人）還沒做。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/repair.py:328 同一條線 7 天內自動補記達 2 次，寫一次升格事件，之後 7 天不重發。 已合併到開發分支；兩台主機都還沒裝這個單元。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "共用庫條目已就位（v0.30.68）；my-crypto-bot 的自動回補（修復機器人）還沒做。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/repair.py:328 同一條線 7 天內自動補記達 2 次，寫一次升格事件，之後 7 天不重發。 已合併到開發分支；兩台主機都還沒裝這個單元。"
         }
       }
     },
@@ -3616,16 +3616,18 @@
       "code": "MET.PERP_DELIST_EXIT",
       "behaviour": {
         "trend-meteor": {
-          "state": "pending",
+          "state": "built",
           "phase": "meteor-delist",
-          "reason": "共用庫條目已就位（v0.30.70）；流星版的下架偵測與提早平倉（進度頁 f-116）已寫好、在開發分支，還沒部署到正式機 A1。"
+          "evidence": "src/trend_meteor/execution.py:269 合約被排定下架就整腿提早平倉（reason delist_exit，:287 記下結算時間）；src/trend_meteor/executor.py:841 _note_delist_sent 記下平倉單的送單證據：交易所已確認收單（accepted），或送單結果不明（unknown，不代表交易所收到、更不代表已成交）。已合併到流星版開發分支。",
+          "awaits_commit": "ec26353"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "pending",
+          "state": "built",
           "phase": "meteor-delist",
-          "reason": "共用庫條目已就位（v0.30.70）；流星版的下架偵測與提早平倉（進度頁 f-116）已寫好、在開發分支，還沒部署到正式機 A1。"
+          "evidence": "src/trend_meteor/runner.py:377 flush_delist_events 每個「交易對:結算時間」只寫一次 R3 事件 PERP_DELIST_EXIT（:392），寫入失敗留到下一輪再試。已合併到流星版開發分支。",
+          "awaits_commit": "ec26353"
         }
       }
     }
