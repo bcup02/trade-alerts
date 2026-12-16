@@ -1,7 +1,7 @@
 {
   "registry_version": "fleet-rollout-registry/v1",
   "catalog_version": "fleet-error-catalog/v2",
-  "updated_at": "2026-12-15",
+  "updated_at": "2026-12-16",
   "note": "Which fleet capability each strategy actually has. A capability or catalog behaviour that a strategy does not have yet must be listed here as pending (with the phase it lands in and why) or n/a (with why) -- CI fails otherwise. Seeded 2026-09-18 from a read of all four repos. 'done' means present on the branch the live host deploys from (sources: operations), not merely merged to development or running on the dev host; file:line evidence refers to the commit recorded in sources. The human page docs/guides/fleet-rollout-register.html is generated from this file. A pending cell that waits for a deployment names the commit it waits for (awaits_commit); the observation watch flags it once A1 runs that commit (docs/observation-watch.md). A done cell's evidence is what the code does with its file:line citations (max 700 characters); verified_at is the date of the last check against A1, limit is one sentence on what the claim does not show; the long A1 verification text lives in docs/registry-a1-checks.json. Retired projects (trade_alerts.rollout_registry.RETIRED_PROJECTS: 舊趨勢策略, 動能策略 and 舊加密策略) keep their existing cells and own rows as evidence but get no column on the rollout register page, and a new capability or FLEET.* row need not fill their cell.",
   "projects": {
     "momentum": "動能策略（已停用）",
@@ -57,7 +57,7 @@
     "f-65": "f-65：競賽帳本支援手動資金轉入／轉出，對帳納入（開發機已部署並實測；A1 部署要使用者明確授權）",
     "r033-paxg": "R033：競賽策略在 BTC 熊市持有 PAXG（歷史狀態：程式 2026-10-31 台北 16:23 部署 A1、開關同日台北 22:38 打開，見已做的 bear.paxg_asset；兩個 PAXG 錯誤規則（ERR-070、ERR-071）的四格 2026-11-18 查證為已做，這個階段已沒有未做的格子）",
     "sheet-id-rollout": "Google 表分頁改用分頁編號登記（進度頁 f-93、f-95）：流星版正式機已完成（2026-11-19）；動能、加密、競賽沒有改名計畫，列未做，等哪天要改分頁名稱時一起做",
-    "meteor-unpause": "競賽策略・流星版在正式機 A1 解除暫停：每日計時器（trend-meteor-daily.timer）目前停用，每日流程與暫停規則要等解除暫停、第一輪實跑後才改已做；解除前還沒驗過的：12/1 月度重選、A↔B 切換、保護模式進出、主網下單路徑（只做過唯讀檢查）",
+    "meteor-unpause": "競賽策略・流星版在正式機 A1 解除暫停後仍要靠真實情況才能驗證的格子：每日計時器已於 2026-11-21 解除暫停並每天正常執行，每日流程的格子 2026-12-16 已全部改已做（帶限制說明）；剩下需要真實暫停或真實強平成交才驗得到的判斷",
     "eth-3.6c": "ETH雙均線組合 3.6c：策略把事件與匯出檔寫出來、爭議與再平衡每天提醒、兩條線合成一份帳本狀態、通知用正式名稱",
     "eth-golive": "ETH雙均線組合：測試網演練與正式機部署（P4／P5），上線後才改已做",
     "eth-gaps": "ETH雙均線組合：和其他策略不一樣、上線前要逐項決定補做或不做的功能",
@@ -118,9 +118,10 @@
           "evidence": "src/btc_competition/runner.py:555 build_safe_halt（Phase 4c）"
         },
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "V11 用共用庫的安全暫停格式（safe_halt_model）：規則在 src/trend_meteor/runner.py，每日單元、守護單元與解除暫停工具（src/trend_meteor/resume.py）都已在趨勢 repo 正式機分支（5d-1～5d-3b）；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "V11 用共用庫的安全暫停格式（safe_halt_model）：規則在 src/trend_meteor/runner.py，每日單元、守護單元與解除暫停工具（src/trend_meteor/resume.py）都已在趨勢 repo 正式機分支（5d-1～5d-3b）",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
           "state": "pending",
@@ -151,9 +152,10 @@
           "evidence": "btc-competition-resume（src/btc_competition/safe_halt_resume.py）"
         },
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "V11 的 trend-meteor-resume（PR #215）已在正式機分支：兩段式確認碼、先寫帳本再清狀態、持有 state.lock；STATE_FILE_CORRUPT 解除前自己唯讀查交易所原始清單（持倉、條件單、一般委託都必須是空的）。A1 每日計時器目前停用，等解除暫停後第一輪實跑（src/trend_meteor/resume.py）。"
+          "state": "done",
+          "evidence": "V11 的 trend-meteor-resume（PR #215）已在正式機分支：兩段式確認碼、先寫帳本再清狀態、持有 state.lock；STATE_FILE_CORRUPT 解除前自己唯讀查交易所原始清單（持倉、條件單、一般委託都必須是空的）。（src/trend_meteor/resume.py）。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
           "state": "built",
@@ -188,7 +190,7 @@
         "trend-meteor": {
           "state": "pending",
           "phase": "meteor-unpause",
-          "reason": "流星版的暫停全部要經解除工具才清（沒有『改好設定重啟就自動清除』的路徑；PR #215 的設計）；哪些情況可以改成自動清除，要等 A1 解除暫停後看過實際暫停再判斷。"
+          "reason": "流星版的暫停全部要經解除工具才清（沒有『改好設定重啟就自動清除』的路徑；PR #215 的設計）；哪些情況可以改成自動清除，要等 A1 出現過實際暫停再判斷（A1 解除暫停後還沒有發生過暫停）。"
         },
         "eth-dual-ema": {
           "state": "n/a",
@@ -219,9 +221,10 @@
           "reason": "未分類例外不暫停：寫錯誤心跳、隔天重試（R0）。"
         },
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "V11 的連續失敗分工（使用者 2026-11-10 定：只通知不暫停，保護類失敗不放寬）：輸入抓不到連續 3 個 UTC 日才安全暫停（src/trend_meteor/runner.py _data_unavailable）；待記帳積壓累計 3 個不同 UTC 日寫一筆 R2 已升格事件、不暫停（src/trend_meteor/runner.py _track_ledger_backlog，PR #224，目錄 ERR-108）；通知另有條件：A1 已設 OPS_NOTIFY_TREND_METEOR_AUDIT 與 OPS_NOTIFY_TREND_METEOR_OPS_EXPORT=on，事件仍在匯出視窗內（預設 7 天）；匯出軸每次第一次啟用或關掉後重新啟用，當下已存在的事件都視為已送達、不補發；未分類例外持續失敗靠每日單元非零結束，由維運通知服務單元軸通知（OPS_NOTIFY_TREND_METEOR_UNITS 在 A1 只列修復單元與計時器，不含每日單元）；保護類失敗仍一次就暫停。"
+          "state": "done",
+          "evidence": "V11 的連續失敗分工（使用者 2026-11-10 定：只通知不暫停，保護類失敗不放寬）：輸入抓不到連續 3 個 UTC 日才安全暫停（src/trend_meteor/runner.py _data_unavailable）；待記帳積壓累計 3 個不同 UTC 日寫一筆 R2 已升格事件、不暫停（src/trend_meteor/runner.py _track_ledger_backlog，PR #224，目錄 ERR-108）；通知另有條件：A1 已設 OPS_NOTIFY_TREND_METEOR_AUDIT 與 OPS_NOTIFY_TREND_METEOR_OPS_EXPORT=on，事件仍在匯出視窗內（預設 7 天）；匯出軸每次第一次啟用或關掉後重新啟用，當下已存在的事件都視為已送達、不補發；未分類例外持續失敗靠每日單元非零結束，由維運通知服務單元軸通知（OPS_NOTIFY_TREND_METEOR_UNITS 在 A1 只列修復單元與計時器，不含每日單元）；保護類失敗仍一次就暫停。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
           "state": "built",
@@ -255,7 +258,7 @@
           "state": "done",
           "evidence": "流星版的心跳與投資人快照（src/trend_meteor/portfolio_snapshot.py）由快照單元（deploy/trend-meteor-portfolio-snapshot.service、.timer）每 5 分鐘寫出；ops-notify 的 runtime 軸（bcup02/ops-notify PR #68）在 A1 讀得到。",
           "verified_at": "2026-11-19",
-          "limit": "A1 目前讀數是 PAUSED（每日計時器停用）；HEALTHY 要等解除暫停後每日流程寫出心跳。"
+          "limit": "2026-12-16 台北查 A1 的運行心跳檔：讀數是 HEALTHY（每日單元 12/16 台北 08:11 寫的心跳，每日計時器已於 11/21 解除暫停）；ERROR 與安全暫停時的讀數沒發生過。"
         },
         "eth-dual-ema": {
           "state": "built",
@@ -539,9 +542,10 @@
           "limit": "事件是人工寫的測試事件，競賽自己偵測到暫停的路徑在 A1 沒被實際觸發過。"
         },
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "通知經維運通知送到 LINE；V11 的單元已在正式機分支、ops-notify 目標已加（A1 已啟用）；第一則真實通知等開發機演練（P3）（src/trend_meteor/cli.py）。"
+          "state": "done",
+          "evidence": "通知經維運通知送到 LINE；V11 的單元已在正式機分支、ops-notify 目標已加（A1 已啟用）（src/trend_meteor/cli.py）。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 還沒有任何一則真實的流星版策略通知送出，第一則要等真實事件。"
         },
         "eth-dual-ema": {
           "state": "built",
@@ -748,9 +752,10 @@
           "evidence": "src/btc_competition/executor.py:236 market_order：只有交易所明確拒絕（:110 _is_definite_rejection）才丟 OrderRejected 讓收斂迴圈重新規劃；結果不明（逾時、網路錯誤、OrderNotFound）改用同一個 client id 查單，:40 _ORDER_VISIBILITY_SECONDS 60 秒仍查不到就丟 :89 OrderOutcomeUnknown。src/btc_competition/runner.py:362 收到後本輪立刻停止送單，:462 以 ORDER_STATUS_UNKNOWN 暫停並保留 pending_target_weights。PR #35，2026-09-25 01:22 UTC 上正式機（operations 2d167aa）。"
         },
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "市價單每步只呼叫一次下單（src/trend_meteor/executor.py:846）；結果不明（src/trend_meteor/executor.py:851）時用同一個自訂單號查最多 60 秒（src/trend_meteor/executor.py:624），查不到就安全暫停、不重送（src/trend_meteor/executor.py:854）；依自訂單號查到任何紀錄就記為交易所收下過，之後不再當沒送出。修正前的版本在結果不明時會重送（f-109）；趨勢 repo #274 於 2026-12-05 台北 00:06 上正式機（operations 70a593a）。開發機測試網 12/04 進出場實單通過；A1 部署後還沒有任何真單，結果不明的路徑只有測試驗證。"
+          "state": "done",
+          "evidence": "市價單每步只呼叫一次下單（src/trend_meteor/executor.py:846）；結果不明（src/trend_meteor/executor.py:851）時用同一個自訂單號查最多 60 秒（src/trend_meteor/executor.py:624），查不到就安全暫停、不重送（src/trend_meteor/executor.py:854）；依自訂單號查到任何紀錄就記為交易所收下過，之後不再當沒送出。修正前的版本在結果不明時會重送（f-109）；趨勢 repo #274 於 2026-12-05 台北 00:06 上正式機（operations 70a593a）。開發機測試網 12/04 進出場實單通過；A1 部署後還沒有任何真單，結果不明的路徑只有測試驗證。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 部署後還沒有任何真單（主網下單路徑沒實跑過），結果不明的路徑只有測試驗證。"
         },
         "eth-dual-ema": {
           "state": "built",
@@ -899,9 +904,10 @@
           "limit": "策略白話警報的標題沒有在手機上逐字比對過，靠程式讀錯誤清單與自動檢查保證；這個策略自己偵測的事件在 A1 沒有實際發生過。本次測試事件是 ERR-023（下單結果不明）。"
         },
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "通知附錯誤編號由共用庫的匯出檔組；V11 的錯誤條目已補（ERR-072 起），匯出檔由 deploy/trend-meteor-repair.service 每輪寫出，已在正式機分支；通知路徑A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "通知附錯誤編號由共用庫的匯出檔組；V11 的錯誤條目已補（ERR-072 起），匯出檔由 deploy/trend-meteor-repair.service 每輪寫出，已在正式機分支；通知路徑。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 還沒有任何一則真實的流星版策略通知送出，附編號的路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
           "state": "built",
@@ -933,9 +939,10 @@
           "limit": "競賽沒有常駐程序，A1 上還沒有在每日調整進行中被停止過，「送完手上那張單再停」只在開發機 DEMO 驗證，正式機沒有實測。"
         },
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "V11 收到停止訊號只設旗標、當輪做完（src/trend_meteor/graceful_stop.py，PR 5a；cli 的 SIGTERM／SIGINT 接線在 PR #213）在正式機分支；各單元的 TimeoutStopSec 已設（PR #215，由程式常數推導預算，PR #217），實際收尾行為等 A1 解除暫停後第一輪實跑驗證。"
+          "state": "done",
+          "evidence": "V11 收到停止訊號只設旗標、當輪做完（src/trend_meteor/graceful_stop.py，PR 5a；cli 的 SIGTERM／SIGINT 接線在 PR #213）在正式機分支；各單元的 TimeoutStopSec 已設（PR #215，由程式常數推導預算，PR #217）",
+          "verified_at": "2026-12-16",
+          "limit": "A1 的流星版單元沒有在執行中被停止過，收尾行為只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
           "state": "pending",
@@ -968,9 +975,10 @@
           "limit": "同日重跑被遮住的舊單改用帳戶成交補記（src/btc_competition/interrupted_orders.py:257），完整清單 0 候選且滿 24 小時（:59）才結清，結清不等於交易所確證未成交，成交落在窗口外要人工處理；2026-10-31 隨 A1 部署，A1 沒發生過。"
         },
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "V11 重啟後以待處理意圖（book.pending）查單結清中斷單（Executor.recover，PR 4f）在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑（src/trend_meteor/cli.py）。"
+          "state": "done",
+          "evidence": "V11 重啟後以待處理意圖（book.pending）查單結清中斷單（Executor.recover，PR 4f）在正式機分支（src/trend_meteor/cli.py）。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 沒有發生過被中斷的下單，重啟結清只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
           "state": "built",
@@ -1007,7 +1015,7 @@
         "trend-meteor": {
           "state": "pending",
           "phase": "meteor-unpause",
-          "reason": "流星版的盤中強平成交以 stop:<單號> 記帳（src/trend_meteor/ledger_sink.py）；共用庫對帳比對認不認得，要用一筆真實的強平成交驗證，A1 目前空手、每日計時器停用，還沒有可驗的成交。"
+          "reason": "流星版的盤中強平成交以 stop:<單號> 記帳（src/trend_meteor/ledger_sink.py）；共用庫對帳比對認不認得，要用一筆真實的強平成交驗證，A1 目前空手，還沒有可驗的強平成交。"
         },
         "eth-dual-ema": {
           "state": "built",
@@ -1226,9 +1234,10 @@
           "reason": "競賽策略不用 binance-trading-toolkit，自己在 src/btc_competition/rebalance.py:132 取整（floor(value / step + 1e-10) * step，已加誤差補丁）。2026-10-18 查證：送單前 ccxt 4.5.71 會再依交易所精度格式化數量（Binance 公開資料：BTC/USDT 1e-5、ETH/BTC 與 ETH/USDT 1e-4、BNB/BTC 與 SOL/BTC 1e-3）；四種步長各 40 萬筆對照十進位精確值，沒有少捨或多進一手。"
         },
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "V11 釘的工具庫是 0.4.1（requirements.lock，commit b5858cb），守門測試 tests/test_toolkit_round_to_step.py 擋退版；V11 自己的下單量取整是 src/trend_meteor/execution.py:60 的 floor_step（整數單位加微小容差），已在正式機分支；實跑等開發機演練（P3）。"
+          "state": "done",
+          "evidence": "V11 釘的工具庫是 0.4.1（requirements.lock，commit b5858cb），守門測試 tests/test_toolkit_round_to_step.py 擋退版；V11 自己的下單量取整是 src/trend_meteor/execution.py:60 的 floor_step（整數單位加微小容差），已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 還沒有任何真單，下單量取整在主網沒實跑過；只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
           "state": "built",
@@ -1626,9 +1635,9 @@
         },
         "trend-meteor": {
           "state": "done",
-          "evidence": "維運通知讀流星版的運行狀態（src/trend_meteor/portfolio_snapshot.py、deploy/trend-meteor-portfolio-snapshot.service；ops-notify runtime 軸 PR #68）；A1 讀得到，目前是 PAUSED。",
+          "evidence": "維運通知讀流星版的運行狀態（src/trend_meteor/portfolio_snapshot.py、deploy/trend-meteor-portfolio-snapshot.service；ops-notify runtime 軸 PR #68）；A1 讀得到（11/19 查時是 PAUSED，12/16 台北查已是 HEALTHY）。",
           "verified_at": "2026-11-19",
-          "limit": "A1 只讀過 PAUSED，ERROR 與安全暫停的告警路徑沒被觸發過，只有測試與開發機驗證。"
+          "limit": "A1 只讀過 PAUSED 與 HEALTHY，ERROR 與安全暫停的告警路徑沒被觸發過，只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
           "state": "built",
@@ -2280,9 +2289,10 @@
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2298,9 +2308,10 @@
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2316,9 +2327,10 @@
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2326,16 +2338,18 @@
       "code": "MET.NOT_ISOLATED",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2343,16 +2357,18 @@
       "code": "MET.LEVERAGE_NOT_1",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2360,16 +2376,18 @@
       "code": "MET.UNEXPECTED_POSITION",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2385,9 +2403,10 @@
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2395,16 +2414,18 @@
       "code": "MET.ORDER_OUTCOME_UNKNOWN",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2412,16 +2433,18 @@
       "code": "MET.ORDER_NOT_TERMINAL",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2437,9 +2460,10 @@
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2447,16 +2471,18 @@
       "code": "MET.STEP_OUTCOME_UNKNOWN",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2464,16 +2490,18 @@
       "code": "MET.STOP_OUTCOME_UNKNOWN",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2481,16 +2509,18 @@
       "code": "MET.PROTECTION_UNVERIFIED",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2498,16 +2528,18 @@
       "code": "MET.STALE_STOP_CANCEL_FAILED",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2515,16 +2547,18 @@
       "code": "MET.STOP_STATE_UNKNOWN",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2532,16 +2566,18 @@
       "code": "MET.STOP_STATUS_UNRECOGNIZED",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2549,16 +2585,18 @@
       "code": "MET.POSITION_GONE_STOP_NOT_TRIGGERED",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2566,16 +2604,18 @@
       "code": "MET.STOP_TRIGGERED_UNREPORTED",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2583,16 +2623,18 @@
       "code": "MET.MARGIN_BELOW_FLOOR",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2600,16 +2642,18 @@
       "code": "MET.RECOVERY_LOOKUP_FAILED",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2617,16 +2661,18 @@
       "code": "MET.RECOVERY_STOP_STATE",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2634,16 +2680,18 @@
       "code": "MET.UNKNOWN_STEP",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2651,16 +2699,18 @@
       "code": "MET.EXECUTION_FAILED",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/executor.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2668,16 +2718,18 @@
       "code": "MET.DATA_UNAVAILABLE",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "暫停規則在正式機分支（src/trend_meteor/runner.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "暫停規則在正式機分支（src/trend_meteor/runner.py）：記事件、寫暫停心跳、之後每輪只報告暫停；解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由每日流程的暫停處理寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2685,16 +2737,18 @@
       "code": "MET.RUNTIME_CYCLE_FAILED",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "行為在正式機分支（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；通知設定（ops-notify 的 trend-meteor 目標，bcup02/ops-notify PR #68，A1 已啟用）已在 A1 設好。"
+          "state": "done",
+          "evidence": "行為在正式機分支（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；通知設定（ops-notify 的 trend-meteor 目標，bcup02/ops-notify PR #68，A1 已啟用）已在 A1 設好。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由 V11 程式寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由 V11 程式寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2702,16 +2756,18 @@
       "code": "MET.LEDGER_ITEM_DROPPED",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "行為在正式機分支（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；通知設定（ops-notify 的 trend-meteor 目標，bcup02/ops-notify PR #68，A1 已啟用）已在 A1 設好。"
+          "state": "done",
+          "evidence": "行為在正式機分支（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；通知設定（ops-notify 的 trend-meteor 目標，bcup02/ops-notify PR #68，A1 已啟用）已在 A1 設好。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由 V11 程式寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由 V11 程式寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2719,16 +2775,18 @@
       "code": "MET.STOP_FILL_UNKNOWN",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "行為在正式機分支（src/trend_meteor/ledger_sink.py）；單元入口（PR #209）已在正式機分支；通知設定（ops-notify 的 trend-meteor 目標，bcup02/ops-notify PR #68，A1 已啟用）已在 A1 設好。"
+          "state": "done",
+          "evidence": "行為在正式機分支（src/trend_meteor/ledger_sink.py）；單元入口（PR #209）已在正式機分支；通知設定（ops-notify 的 trend-meteor 目標，bcup02/ops-notify PR #68，A1 已啟用）已在 A1 設好。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由 V11 程式寫（src/trend_meteor/ledger_sink.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由 V11 程式寫（src/trend_meteor/ledger_sink.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2736,16 +2794,18 @@
       "code": "MET.WINNER_NO_PERP",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "行為在正式機分支（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；通知設定（ops-notify 的 trend-meteor 目標，bcup02/ops-notify PR #68，A1 已啟用）已在 A1 設好。"
+          "state": "done",
+          "evidence": "行為在正式機分支（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；通知設定（ops-notify 的 trend-meteor 目標，bcup02/ops-notify PR #68，A1 已啟用）已在 A1 設好。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由 V11 程式寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支；A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由 V11 程式寫（src/trend_meteor/runner.py）；單元入口（PR #209）已在正式機分支。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -2772,16 +2832,18 @@
       "code": "MET.LEDGER_WRITE_STUCK",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "V11 每日單元走完整輪後待記帳清單仍非空就算積壓的一天，累計 3 個不同 UTC 日寫一筆 R2 已升格事件、清空歸零、不暫停（src/trend_meteor/runner.py _track_ledger_backlog；狀態欄位在 src/trend_meteor/state.py）；正常路徑每段積壓記一次，事件寫進事件日誌之後、狀態存檔之前程序中斷（或存檔失敗），下一輪會再記一筆（寧可重複記錄事件，避免因存檔失敗而漏記事件；不是通知保證）。趨勢 repo 正式機分支 PR #224，改釘 trade-alerts v0.30.32。A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "V11 每日單元走完整輪後待記帳清單仍非空就算積壓的一天，累計 3 個不同 UTC 日寫一筆 R2 已升格事件、清空歸零、不暫停（src/trend_meteor/runner.py _track_ledger_backlog；狀態欄位在 src/trend_meteor/state.py）；正常路徑每段積壓記一次，事件寫進事件日誌之後、狀態存檔之前程序中斷（或存檔失敗），下一輪會再記一筆（寧可重複記錄事件，避免因存檔失敗而漏記事件；不是通知保證）。趨勢 repo 正式機分支 PR #224，改釘 trade-alerts v0.30.32。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-unpause",
-          "evidence": "事件由 V11 程式寫進事件日誌：code LEDGER_WRITE_STUCK、risk_tier R2、details.escalated True（src/trend_meteor/runner.py _track_ledger_backlog，PR #224）；事件寫入成功才設已記錄旗標，寫失敗下一個走完整輪的日子再記。寫進事件日誌不等於通知送達。通知另有條件：A1 已設 OPS_NOTIFY_TREND_METEOR_AUDIT 與 OPS_NOTIFY_TREND_METEOR_OPS_EXPORT=on，事件仍在匯出視窗內（預設 7 天）；匯出軸每次第一次啟用或關掉後重新啟用，當下已存在的事件都視為已送達、不補發。目錄守門測試（tests/test_trend_meteor_catalog_guard.py）強制與目錄一致。A1 每日計時器目前停用，等解除暫停後第一輪實跑。"
+          "state": "done",
+          "evidence": "事件由 V11 程式寫進事件日誌：code LEDGER_WRITE_STUCK、risk_tier R2、details.escalated True（src/trend_meteor/runner.py _track_ledger_backlog，PR #224）；事件寫入成功才設已記錄旗標，寫失敗下一個走完整輪的日子再記。寫進事件日誌不等於通知送達。通知另有條件：A1 已設 OPS_NOTIFY_TREND_METEOR_AUDIT 與 OPS_NOTIFY_TREND_METEOR_OPS_EXPORT=on，事件仍在匯出視窗內（預設 7 天）；匯出軸每次第一次啟用或關掉後重新啟用，當下已存在的事件都視為已送達、不補發。目錄守門測試（tests/test_trend_meteor_catalog_guard.py）強制與目錄一致。",
+          "verified_at": "2026-12-16",
+          "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         }
       }
     },
@@ -3568,5 +3630,493 @@
       }
     }
   ],
-  "recent_changes": []
+  "recent_changes": [
+    {
+      "kind": "cap",
+      "id": "latch.unified_model",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "latch.resume_tool",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "latch.consecutive_failure_counter",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "notify.line_first_notice",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "orders.single_send",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "notify.error_id",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "stop.graceful",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "recovery.interrupted_order",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "orders.step_rounding_decimal",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.STATE_FILE_CORRUPT",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.MISSED_DAYS",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.HEDGE_MODE",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.NOT_ISOLATED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.NOT_ISOLATED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.LEVERAGE_NOT_1",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.LEVERAGE_NOT_1",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.UNEXPECTED_POSITION",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.UNEXPECTED_POSITION",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.BAD_EXCHANGE_DATA",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.ORDER_OUTCOME_UNKNOWN",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.ORDER_OUTCOME_UNKNOWN",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.ORDER_NOT_TERMINAL",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.ORDER_NOT_TERMINAL",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.PENDING_UNRESOLVED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.STEP_OUTCOME_UNKNOWN",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.STEP_OUTCOME_UNKNOWN",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.STOP_OUTCOME_UNKNOWN",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.STOP_OUTCOME_UNKNOWN",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.PROTECTION_UNVERIFIED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.PROTECTION_UNVERIFIED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.STALE_STOP_CANCEL_FAILED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.STALE_STOP_CANCEL_FAILED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.STOP_STATE_UNKNOWN",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.STOP_STATE_UNKNOWN",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.STOP_STATUS_UNRECOGNIZED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.STOP_STATUS_UNRECOGNIZED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.POSITION_GONE_STOP_NOT_TRIGGERED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.POSITION_GONE_STOP_NOT_TRIGGERED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.STOP_TRIGGERED_UNREPORTED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.STOP_TRIGGERED_UNREPORTED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.MARGIN_BELOW_FLOOR",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.MARGIN_BELOW_FLOOR",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.RECOVERY_LOOKUP_FAILED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.RECOVERY_LOOKUP_FAILED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.RECOVERY_STOP_STATE",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.RECOVERY_STOP_STATE",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.UNKNOWN_STEP",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.UNKNOWN_STEP",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.EXECUTION_FAILED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.EXECUTION_FAILED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.DATA_UNAVAILABLE",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.DATA_UNAVAILABLE",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.RUNTIME_CYCLE_FAILED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.RUNTIME_CYCLE_FAILED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.LEDGER_ITEM_DROPPED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.LEDGER_ITEM_DROPPED",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.STOP_FILL_UNKNOWN",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.STOP_FILL_UNKNOWN",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.WINNER_NO_PERP",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.WINNER_NO_PERP",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.LEDGER_WRITE_STUCK",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.LEDGER_WRITE_STUCK",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "aspect": "emits_event"
+    }
+  ]
 }
