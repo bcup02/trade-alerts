@@ -974,7 +974,7 @@ def test_trend_meteor_done_cells_are_only_what_a1_has_actually_run(registry):
     2026-11-22：每日計時器第一次實際執行（無單、結果 ok）。只有那一輪實際走過的 5 條暫停規則的行為欄位改已做（verified_at 2026-11-22）；
     事件欄位、下單／停損／中斷復原／例外處理器等沒走過的格子仍留已完成、尚未上線。"""
     rows = project_rows(registry, "trend-meteor")
-    assert len(rows) == 36 + 2 * (9 + 38)                                                     # 36 項能力＋（9 條 FLEET＋37 條 MET）×（行為、事件）
+    assert len(rows) == 36 + 2 * (9 + 38)                                                     # 36 項能力＋（9 條 FLEET＋38 條 MET）×（行為、事件）
     by_state = {}
     for key, row in rows.items():
         by_state.setdefault(row["state"], []).append(key)
