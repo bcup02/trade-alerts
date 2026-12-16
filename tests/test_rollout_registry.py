@@ -1172,6 +1172,23 @@ def test_rollout_page_has_no_column_for_the_retired_project_but_the_data_is_kept
     assert "seykota" in registry["sources"]
 
 
+def test_both_pages_say_that_done_does_not_mean_the_path_ran_on_the_live_host(registry, catalog):
+    """PR #473 審閱 BLOCK-473-02：放寬『已做』後，風險登記冊（不逐格顯示限制）要明講『已做』不代表真倉發生過，並指向一致性登記冊的『限制』；
+    一致性登記冊也要說明沒發生過的狀況會寫限制。"""
+    render_guides = _render_guides()
+    risk = render_guides.render_risk_register(catalog, registry)
+    rollout = render_guides.render_rollout_register(catalog, registry, render_guides.load_glossary())
+    assert "不代表這個狀況在真倉實際發生過" in risk and "CHysaAUN4wxhGCnA6ow2nh" in risk and "限制" in risk
+    assert "只有測試與開發機驗證，會在格子裡寫「限制」" in rollout
+
+
+def test_trend_meteor_runtime_limits_do_not_claim_the_daily_timer_is_off(registry):
+    """PR #473 審閱 BLOCK-473-01：流星版每日計時器 2026-11-21 起已啟用，運行狀態相關的已做格子不能還寫『每日計時器停用』。"""
+    for key, row in project_rows(registry, "trend-meteor").items():
+        if row["state"] == "done":
+            assert "計時器停用" not in (row.get("limit") or "") and "計時器目前停用" not in row["evidence"], key
+
+
 def test_risk_page_no_longer_lists_the_retired_old_trend_errors(registry, catalog):
     """舊趨勢的 23 條 SEY.* 2026-11-18 退役：風險登記冊不再列它們，編號與代碼留在 retired_codes 永不重用。"""
     pages = {path.name: html for path, html in _render_guides().rendered_pages().items()}

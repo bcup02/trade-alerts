@@ -258,7 +258,7 @@
           "state": "done",
           "evidence": "流星版的心跳與投資人快照（src/trend_meteor/portfolio_snapshot.py）由快照單元（deploy/trend-meteor-portfolio-snapshot.service、.timer）每 5 分鐘寫出；ops-notify 的 runtime 軸（bcup02/ops-notify PR #68）在 A1 讀得到。",
           "verified_at": "2026-11-19",
-          "limit": "A1 目前讀數是 PAUSED（每日計時器停用）；HEALTHY 要等解除暫停後每日流程寫出心跳。"
+          "limit": "2026-12-16 台北查 A1 的運行心跳檔：讀數是 HEALTHY（每日單元 12/16 台北 08:11 寫的心跳，每日計時器已於 11/21 解除暫停）；ERROR 與安全暫停時的讀數沒發生過。"
         },
         "eth-dual-ema": {
           "state": "built",
@@ -1635,9 +1635,9 @@
         },
         "trend-meteor": {
           "state": "done",
-          "evidence": "維運通知讀流星版的運行狀態（src/trend_meteor/portfolio_snapshot.py、deploy/trend-meteor-portfolio-snapshot.service；ops-notify runtime 軸 PR #68）；A1 讀得到，目前是 PAUSED。",
+          "evidence": "維運通知讀流星版的運行狀態（src/trend_meteor/portfolio_snapshot.py、deploy/trend-meteor-portfolio-snapshot.service；ops-notify runtime 軸 PR #68）；A1 讀得到（11/19 查時是 PAUSED，12/16 台北查已是 HEALTHY）。",
           "verified_at": "2026-11-19",
-          "limit": "A1 只讀過 PAUSED，ERROR 與安全暫停的告警路徑沒被觸發過，只有測試與開發機驗證。"
+          "limit": "A1 只讀過 PAUSED 與 HEALTHY，ERROR 與安全暫停的告警路徑沒被觸發過，只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
           "state": "built",

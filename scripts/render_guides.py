@@ -876,6 +876,8 @@ def render_risk_register(catalog: dict[str, Any], registry: dict[str, Any]) -> s
     各策略目前所有已知的「出問題」情況，共 <b>{count} 種</b>。排列的依據是<b>「人能不能做出跟自動處理不一樣的決定」</b>，
     不是事情多嚴重：R0、R1 你沒有決定可做，所以不會通知你；R2 系統會先自己試，試不起來才找你；R3 一定要人處理。
     每一條下面標示這支策略<b>目前實際做到了沒有</b>——其中 <b>{open_count} 種</b>還有部分沒做完，點「只看還沒做完的」可以篩出來。
+    <b>注意：「已做」＝正式機分支已經有這段程式、對應的單元也在跑，不代表這個狀況在真倉實際發生過。</b>
+    哪些路徑正式機沒發生過、只有測試與開發機驗證，寫在<a href="https://claude.ai/artifact/CHysaAUN4wxhGCnA6ow2nh" target="_blank" rel="noopener">機隊一致性登記冊</a>對應格子的「限制」欄；這一頁不逐格顯示。
   </p>
   <div class="legend">
 {''.join(f'''    <div class="legend-item"><span class="legend-code" style="color:var(--{t['id']})">{t['id']}</span><span class="legend-name">{t['title']}</span><span class="legend-sub">{t['sub']}</span></div>
@@ -1023,6 +1025,7 @@ def render_rollout_register(catalog: dict[str, Any], registry: dict[str, Any], g
   <p class="lede">
     每一項機隊功能、每一條錯誤處理規則，在各策略裡<b>實際做到了沒有</b>。
     <b>「已做」＝正式機已經在跑</b>（正式機分支 <code>operations</code> 上有），只合併到開發主幹、或只在開發機上的，不算「已做」：程式已寫好的算「已完成、尚未上線」，還沒寫或還沒決定的才算「未做」；
+    已做的格子若那個狀況在正式機沒發生過、只有測試與開發機驗證，會在格子裡寫「限制」。
     「未做」會寫預定在哪一關做，「不適用」會寫理由，漏寫 CI 會擋下來。
     看不懂某個名詞？看最下面的 <a class="gloss-link" href="#glossary">名詞對照表</a>。
   </p>
