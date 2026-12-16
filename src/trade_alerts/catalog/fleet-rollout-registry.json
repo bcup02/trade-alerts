@@ -3567,14 +3567,14 @@
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/repair.py:249 補寫失敗時每次寫事件、累計達門檻才升格開請求通知（eth_dual_ema/repair.py:253）。 已合併到開發分支；兩台主機都還沒裝這個單元。"
+          "evidence": "eth_dual_ema/repair.py:237 尚未升格的補寫失敗會寫事件（:249），累計達門檻才升格開請求通知（:253）；已有升格請求時，後續失敗靜默重試、不再寫事件。 已合併到開發分支；兩台主機都還沒裝這個單元。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
           "state": "built",
           "phase": "eth-golive",
-          "evidence": "eth_dual_ema/repair.py:249 補寫失敗時每次寫事件、累計達門檻才升格開請求通知（eth_dual_ema/repair.py:253）。 已合併到開發分支；兩台主機都還沒裝這個單元。"
+          "evidence": "eth_dual_ema/repair.py:237 尚未升格的補寫失敗會寫事件（:249），累計達門檻才升格開請求通知（:253）；已有升格請求時，後續失敗靜默重試、不再寫事件。 已合併到開發分支；兩台主機都還沒裝這個單元。"
         }
       }
     },
@@ -3618,7 +3618,7 @@
         "trend-meteor": {
           "state": "built",
           "phase": "meteor-delist",
-          "evidence": "src/trend_meteor/execution.py:269 合約被排定下架就整腿提早平倉（reason delist_exit，:287 記下結算時間）；src/trend_meteor/executor.py:841 _note_delist_sent 記下平倉單已送出的證據。已合併到流星版開發分支。",
+          "evidence": "src/trend_meteor/execution.py:269 合約被排定下架就整腿提早平倉（reason delist_exit，:287 記下結算時間）；src/trend_meteor/executor.py:841 _note_delist_sent 記下平倉單的送單證據：交易所已確認收單（accepted），或送單結果不明（unknown，不代表交易所收到、更不代表已成交）。已合併到流星版開發分支。",
           "awaits_commit": "ec26353"
         }
       },
