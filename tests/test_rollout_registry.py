@@ -968,34 +968,23 @@ def test_trend_meteor_has_its_column_and_the_pending_mechanism_still_guards_the_
     assert any("no registry column yet" in p for p in registry_problems(registry, catalog))
 
 
-def test_trend_meteor_done_cells_are_only_what_a1_has_actually_run(registry):
-    """2026-11-19：流星版裝上 A1 但每日計時器停用。『已做』只給 A1 上已啟用的單元（對帳、快照、修復、資金費、Google 派送、維運通知）涵蓋的格子；
-    要靠每日流程（下單、暫停規則、連續失敗計數、中斷復原）才跑得到的格子留『已完成、尚未上線』，等解除暫停後第一輪實跑再改。
-    2026-11-22：每日計時器第一次實際執行（無單、結果 ok）。只有那一輪實際走過的 5 條暫停規則的行為欄位改已做（verified_at 2026-11-22）；
-    事件欄位、下單／停損／中斷復原／例外處理器等沒走過的格子仍留已完成、尚未上線。"""
+def test_trend_meteor_daily_loop_cells_are_done_with_a_limit_once_a1_runs_the_daily_loop(registry):
+    """2026-12-16（使用者定，放寬 11/22 的規則）：『已做』＝正式機分支有這段程式、且 A1 的對應單元已經在跑；不再要求 A1 實際走過那條路徑。
+    11/22 的規則（只有實際走過的 5 條暫停規則行為欄位算已做）改為：每日計時器解除暫停後，原本卡在『已完成、尚未上線』的 62 格
+    （每日流程的暫停規則、事件、下單、停損、中斷復原、通知）一律已做，但**必須帶 limit 寫明 A1 沒發生過、只有測試與開發機驗證**，
+    這樣放寬後頁面仍看得出哪些路徑沒在真倉走過。仍未做的只剩還沒部署到正式機的下架偵測（meteor-delist）。"""
     rows = project_rows(registry, "trend-meteor")
     assert len(rows) == 36 + 2 * (9 + 38)                                                     # 36 項能力＋（9 條 FLEET＋38 條 MET）×（行為、事件）
     by_state = {}
     for key, row in rows.items():
         by_state.setdefault(row["state"], []).append(key)
-    assert set(by_state) == {"done", "built", "pending", "n/a"}
-    # the pause rules and the order paths need the daily loop, which is off: none of them may be done yet
-    first_run_codes = {"STATE_FILE_CORRUPT", "MISSED_DAYS", "HEDGE_MODE", "BAD_EXCHANGE_DATA", "PENDING_UNRESOLVED"}   # 11/22 那一輪實際走過的檢查（只有行為欄位）
-    met_codes = ("STATE_FILE_CORRUPT", "MISSED_DAYS", "HEDGE_MODE", "NOT_ISOLATED", "LEVERAGE_NOT_1", "UNEXPECTED_POSITION", "BAD_EXCHANGE_DATA",
-                 "ORDER_OUTCOME_UNKNOWN", "ORDER_NOT_TERMINAL", "PENDING_UNRESOLVED", "STEP_OUTCOME_UNKNOWN", "STOP_OUTCOME_UNKNOWN", "PROTECTION_UNVERIFIED",
-                 "STALE_STOP_CANCEL_FAILED", "STOP_STATE_UNKNOWN", "STOP_STATUS_UNRECOGNIZED", "POSITION_GONE_STOP_NOT_TRIGGERED", "STOP_TRIGGERED_UNREPORTED",
-                 "MARGIN_BELOW_FLOOR", "RECOVERY_LOOKUP_FAILED", "RECOVERY_STOP_STATE", "UNKNOWN_STEP", "EXECUTION_FAILED", "DATA_UNAVAILABLE",
-                 "RUNTIME_CYCLE_FAILED", "LEDGER_ITEM_DROPPED", "STOP_FILL_UNKNOWN", "WINNER_NO_PERP", "LEDGER_WRITE_STUCK")
-    cap_ids = ("latch.unified_model", "latch.resume_tool", "latch.consecutive_failure_counter", "orders.single_send",
-               "orders.step_rounding_decimal", "recovery.interrupted_order", "stop.graceful")
-    daily_loop = [k for k in rows if any(k.startswith(f"MET.{c}:") for c in met_codes) or any(k == f"capability:{i}" for i in cap_ids)]
-    first_run = [k for k in daily_loop if any(k == f"MET.{c}:behaviour" for c in first_run_codes)]
-    assert len(first_run) == len(first_run_codes)
-    assert all(rows[k]["state"] == "done" and rows[k]["verified_at"] == "2026-11-22" for k in first_run)
-    rest = [k for k in daily_loop if k not in first_run]
-    assert rest and all(rows[k]["state"] == "built" for k in rest), [k for k in rest if rows[k]["state"] != "built"]
-    assert all(rows[k]["phase"] == ("meteor-delist" if k.startswith("MET.PERP_DELIST_EXIT:") else "meteor-unpause") for k in by_state["built"] + by_state["pending"])
-    assert all(rows[k]["verified_at"] == ("2026-11-22" if k in first_run else "2026-11-19") for k in by_state["done"])
+    assert "built" not in by_state, by_state.get("built")                                      # meteor-unpause 的格子全部已做
+    assert set(by_state) <= {"done", "pending", "n/a"}
+    assert all(rows[k]["phase"] == "meteor-delist" for k in by_state["pending"] if k.startswith("MET.PERP_DELIST_EXIT:"))
+    flipped = [k for k in by_state["done"] if rows[k]["verified_at"] == "2026-12-16"]
+    assert len(flipped) == 62
+    assert all((rows[k].get("limit") or "").strip() for k in flipped), [k for k in flipped if not (rows[k].get("limit") or "").strip()]
+    assert all("計時器目前停用" not in rows[k]["evidence"] for k in flipped)                    # 過時的『每日計時器停用』說法不能留在證據裡
 
 
 V11_TIERS = {
