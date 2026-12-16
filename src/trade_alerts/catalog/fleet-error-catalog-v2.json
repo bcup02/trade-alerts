@@ -38,7 +38,7 @@
     "eth-dual-ema": "my-crypto-bot (ETH雙均線組合，eth_dual_ema/)",
     "fleet": "(cross-repo: same condition implemented in every strategy)"
   },
-  "error_ids_issued": 153,
+  "error_ids_issued": 154,
   "entries": [
     {
       "error_id": "ERR-021",
@@ -3419,6 +3419,38 @@
           "把下方「給 AI 的追查指令」整段貼給 Claude，追查狀態檔為什麼遺失並提出修正。"
         ],
         "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md 第十八節與自動回補那一節）追查狀態檔一直遺失的原因：讀通知目錄 fleet_event_log.jsonl 最近 7 天的 VERIFIED_CLOSE_AUTO_REPAIRED 事件與那條線目錄的 ledger.jsonl 裡各次初始化（book_born_ms），對照該時段的 journal、部署與磁碟狀況（systemd 單元、安裝腳本、檔案權限、磁碟滿），找出狀態檔為什麼被刪或讀不出來，提出治本修正與回歸測試。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init／correct／backfill 等指令，查完先把結論與建議做法告訴我。"
+      }
+    },
+    {
+      "error_id": "ERR-154",
+      "code": "MET.PERP_DELIST_EXIT",
+      "title": "持倉的永續合約被幣安排定下架，已提早平倉（每個合約只通知一次）",
+      "project": "trend-meteor",
+      "sources": [
+        "src/trend_meteor/data.py:121",
+        "src/trend_meteor/execution.py:276",
+        "src/trend_meteor/market.py:349"
+      ],
+      "current": {
+        "latch": null,
+        "notify": null,
+        "unit_exit": null
+      },
+      "verdict": "JUDGEMENT",
+      "risk_tier": "R3",
+      "auto_action": "每日單元與每 15 分鐘的守護單元讀幣安 exchangeInfo：合約的結算日（deliveryDate）不是 2100 年的預設值，就代表已排定下架（狀態仍是 TRADING，公告當天起就是實際結算時間）。這種合約不再新開倉、不加碼（勝者落在上面時走「勝者沒有永續」的維持原持倉），已持有的那一腿用只減倉單整腿平掉並撤掉它的強平條件單，不等今天的換倉。平倉單送出後記一筆 R3 事件，同一個「交易對＋結算時間」只通知一次（記在狀態檔），平倉單沒成交完下一輪會再試、但不重複通知；每日目標仍含這條腿時也不會再開回來。",
+      "human_action": "不需要處理；平倉後權重留在 USDT。結算前到交易所確認這個合約已沒有持倉。若平倉單一直沒成交（流動性太差），結算時幣安會依公告強制處理，之後的狀態以安全暫停通知為準。",
+      "resume": "n/a",
+      "lands_in_phase": 8,
+      "rationale": "2026-12-15 幣安公告 PNUT、LYN、GUA 永續下架，2026-12-16 查證公開 exchangeInfo：這些合約從公告起 deliveryDate 就等於公告的結算時間、狀態仍是 TRADING，公告起也禁止開新的非只減倉單。流星版原本沒有任何下架偵測：持倉會一直撐到結算。使用者 2026-12-16 要求加偵測、提早平倉並通知，所以記成 R3（通知一次，R1 在維運通知不會通知）。結算當下實際會發生什麼（強平單狀態、結算成交的樣子）沒有真資料，仍由原有的「持倉消失但強平單沒觸發」安全暫停兜底。程式在開發機分支，A1 部署後來源行號要改釘到正式機的新提交。",
+      "operator_message": {
+        "what": "流星版持有的永續合約（做空腿或 BTC 腿）被幣安排定下架，策略已經送出只減倉的平倉單把這一腿提早平掉，並且不再對這個合約開倉。",
+        "direction": "不需要做任何事，這一腿平倉後權重留在 USDT。結算前到交易所確認這個合約已沒有持倉即可。",
+        "steps": [
+          "事件的 evidence 有 leg（哪一腿）、symbol（交易對）、delivery_ms 與 delivery_utc（結算時間）。",
+          "到幣安合約介面確認該交易對已沒有持倉與委託；若還有持倉，通知策略擁有者（平倉單可能沒成交）。"
+        ],
+        "ai_prompt": "請在 ed-seykota-systematic-trend-following（競賽策略・流星版，程式在 src/trend_meteor，審計資料夾 meteor-audit）說明這次永續下架提早平倉：讀 meteor-audit/fleet_event_log.jsonl 的 PERP_DELIST_EXIT 事件（evidence 的 leg、symbol、delivery_ms），對照 meteor-audit/trading_ledger.jsonl 裡該交易對的平倉成交與強平條件單撤單紀錄，唯讀向交易所確認該交易對現在沒有持倉與條件單；若還有持倉，列出原因與接下來該怎麼處理，不要下任何單。"
       }
     }
   ],

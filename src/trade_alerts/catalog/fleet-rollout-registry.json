@@ -60,7 +60,8 @@
     "meteor-unpause": "競賽策略・流星版在正式機 A1 解除暫停：每日計時器（trend-meteor-daily.timer）目前停用，每日流程與暫停規則要等解除暫停、第一輪實跑後才改已做；解除前還沒驗過的：12/1 月度重選、A↔B 切換、保護模式進出、主網下單路徑（只做過唯讀檢查）",
     "eth-3.6c": "ETH雙均線組合 3.6c：策略把事件與匯出檔寫出來、爭議與再平衡每天提醒、兩條線合成一份帳本狀態、通知用正式名稱",
     "eth-golive": "ETH雙均線組合：測試網演練與正式機部署（P4／P5），上線後才改已做",
-    "eth-gaps": "ETH雙均線組合：和其他策略不一樣、上線前要逐項決定補做或不做的功能"
+    "eth-gaps": "ETH雙均線組合：和其他策略不一樣、上線前要逐項決定補做或不做的功能",
+    "meteor-delist": "競賽策略・流星版：偵測持倉的永續合約被排定下架（exchangeInfo 的結算日不是預設值）、提早平倉、不再新開倉並通知一次（f-116，2026-12-16 幣安公告 PNUT／LYN／GUA 後補）；程式在開發分支，正式機 A1 部署前不改已做"
   },
   "sources": {
     "momentum": {
@@ -3546,6 +3547,23 @@
           "state": "pending",
           "phase": "eth-gaps",
           "reason": "共用庫條目已就位（v0.30.68）；my-crypto-bot 的自動回補（修復機器人）還沒做。"
+        }
+      }
+    },
+    {
+      "code": "MET.PERP_DELIST_EXIT",
+      "behaviour": {
+        "trend-meteor": {
+          "state": "pending",
+          "phase": "meteor-delist",
+          "reason": "共用庫條目已就位（v0.30.70）；流星版的下架偵測與提早平倉（進度頁 f-116）已寫好、在開發分支，還沒部署到正式機 A1。"
+        }
+      },
+      "emits_event": {
+        "trend-meteor": {
+          "state": "pending",
+          "phase": "meteor-delist",
+          "reason": "共用庫條目已就位（v0.30.70）；流星版的下架偵測與提早平倉（進度頁 f-116）已寫好、在開發分支，還沒部署到正式機 A1。"
         }
       }
     }

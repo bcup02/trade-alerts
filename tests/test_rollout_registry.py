@@ -974,7 +974,7 @@ def test_trend_meteor_done_cells_are_only_what_a1_has_actually_run(registry):
     2026-11-22：每日計時器第一次實際執行（無單、結果 ok）。只有那一輪實際走過的 5 條暫停規則的行為欄位改已做（verified_at 2026-11-22）；
     事件欄位、下單／停損／中斷復原／例外處理器等沒走過的格子仍留已完成、尚未上線。"""
     rows = project_rows(registry, "trend-meteor")
-    assert len(rows) == 36 + 2 * (9 + 37)                                                     # 36 項能力＋（9 條 FLEET＋36 條 MET）×（行為、事件）
+    assert len(rows) == 36 + 2 * (9 + 38)                                                     # 36 項能力＋（9 條 FLEET＋37 條 MET）×（行為、事件）
     by_state = {}
     for key, row in rows.items():
         by_state.setdefault(row["state"], []).append(key)
@@ -994,7 +994,7 @@ def test_trend_meteor_done_cells_are_only_what_a1_has_actually_run(registry):
     assert all(rows[k]["state"] == "done" and rows[k]["verified_at"] == "2026-11-22" for k in first_run)
     rest = [k for k in daily_loop if k not in first_run]
     assert rest and all(rows[k]["state"] == "built" for k in rest), [k for k in rest if rows[k]["state"] != "built"]
-    assert all(rows[k]["phase"] == "meteor-unpause" for k in by_state["built"] + by_state["pending"])
+    assert all(rows[k]["phase"] == ("meteor-delist" if k.startswith("MET.PERP_DELIST_EXIT:") else "meteor-unpause") for k in by_state["built"] + by_state["pending"])
     assert all(rows[k]["verified_at"] == ("2026-11-22" if k in first_run else "2026-11-19") for k in by_state["done"])
 
 
@@ -1006,7 +1006,7 @@ V11_TIERS = {
     "MET.LEDGER_DATA_QUALITY": ("R3", "JUDGEMENT"),
     # 1.6b：V11 自己發的事件
     "MET.DATA_UNAVAILABLE": ("R2", "JUDGEMENT"), "MET.RUNTIME_CYCLE_FAILED": ("R0", "MECHANICAL"), "MET.LEDGER_ITEM_DROPPED": ("R3", "JUDGEMENT"),
-    "MET.STOP_FILL_UNKNOWN": ("R3", "JUDGEMENT"), "MET.WINNER_NO_PERP": ("R3", "JUDGEMENT"), "MET.FUNDING_SHEET_WRITE_FAILED": ("R2", "JUDGEMENT"),
+    "MET.STOP_FILL_UNKNOWN": ("R3", "JUDGEMENT"), "MET.WINNER_NO_PERP": ("R3", "JUDGEMENT"), "MET.PERP_DELIST_EXIT": ("R3", "JUDGEMENT"), "MET.FUNDING_SHEET_WRITE_FAILED": ("R2", "JUDGEMENT"),
     # v0.30.32（進度頁 1.10）：待記帳積壓累計 3 個 UTC 日才通知一次，只通知不暫停
     "MET.LEDGER_WRITE_STUCK": ("R2", "JUDGEMENT"),
     # 1.6b：V11 的安全暫停原因碼（全部 R3：策略對部位、保護單或自己的記錄失去把握，停下來等人看交易所）
@@ -1020,7 +1020,7 @@ V11_TIERS = {
 
 def test_trend_meteor_catalog_entries_are_the_v11_ones_with_the_tiers_the_code_and_runners_need(catalog):
     entries = {e["code"]: e for e in catalog["entries"] if e["project"] == "trend-meteor"}
-    assert {c: (e["risk_tier"], e["verdict"]) for c, e in entries.items()} == V11_TIERS and len(V11_TIERS) == 37
+    assert {c: (e["risk_tier"], e["verdict"]) for c, e in entries.items()} == V11_TIERS and len(V11_TIERS) == 38
 
 
 def test_trend_meteor_halt_entries_latch_and_name_the_resume_tool(catalog):
@@ -1138,6 +1138,8 @@ def test_a_pending_cell_that_says_the_code_is_on_development_names_what_is_still
 V11_STILL_PENDING = {
     # 2026-11-19：流星版上 A1 後，時鐘軸確認是主機層級（改不適用）；剩這 2 項：要看過實際暫停才能判斷能不能自動清除、要一筆真實的強平成交才能驗對帳。
     "cap latch.restart_only_clear", "cap reconcile.adopted_fills",
+    # 2026-12-16（f-116）：下架偵測與提早平倉程式在開發分支、還沒上正式機 A1；上 A1 並看到實跑後改已做
+    "MET.PERP_DELIST_EXIT behaviour", "MET.PERP_DELIST_EXIT emits_event",
 }
 
 
@@ -1216,7 +1218,7 @@ def test_a_single_owner_rule_still_needs_its_own_cell(registry, catalog):
 def test_the_ledger_write_stuck_entry_notifies_once_and_never_halts(catalog, registry):
     entry = next(e for e in catalog["entries"] if e["code"] == "MET.LEDGER_WRITE_STUCK")
     assert (entry["error_id"], entry["risk_tier"], entry["resume"]) == ("ERR-108", "R2", "n/a")
-    assert entry["current"]["latch"] is None and catalog["error_ids_issued"] == 153
+    assert entry["current"]["latch"] is None and catalog["error_ids_issued"] == 154
     assert "不暫停" in entry["auto_action"] and "3 天" in entry["auto_action"] and "不同的 UTC 日" in entry["auto_action"]
     assert "MET.LEDGER_ITEM_DROPPED" in entry["auto_action"]                                       # 丟棄是另一條（R3），這條不取代它
     # BLOCK-355-01：自動補記只適用於仍留在待記帳清單的項目；已被丟棄的（MET.LEDGER_ITEM_DROPPED）不會自動補回，文字不可無條件承諾「不需要手動補記」

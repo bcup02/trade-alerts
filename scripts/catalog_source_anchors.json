@@ -1340,6 +1340,26 @@
     "nth": 1,
     "of": 1
    }
+  },
+  "ERR-154": {
+   "src/trend_meteor/data.py:121": {
+    "function": "parse_perp_symbols",
+    "line": "out[s[\"symbol\"]] = {\"base\": s.get(\"baseAsset\"), \"onboard_ms\": s.get(\"onboardDate\")}",
+    "nth": 1,
+    "of": 1
+   },
+   "src/trend_meteor/execution.py:276": {
+    "function": "plan",
+    "line": "s_reduce.append(Step(\"perp\", pos.symbol, close_side, qty, qty * pos.mark, True, reason=f\"{reason}:reduce:{leg}\", leg=leg))",
+    "nth": 1,
+    "of": 1
+   },
+   "src/trend_meteor/market.py:349": {
+    "function": "MarketData.open_ok",
+    "line": "return data.perp_symbol_for(coin, self._order_perps) is not None",
+    "nth": 1,
+    "of": 1
+   }
   }
  }
 }
