@@ -978,9 +978,10 @@ def test_trend_meteor_daily_loop_cells_are_done_with_a_limit_once_a1_runs_the_da
     by_state = {}
     for key, row in rows.items():
         by_state.setdefault(row["state"], []).append(key)
-    assert "built" not in by_state, by_state.get("built")                                      # meteor-unpause 的格子全部已做
-    assert set(by_state) <= {"done", "pending", "n/a"}
-    assert all(rows[k]["phase"] == "meteor-delist" for k in by_state["pending"] if k.startswith("MET.PERP_DELIST_EXIT:"))
+    # meteor-unpause 的格子全部已做；唯一的「已完成、尚未上線」是 12/16 寫好、還沒部署到 A1 的下架偵測（meteor-delist）
+    assert set(by_state.get("built", [])) == {"MET.PERP_DELIST_EXIT:behaviour", "MET.PERP_DELIST_EXIT:emits_event"}, by_state.get("built")
+    assert set(by_state) <= {"done", "built", "pending", "n/a"}
+    assert all(rows[k]["phase"] == "meteor-delist" and rows[k]["awaits_commit"] for k in by_state["built"])
     flipped = [k for k in by_state["done"] if rows[k]["verified_at"] == "2026-12-16"]
     assert len(flipped) == 62
     assert all((rows[k].get("limit") or "").strip() for k in flipped), [k for k in flipped if not (rows[k].get("limit") or "").strip()]
@@ -1127,8 +1128,7 @@ def test_a_pending_cell_that_says_the_code_is_on_development_names_what_is_still
 V11_STILL_PENDING = {
     # 2026-11-19：流星版上 A1 後，時鐘軸確認是主機層級（改不適用）；剩這 2 項：要看過實際暫停才能判斷能不能自動清除、要一筆真實的強平成交才能驗對帳。
     "cap latch.restart_only_clear", "cap reconcile.adopted_fills",
-    # 2026-12-16（f-116）：下架偵測與提早平倉程式在開發分支、還沒上正式機 A1；上 A1 並看到實跑後改已做
-    "MET.PERP_DELIST_EXIT behaviour", "MET.PERP_DELIST_EXIT emits_event",
+    # 2026-12-16：下架偵測（MET.PERP_DELIST_EXIT）程式已在開發分支，改成「已完成、尚未上線」，不在這份清單
 }
 
 
@@ -1282,19 +1282,16 @@ def test_eth_dual_ema_has_its_column_and_nothing_in_it_is_live(registry, catalog
     assert [e["error_id"] for e in entries] == [f"ERR-{n}" for n in range(109, 154)]
     rows = project_rows(registry, "eth-dual-ema")
     assert len(rows) == 36 + 2 * (9 + 45) and "done" not in {r["state"] for r in rows.values()}
-    # v0.30.66：少記成交的兩條先進共用庫，策略的處理單元還沒合併
-    # v0.30.68：修復機器人的四條也先進共用庫，策略的自動回補還沒做
-    later = {"ETH.UNRECORDED_FILL_CORRECTED", "ETH.UNRECORDED_FILL_UNRESOLVED", "ETH.VERIFIED_CLOSE_AUTO_REPAIRED",
-             "ETH.VERIFIED_CLOSE_REPAIR_FAILED", "ETH.VERIFIED_CLOSE_REPAIR_BLOCKED", "ETH.VERIFIED_CLOSE_REPAIR_RECURRING"}
-    for code in later:
-        assert rows[f"{code}:behaviour"]["state"] == rows[f"{code}:emits_event"]["state"] == "pending", code
+    # 2026-12-16：少記成交處理（#211）與修復帳本（#213／#215）已合併到 my-crypto-bot 開發分支，這六條也是「已完成、尚未上線」
     for entry in entries:
-        if entry["code"] in later:
-            continue
         assert rows[f"{entry['code']}:behaviour"]["state"] == "built", entry["code"]
         assert rows[f"{entry['code']}:emits_event"]["state"] == "built", entry["code"]
-    for key in ("capability:ops_notify.export_relay_enabled", "capability:ops_notify.units_axis", "capability:repair_bot.verified_close"):
+    for key in ("capability:ops_notify.export_relay_enabled", "capability:ops_notify.units_axis"):
         assert rows[key]["state"] == "pending", key
+    for key in ("capability:repair_bot.verified_close", "capability:repair_bot.detect_propose", "capability:repair_bot.pause_brake",
+                "capability:repair_bot.recurrence_escalation", "capability:reconcile.unrecorded_fill_handling",
+                "capability:ledger.trade_correction", "capability:projection.requeue_parked"):
+        assert rows[key]["state"] == "built", key
     for key in ("capability:ops_export.writer", "capability:reconcile.ledger_status", "capability:docs.glossary_adopted",
                 "capability:notify.line_first_notice", "capability:notify.error_id", "capability:runtime.status_snapshot"):
         assert rows[key]["state"] == "built", key
