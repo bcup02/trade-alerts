@@ -124,9 +124,9 @@
           "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-gaps",
-          "reason": "每條線用自己的暫停格式（代碼、時間、說明，eth_dual_ema/executor.py:153），不是共用庫的安全暫停格式。"
+          "state": "built",
+          "phase": "eth-golive",
+          "evidence": "eth_dual_ema/state.py:266 Halted.latch 用共用庫 build_safe_halt 組出共用欄位（原因碼、證據含線名與起始毫秒、確認碼），狀態檔存的就是這個格式（eth_dual_ema/state.py:431）；解除時 eth_dual_ema/exits.py:99 用 check_confirmation 比對確認碼，清除記錄 eth_dual_ema/store.py:182 寫共用的 safe_halt_cleared 欄位。已合併到開發分支；兩台主機都還沒裝。"
         }
       }
     },
