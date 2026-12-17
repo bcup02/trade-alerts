@@ -1511,7 +1511,10 @@ def notice_for(entry: Mapping[str, Any]) -> str | None:
     if state == OBSERVED and entry.get("acked_key") == key:
         return None
     covers = "、".join(entry["covers"])
-    if state == OBSERVED:
+    if state == OBSERVED and not entry.get("closable") and not entry.get("needs_human"):
+        # 進度通知：只告訴現在在哪一步，不要人確認、也沒有結案這回事（例如開發機測試網的再平衡演練，測試網轉不了錢）
+        head, tail = f"【觀察區】{covers}：進度通知，不用你處理", "只是告訴你目前在哪一步；偵測程式自己追蹤，你不用回覆，也沒有結案這回事。"
+    elif state == OBSERVED:
         head = f"【觀察區】{covers}：" + ("條件已到，機器查證全部通過，可以結案" if entry.get("closable") and not entry.get("needs_human")
                                           else "條件已到，需要你確認")
         tail = ("我在對話中讀到就當場查證、結案並標記處理完；標記之前，報告會一直顯示這一項。"

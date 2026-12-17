@@ -2506,6 +2506,29 @@ class _EthRounds:
         return ow.load_state(self.path)["items"][f"eth-rebalance-{host}"]
 
 
+def test_eth_rebalance_testnet_progress_notice_asks_for_nothing_but_the_real_ones_still_do(tmp_path):
+    """BLOCK-481-01: the message itself, not only the Result -- dev's in-progress step is a progress note (no 需要你確認, no
+    結案), a1's four steps, halted on both hosts and a closed year keep asking."""
+    jan = datetime(2028, 1, 2, tzinfo=timezone.utc)
+    rounds = _EthRounds(tmp_path / "dev")
+    rounds.files[("dev", ETH_DEV)] = eth_doc(phase="awaiting_transfer", year=2028, account="demo")
+    (text,) = rounds.run(jan)
+    assert "進度通知，不用你處理" in text and "不用你轉帳" in text
+    assert "需要你確認" not in text and "可以結案" not in text and "我再結案" not in text
+    assert rounds.item("dev")["notified_key"] == "observed:2028-awaiting_transfer#1" and rounds.item("dev")["acked_key"] is None
+    assert rounds.run(jan + timedelta(hours=1)) == []                                  # still deduplicated
+    for host, path, account, phase in [("a1", ETH_A1, "live", "awaiting_transfer"), ("a1", ETH_A1, "live", "halted"),
+                                       ("dev", ETH_DEV, "demo", "halted")]:
+        rounds = _EthRounds(tmp_path / f"{host}-{phase}")
+        rounds.files[(host, path)] = eth_doc(phase=phase, year=2028, account=account)
+        (text,) = rounds.run(jan)
+        assert "條件已到，需要你確認" in text and "進度通知" not in text
+    rounds = _EthRounds(tmp_path / "dev-closed")
+    rounds.files[("dev", ETH_DEV)] = eth_doc(phase="closed", year=2028, outcome="timed_out", account="demo")
+    (text,) = rounds.run(jan)
+    assert "條件已到，需要你確認" in text and "幣安 App" in text
+
+
 def test_eth_rebalance_a_host_that_fails_does_not_lose_the_other_hosts_first_sighting(tmp_path):
     """BLOCK-432-02: a1 seen for the first time while dev cannot be read; later a1's file is gone -> failed."""
     rounds = _EthRounds(tmp_path)
