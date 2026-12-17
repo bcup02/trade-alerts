@@ -1303,6 +1303,9 @@ ETH_REBALANCE_ACTIVE = {"reducing": "正在把金額多的那條線減倉，好�
                         "awaiting_transfer": "等你轉帳：照 LINE 通知的金額與方向，在幣安 App 從一個子帳戶轉到另一個",
                         "adding": "已經看到轉帳，正在把收到錢的那條線加倉",
                         "restoring": "轉帳沒有在期限內到，正在把減掉的部位加回"}
+#: 開發機測試網的說法：測試網的子帳戶之間轉不了錢，所以「等轉帳」一定會等到期限，策略再自己把減掉的部位加回（演練的預期路徑）
+ETH_REBALANCE_ACTIVE_TESTNET = {**ETH_REBALANCE_ACTIVE,
+                                "awaiting_transfer": "等轉帳到期：測試網轉不了錢，這一步會等到期限，策略再自己把減掉的部位加回（演練的預期路徑，不用你動手）"}
 ETH_REBALANCE_OUTCOMES = {"below_threshold": "兩邊差距沒超過門檻，不用調", "no_reading": "判定期內一直讀不到兩邊權益，今年沒調",
                           "no_funds": "減倉後沒有錢可以轉，已加回，今年沒調", "completed": "轉帳與加倉都完成",
                           "timed_out": "等轉帳逾時，已加回，今年沒調", "closed_by_person": "由人工指令結束"}
@@ -1401,16 +1404,19 @@ def _eth_rebalance_check(host: str) -> Callable[[Context], Result]:
         phase, doc_year = doc["phase"], doc["year"]
         past_deadline = ctx.now >= opens + ETH_REBALANCE_DEADLINE
         if phase in ETH_REBALANCE_ACTIVE or phase == "halted":
-            summary = (f"{label} {doc_year} 年度再平衡：{ETH_REBALANCE_ACTIVE[phase]}" if phase != "halted"
+            testnet = host == "dev"            # 測試網轉不了錢：進行中的每一步都是演練，沒有人要動手
+            steps = ETH_REBALANCE_ACTIVE_TESTNET if testnet else ETH_REBALANCE_ACTIVE
+            summary = (f"{label} {doc_year} 年度再平衡：{steps[phase]}" if phase != "halted"
                        else f"{label} {doc_year} 年度再平衡停住了，要人處理")
-            evidence = (["要做的事與金額以策略的 LINE 通知為準；這裡只是告訴你目前在哪一步"] if phase != "halted"
+            evidence = ((["測試網轉不了錢，不用你轉帳；這是演練，只看策略會不會自己走完"] if testnet
+                         else ["要做的事與金額以策略的 LINE 通知為準；這裡只是告訴你目前在哪一步"]) if phase != "halted"
                         else ["照策略的 LINE 通知與風險登記冊的 ETH 再平衡條目處理；不確定就請我唯讀查"])
             key = f"{doc_year}-{phase}"
             if doc_year < year and past_deadline:              # BLOCK-432-03: this year's judgement was never made
                 summary += f"；{year} 年的判定期（1/1～1/7）已過，因為 {doc_year} 年還沒結束，今年沒有判定"
                 evidence.append(f"策略要等 {doc_year} 年結束後才會再判定，下一次是 {year + 1}/01/01；今年要不要人工處理由你決定")
                 key += f"+{year}-blocked"
-            return Result(OBSERVED, summary, evidence, needs_human=True, key=key, extra=extra)
+            return Result(OBSERVED, summary, evidence, needs_human=phase == "halted" or not testnet, key=key, extra=extra)
         if phase == "closed" and doc_year == year:
             return Result(OBSERVED, f"{label} {year} 年度再平衡已結束：{ETH_REBALANCE_OUTCOMES[doc['outcome']]}",
                           ["請在幣安 App 核對兩個子帳戶的餘額與劃轉紀錄，跟我說一聲，我再到主機核對後標記處理完"],
