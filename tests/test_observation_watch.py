@@ -2396,6 +2396,19 @@ def test_eth_rebalance_tells_each_step_and_asks_a_person(phase):
     assert result.key == f"2028-{phase}#1" and result.extra["first_seen"] == ETH_JAN.isoformat(timespec="seconds")
 
 
+@pytest.mark.parametrize("phase", ["reducing", "awaiting_transfer", "adding", "restoring"])
+def test_eth_rebalance_testnet_steps_never_ask_a_person_to_transfer(phase):
+    """測試網轉不了錢：開發機的進行中步驟只是演練，不標「需要你確認」、不叫人轉帳；停住仍要人處理。"""
+    result = eth_run(eth_doc(phase=phase, year=2028, account="demo"), ETH_JAN, host="dev")
+    assert result.state == ow.OBSERVED and not result.needs_human and not result.closable
+    assert "轉帳" not in "".join(result.evidence) or "不用你轉帳" in "".join(result.evidence)
+    assert "照 LINE 通知的金額與方向" not in result.summary and result.key == f"2028-{phase}#1"
+    real = eth_run(eth_doc(phase=phase, year=2028), ETH_JAN)               # 正式機真倉照舊要人
+    assert real.needs_human
+    halted = eth_run(eth_doc(phase="halted", year=2028, account="demo"), ETH_JAN, host="dev")
+    assert halted.needs_human
+
+
 def test_eth_rebalance_closed_this_year_asks_for_the_app_check():
     result = eth_run(eth_doc(phase="closed", year=2028, outcome="completed"), ETH_JAN)
     assert result.state == ow.OBSERVED and result.key == "2028-closed-completed#1" and "幣安 App" in result.evidence[0]
@@ -2491,6 +2504,29 @@ class _EthRounds:
 
     def item(self, host):
         return ow.load_state(self.path)["items"][f"eth-rebalance-{host}"]
+
+
+def test_eth_rebalance_testnet_progress_notice_asks_for_nothing_but_the_real_ones_still_do(tmp_path):
+    """BLOCK-481-01: the message itself, not only the Result -- dev's in-progress step is a progress note (no 需要你確認, no
+    結案), a1's four steps, halted on both hosts and a closed year keep asking."""
+    jan = datetime(2028, 1, 2, tzinfo=timezone.utc)
+    rounds = _EthRounds(tmp_path / "dev")
+    rounds.files[("dev", ETH_DEV)] = eth_doc(phase="awaiting_transfer", year=2028, account="demo")
+    (text,) = rounds.run(jan)
+    assert "進度通知，不用你處理" in text and "不用你轉帳" in text
+    assert "需要你確認" not in text and "可以結案" not in text and "我再結案" not in text
+    assert rounds.item("dev")["notified_key"] == "observed:2028-awaiting_transfer#1" and rounds.item("dev")["acked_key"] is None
+    assert rounds.run(jan + timedelta(hours=1)) == []                                  # still deduplicated
+    for host, path, account, phase in [("a1", ETH_A1, "live", "awaiting_transfer"), ("a1", ETH_A1, "live", "halted"),
+                                       ("dev", ETH_DEV, "demo", "halted")]:
+        rounds = _EthRounds(tmp_path / f"{host}-{phase}")
+        rounds.files[(host, path)] = eth_doc(phase=phase, year=2028, account=account)
+        (text,) = rounds.run(jan)
+        assert "條件已到，需要你確認" in text and "進度通知" not in text
+    rounds = _EthRounds(tmp_path / "dev-closed")
+    rounds.files[("dev", ETH_DEV)] = eth_doc(phase="closed", year=2028, outcome="timed_out", account="demo")
+    (text,) = rounds.run(jan)
+    assert "條件已到，需要你確認" in text and "幣安 App" in text
 
 
 def test_eth_rebalance_a_host_that_fails_does_not_lose_the_other_hosts_first_sighting(tmp_path):
