@@ -1285,9 +1285,8 @@ def _eth_done_without_limit(rows):
     return {k for k, r in rows.items() if r["state"] == "done" and not r.get("limit")} - _ETH_DONE_WITHOUT_LIMIT
 
 
-def test_eth_dual_ema_is_live_except_rebalance_and_graceful_stop(registry, catalog):
-    """2026-12-19 起正式機真倉運行，12/20 查證後改已做。每年再平衡要有人建立 rebalance.json 才會執行
-    （my-crypto-bot eth_dual_ema/yearly.py），正式機還沒有那個檔案，所以它的 11 條通知仍是已完成、尚未上線。"""
+def test_eth_dual_ema_is_live_except_graceful_stop(registry, catalog):
+    """2026-12-19 起正式機真倉運行；每年再平衡 12/20 在正式機建立 rebalance.json 啟用。"""
     assert registry_problems(registry, catalog) == []
     assert registry["projects"]["eth-dual-ema"] == "ETH雙均線組合"
     assert registry["sources"]["eth-dual-ema"]["repo"] == "AI-for-column5/my-crypto-bot"
@@ -1295,22 +1294,17 @@ def test_eth_dual_ema_is_live_except_rebalance_and_graceful_stop(registry, catal
     assert [e["error_id"] for e in entries] == [f"ERR-{n}" for n in range(109, 154)]
     rows = project_rows(registry, "eth-dual-ema")
     assert len(rows) == 36 + 2 * (9 + 45)
-    rebalance = {f"{e['code']}:{aspect}" for e in entries if e["code"].startswith("ETH.REBALANCE_")
-                 for aspect in ("behaviour", "emits_event")}
-    assert len(rebalance) == 22
-    assert {k for k, r in rows.items() if r["state"] == "built"} == rebalance
-    assert all(rows[k]["phase"] == "eth-rebalance-enable" for k in rebalance)
+    assert "built" not in {r["state"] for r in rows.values()}
     for entry in entries:
         for aspect in ("behaviour", "emits_event"):
-            key = f"{entry['code']}:{aspect}"
-            assert key in rebalance or rows[key]["state"] == "done", key
+            assert rows[f"{entry['code']}:{aspect}"]["state"] == "done", f"{entry['code']}:{aspect}"
     # 停止處理還沒做（單元是跑完就結束的程式，沒有處理停止訊號）
     assert {k for k, r in rows.items() if r["state"] == "pending"} == {"capability:stop.graceful"}
     for row in (r for r in registry["catalog"] if r["code"].startswith("FLEET.OPS_")):
         assert rows[f"{row['code']}:behaviour"]["state"] == ("n/a" if row["code"] == "FLEET.OPS_CLOCK_DEGRADED" else "done"), row["code"]
     # 做完的格子要寫明 A1 上沒發生過什麼，不看查證日期
     assert _eth_done_without_limit(rows) == set()
-    assert "eth-3.6d" not in registry["phases"]
+    assert not {"eth-3.6d", "eth-rebalance-enable"} & set(registry["phases"])
     assert all(r.get("phase") != "eth-3.6d" for r in rows.values())
 
 

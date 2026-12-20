@@ -61,8 +61,7 @@
     "eth-3.6c": "ETH雙均線組合 3.6c：策略把事件與匯出檔寫出來、爭議與再平衡每天提醒、兩條線合成一份帳本狀態、通知用正式名稱",
     "eth-golive": "ETH雙均線組合：測試網演練與正式機部署（P4／P5），上線後才改已做",
     "eth-gaps": "ETH雙均線組合：和其他策略不一樣、上線前要逐項決定補做或不做的功能",
-    "meteor-delist": "競賽策略・流星版：偵測持倉的永續合約被排定下架（exchangeInfo 的結算日不是預設值）、提早平倉、不再新開倉並通知一次（f-116，2026-12-16 幣安公告 PNUT／LYN／GUA 後補）；程式在開發分支，正式機 A1 部署前不改已做",
-    "eth-rebalance-enable": "ETH雙均線組合每年再平衡：程式已在正式機，但帳戶的 rebalance.json 還沒建立（要有人在正式機執行 rebalance-create 啟用；判定期是每年 1/1～1/7 UTC），啟用後才改已做"
+    "meteor-delist": "競賽策略・流星版：偵測持倉的永續合約被排定下架（exchangeInfo 的結算日不是預設值）、提早平倉、不再新開倉並通知一次（f-116，2026-12-16 幣安公告 PNUT／LYN／GUA 後補）；程式在開發分支，正式機 A1 部署前不改已做"
   },
   "sources": {
     "momentum": {
@@ -3322,16 +3321,18 @@
       "code": "ETH.REBALANCE_TRANSFER_REQUEST",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance.py:630 在同一次寫入裡記下這則通知項目。"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance.py:630 在同一次寫入裡記下這則通知項目。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_request）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_request）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       }
     },
@@ -3339,16 +3340,18 @@
       "code": "ETH.REBALANCE_TRANSFER_MISMATCH",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance.py:666 在同一次寫入裡記下這則通知項目。"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance.py:666 在同一次寫入裡記下這則通知項目。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_mismatch）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_mismatch）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       }
     },
@@ -3356,16 +3359,18 @@
       "code": "ETH.REBALANCE_TRANSFER_ONE_SIDED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance.py:672 在同一次寫入裡記下這則通知項目。"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance.py:672 在同一次寫入裡記下這則通知項目。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_one_sided）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_one_sided）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       }
     },
@@ -3373,16 +3378,18 @@
       "code": "ETH.REBALANCE_TRANSFER_UNOBSERVED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance.py:467 在同一次寫入裡記下這則通知項目。"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance.py:467 在同一次寫入裡記下這則通知項目。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_unobserved）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_unobserved）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       }
     },
@@ -3390,16 +3397,18 @@
       "code": "ETH.REBALANCE_HALTED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance.py:402 在同一次寫入裡記下這則通知項目。"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance.py:402 在同一次寫入裡記下這則通知項目。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（halted）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（halted）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       }
     },
@@ -3407,16 +3416,18 @@
       "code": "ETH.REBALANCE_REFUSED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance.py:567 在同一次寫入裡記下這則通知項目。"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance.py:567 在同一次寫入裡記下這則通知項目。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（refused）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（refused）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       }
     },
@@ -3424,16 +3435,18 @@
       "code": "ETH.REBALANCE_ABANDONED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance.py:677 在同一次寫入裡記下這則通知項目。"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance.py:677 在同一次寫入裡記下這則通知項目。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起（abandoned）與 eth_dual_ema/rebalance_alerts.py:49（逾時結束）回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起（abandoned）與 eth_dual_ema/rebalance_alerts.py:49（逾時結束）回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       }
     },
@@ -3441,16 +3454,18 @@
       "code": "ETH.REBALANCE_NOT_JUDGED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance.py:497 以 NO_READING 結束今年並記 closed 通知項目。"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance.py:497 以 NO_READING 結束今年並記 closed 通知項目。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:49 年度因讀不到數值而沒判定時回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:49 年度因讀不到數值而沒判定時回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       }
     },
@@ -3458,16 +3473,18 @@
       "code": "ETH.REBALANCE_NO_FUNDS",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance.py:623 在同一次寫入裡記下這則通知項目。"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance.py:623 在同一次寫入裡記下這則通知項目。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起（no_funds）與 eth_dual_ema/rebalance_alerts.py:49（沒有可轉資金結束）回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:41 起（no_funds）與 eth_dual_ema/rebalance_alerts.py:49（沒有可轉資金結束）回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       }
     },
@@ -3475,16 +3492,18 @@
       "code": "ETH.REBALANCE_CLOSED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance.py:408 在同一次寫入裡記下這則通知項目。"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance.py:408 在同一次寫入裡記下這則通知項目。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:51 年度其餘的結束（含已完成）統一回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:51 年度其餘的結束（含已完成）統一回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       }
     },
@@ -3492,16 +3511,18 @@
       "code": "ETH.REBALANCE_STATE_LOST",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/yearly.py:139 把 RebalanceError 列為要人看的失敗；eth_dual_ema/rebalance.py:84 RebalanceLost。"
+          "state": "done",
+          "evidence": "eth_dual_ema/yearly.py:139 把 RebalanceError 列為要人看的失敗；eth_dual_ema/rebalance.py:84 RebalanceLost。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-rebalance-enable",
-          "evidence": "eth_dual_ema/rebalance_alerts.py:52 再平衡狀態遺失時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/rebalance_alerts.py:52 再平衡狀態遺失時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 台北 14:39 啟用，判定期在每年 1/1～1/7（UTC），啟用後還沒判定過，沒有實際觸發過。"
         }
       }
     },
@@ -3736,801 +3757,180 @@
   ],
   "recent_changes": [
     {
-      "kind": "cap",
-      "id": "latch.unified_model",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "latch.resume_tool",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "latch.consecutive_failure_counter",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "runtime.status_snapshot",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "reconcile.ledger_status",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "reconcile.google_status",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "repair_bot.detect_propose",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "repair_bot.verified_close",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "repair_bot.pause_brake",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "ops_export.writer",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "notify.line_first_notice",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "reconcile.funding_fee_sync",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "reconcile.google_projection_grace",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "docs.glossary_adopted",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "orders.single_send",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "ledger.trade_correction",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "reconcile.unrecorded_fill_handling",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "repair_bot.recurrence_escalation",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "notify.error_id",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "recovery.interrupted_order",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "reconcile.adopted_fills",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "projection.requeue_parked",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "google.close_whole_trade_entry",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "orders.step_rounding_decimal",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
       "kind": "rule",
-      "id": "FLEET.OPS_LEDGER_DIVERGED",
+      "id": "ETH.REBALANCE_TRANSFER_REQUEST",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "FLEET.OPS_GOOGLE_DIVERGED",
+      "id": "ETH.REBALANCE_TRANSFER_REQUEST",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "FLEET.OPS_RUNTIME_ALERT",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "FLEET.OPS_UNIT_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "FLEET.OPS_EXPORT_UNAVAILABLE",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "FLEET.OPS_STATUS_STALE",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "FLEET.PROJECTION_ORPHAN_CLOSE_PARKED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "FLEET.PROJECTION_TRADE_ID_CONFLICT_PARKED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.STATE_LOST",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.STATE_LOST",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "ETH.HEDGE_MODE",
+      "id": "ETH.REBALANCE_TRANSFER_MISMATCH",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "ETH.HEDGE_MODE",
+      "id": "ETH.REBALANCE_TRANSFER_MISMATCH",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "ETH.BAD_EXCHANGE_DATA",
+      "id": "ETH.REBALANCE_TRANSFER_ONE_SIDED",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "ETH.BAD_EXCHANGE_DATA",
+      "id": "ETH.REBALANCE_TRANSFER_ONE_SIDED",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "ETH.FOREIGN_POSITION",
+      "id": "ETH.REBALANCE_TRANSFER_UNOBSERVED",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "ETH.FOREIGN_POSITION",
+      "id": "ETH.REBALANCE_TRANSFER_UNOBSERVED",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "ETH.FOREIGN_ORDER",
+      "id": "ETH.REBALANCE_HALTED",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "ETH.FOREIGN_ORDER",
+      "id": "ETH.REBALANCE_HALTED",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "ETH.ORDER_OUTCOME_UNKNOWN",
+      "id": "ETH.REBALANCE_REFUSED",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "ETH.ORDER_OUTCOME_UNKNOWN",
+      "id": "ETH.REBALANCE_REFUSED",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "ETH.ORDER_NOT_TERMINAL",
+      "id": "ETH.REBALANCE_ABANDONED",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "ETH.ORDER_NOT_TERMINAL",
+      "id": "ETH.REBALANCE_ABANDONED",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "ETH.FILL_UNKNOWN",
+      "id": "ETH.REBALANCE_NOT_JUDGED",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "ETH.FILL_UNKNOWN",
+      "id": "ETH.REBALANCE_NOT_JUDGED",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "ETH.POSITION_MISMATCH",
+      "id": "ETH.REBALANCE_NO_FUNDS",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "ETH.POSITION_MISMATCH",
+      "id": "ETH.REBALANCE_NO_FUNDS",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "ETH.WRONG_MARGIN",
+      "id": "ETH.REBALANCE_CLOSED",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "ETH.WRONG_MARGIN",
+      "id": "ETH.REBALANCE_CLOSED",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "ETH.STOP_MISSING",
+      "id": "ETH.REBALANCE_STATE_LOST",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "ETH.STOP_MISSING",
+      "id": "ETH.REBALANCE_STATE_LOST",
       "type": "completed",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
       "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.STOP_OUTCOME_UNCLEAR",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.STOP_OUTCOME_UNCLEAR",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.STOP_UNRESOLVED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.STOP_UNRESOLVED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.LATE_ORDER",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.LATE_ORDER",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.CLOSE_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.CLOSE_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.DATA_MISSING",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.DATA_MISSING",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.OWNERSHIP_DISPUTE",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.OWNERSHIP_DISPUTE",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.UNPROTECTED_POSITION",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.UNPROTECTED_POSITION",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.STATE_WRITE_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.STATE_WRITE_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.ROUND_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.ROUND_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.LEDGER_WRITE_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.LEDGER_WRITE_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.OPEN_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.OPEN_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.FLAT_INSUFFICIENT",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.FLAT_INSUFFICIENT",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.WALLET_DIVERGED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.WALLET_DIVERGED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.WALLET_UNKNOWN",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.WALLET_UNKNOWN",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.INCOME_SYNC_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.INCOME_SYNC_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.SHEET_SYNC_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.SHEET_SYNC_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.FUNDING_SHEET_WRITE_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.FUNDING_SHEET_WRITE_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.UNRECORDED_FILL_CORRECTED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.UNRECORDED_FILL_CORRECTED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.UNRECORDED_FILL_UNRESOLVED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.UNRECORDED_FILL_UNRESOLVED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.VERIFIED_CLOSE_AUTO_REPAIRED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.VERIFIED_CLOSE_AUTO_REPAIRED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.VERIFIED_CLOSE_REPAIR_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.VERIFIED_CLOSE_REPAIR_FAILED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.VERIFIED_CLOSE_REPAIR_BLOCKED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.VERIFIED_CLOSE_REPAIR_BLOCKED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.VERIFIED_CLOSE_REPAIR_RECURRING",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.VERIFIED_CLOSE_REPAIR_RECURRING",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "cap",
-      "id": "ops_notify.export_relay_enabled",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "ops_notify.units_axis",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "google.sheet_id_registration",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
     }
   ]
 }
