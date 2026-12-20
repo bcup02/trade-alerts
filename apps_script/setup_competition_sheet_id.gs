@@ -5,8 +5,13 @@
  *
  * It adds sheet_id to the existing source and changes nothing else: the secret, the allowed actions and sheet_name (from
  * then on only a label) stay.  The only write is the one Script Property GOOGLE_LEDGER_V2_SOURCES, and everything that
- * can be checked is checked before it.  Running it again changes nothing.  While it runs, nobody else may edit the
- * Script Properties.  No secret is logged, and no service's own error message is passed on: it might quote one.
+ * can be checked is checked before it.  Running it again changes nothing.  No secret is logged, and no service's own
+ * error message is passed on: it might quote one.
+ *
+ * Operating condition: nobody edits the Script Properties by hand while it runs.  Properties have no compare-and-set,
+ * so an edit landing between the last re-read and the write would be overwritten; the script lock only holds off
+ * scripts that take it.  When the write itself fails, the property is read back and the outcome is stated as written,
+ * not written, or unknown.
  */
 const COMP_SHEET_ID_SETUP = {
   tab: '競賽策略',
@@ -79,11 +84,30 @@ function setupOnceCompetitionSheetId() {
       if (properties.getProperty(COMP_SHEET_ID_SETUP.registryProperty) !== raw) {
         throw refuse(COMP_SHEET_ID_SETUP.registryProperty + ' 在執行中被改過，沒有寫登記；確認沒有人在改之後再執行一次');
       }
-      properties.setProperty(COMP_SHEET_ID_SETUP.registryProperty, next);
+      try {
+        properties.setProperty(COMP_SHEET_ID_SETUP.registryProperty, next);
+      } catch (err) {
+        // the service may fail after it stored the value: say which it was, from the property itself
+        let now = null;
+        try {
+          now = properties.getProperty(COMP_SHEET_ID_SETUP.registryProperty);
+        } catch (again) {
+          now = null;
+        }
+        if (now !== next) {
+          throw refuse(now === raw
+            ? '寫入失敗，來源登記沒有改變；請再執行一次'
+            : '寫入結果不明：請到指令碼屬性人工核對 ' + COMP_SHEET_ID_SETUP.registryProperty + '，核對前不要重跑');
+        }
+      }
     }
 
     const done = {registration: changed ? 'written' : 'unchanged', source_id: COMP_SHEET_ID_SETUP.sourceId, sheet_id: sheetId};
-    Logger.log(JSON.stringify(done));
+    try {
+      Logger.log(JSON.stringify(done));
+    } catch (err) {
+      // the registration is already settled: a log that fails must not report it as not done
+    }
     return done;
   } catch (err) {
     if (err && err.compSetup) throw err;

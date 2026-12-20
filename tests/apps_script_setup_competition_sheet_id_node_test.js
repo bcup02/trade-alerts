@@ -29,7 +29,10 @@ function world({registry = PROD, tab = true} = {}) {
     })},
     PropertiesService: {getScriptProperties: () => ({
       getProperty: key => { act('getProperty', JSON.stringify(props)); return Object.prototype.hasOwnProperty.call(props, key) ? props[key] : null; },
-      setProperty: (key, value) => { act('setProperty', value); writes.push('set ' + key); props[key] = value; },
+      setProperty: (key, value) => {
+        act('setProperty', value); writes.push('set ' + key); props[key] = value;
+        act('afterWrite', value);                      // the service stored it and then failed
+      },
     })},
     Utilities: {newBlob: text => ({getBytes: () => Array.from(Buffer.from(text, 'utf8'))})},
     SpreadsheetApp: {getActiveSpreadsheet: () => book},
@@ -102,5 +105,31 @@ w = world();
 w.fail.releaseLock = true;
 assert.strictEqual(w.run().registration, 'written');
 assert.ok(!w.logs.join('').includes('zzleak'));
+
+// the write is stored but the service still fails: reported as written, because the property says so
+w = world();
+w.fail.afterWrite = true;
+assert.strictEqual(w.run().registration, 'written');
+assert.strictEqual(registryOf(w)[SOURCE].sheet_id, 4242);
+
+// the write is not stored: said so, and nothing changed
+w = world();
+w.fail.setProperty = true;
+assert.throws(() => w.run(), err => quiet(err) && err.message.includes('沒有改變'));
+assert.deepStrictEqual(registryOf(w), PROD);
+
+// it cannot be told: said so (the read back fails, or shows something else)
+for (const readBack of [() => { throw new Error('zzleak'); }, props => { props[REGISTRY] = '{}'; }]) {
+  w = world();
+  w.fail.setProperty = true;
+  let reads = 0;
+  w.during.getProperty = () => { reads += 1; if (reads === 3) readBack(w.props); };
+  assert.throws(() => w.run(), err => quiet(err) && err.message.includes('結果不明'));
+}
+
+// a log that fails after the write does not turn a written registration into an error
+w = world();
+w.context.Logger.log = () => { throw new Error('zzleak'); };
+assert.strictEqual(w.run().registration, 'written');
 
 console.log('apps_script_setup_competition_sheet_id ok');
