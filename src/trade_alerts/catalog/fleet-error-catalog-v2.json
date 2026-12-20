@@ -3175,9 +3175,9 @@
       "title": "成交送不上 Google 表",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/sheets.py:323",
-        "eth_dual_ema/sheets.py:325",
-        "eth_dual_ema/sheets.py:327"
+        "eth_dual_ema/sheets.py:373",
+        "eth_dual_ema/sheets.py:375",
+        "eth_dual_ema/sheets.py:377"
       ],
       "current": {
         "latch": null,

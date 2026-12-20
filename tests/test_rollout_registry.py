@@ -1289,7 +1289,7 @@ def _eth_done_without_limit(rows):
     return {k for k, r in rows.items() if r["state"] == "done" and not r.get("limit")} - _ETH_DONE_WITHOUT_LIMIT
 
 
-def test_eth_dual_ema_is_live_except_graceful_stop(registry, catalog):
+def test_eth_dual_ema_is_live_with_nothing_pending(registry, catalog):
     """2026-12-19 起正式機真倉運行；每年再平衡 12/20 在正式機建立 rebalance.json 啟用。"""
     assert registry_problems(registry, catalog) == []
     assert registry["projects"]["eth-dual-ema"] == "ETH雙均線組合"
@@ -1302,8 +1302,10 @@ def test_eth_dual_ema_is_live_except_graceful_stop(registry, catalog):
     for entry in entries:
         for aspect in ("behaviour", "emits_event"):
             assert rows[f"{entry['code']}:{aspect}"]["state"] == "done", f"{entry['code']}:{aspect}"
-    # 停止處理還沒做（單元是跑完就結束的程式，沒有處理停止訊號）
-    assert {k for k, r in rows.items() if r["state"] == "pending"} == {"capability:stop.graceful"}
+    # 停止訊號處理 2026-12-20 裝上 A1（my-crypto-bot #221）後沒有未做格子；A1 沒收到過停止訊號要寫明
+    assert not {k for k, r in rows.items() if r["state"] == "pending"}
+    stop = rows["capability:stop.graceful"]
+    assert stop["state"] == "done" and "沒有在執行中收到過停止訊號" in stop["limit"]
     for row in (r for r in registry["catalog"] if r["code"].startswith("FLEET.OPS_")):
         assert rows[f"{row['code']}:behaviour"]["state"] == ("n/a" if row["code"] == "FLEET.OPS_CLOCK_DEGRADED" else "done"), row["code"]
     # 做完的格子要寫明 A1 上沒發生過什麼，不看查證日期

@@ -3,7 +3,7 @@
  "commits": {
   "btc-competition": "b03c9aa2f16e93d384d120591dc5942c0458ae35",
   "trend-meteor": "67766cfc79589409b2bc585c14df0c5c3a7ee58c",
-  "eth-dual-ema": "719901b7c28cad0ade67e44d047121de0c1e24a7",
+  "eth-dual-ema": "5fe0722b1802bc8ef06abd0d5961eb7f518523b1",
   "ops-notify": "9b0a2dbf435ce44e406dee936b89c8215170949c"
  },
  "anchors": {
@@ -1225,19 +1225,19 @@
    }
   },
   "ERR-146": {
-   "eth_dual_ema/sheets.py:323": {
+   "eth_dual_ema/sheets.py:373": {
     "function": "_send",
     "line": "result.problem, result.urgent = f\"{what} was refused: {code}\", True",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/sheets.py:325": {
+   "eth_dual_ema/sheets.py:375": {
     "function": "_send",
     "line": "result.problem, result.urgent = f\"{what} cannot be sent until the setup is put right: {code}\", True",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/sheets.py:327": {
+   "eth_dual_ema/sheets.py:377": {
     "function": "_send",
     "line": "result.problem, result.urgent = f\"{what} has not arrived for over a day: {code}\", True",
     "nth": 1,
