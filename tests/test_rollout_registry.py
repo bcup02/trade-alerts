@@ -1133,16 +1133,14 @@ def test_a_pending_cell_that_says_the_code_is_on_development_names_what_is_still
     assert bad == []
 
 
-V11_STILL_PENDING = {
+V11_STILL_PENDING: set[str] = set(
     # 2026-11-19：流星版上 A1 後，時鐘軸確認是主機層級（改不適用）。2026-12-20「改好設定重啟才清」改不適用（沒有這一類暫停）；
-    # 剩這 1 項：要一筆真實的強平成交才能驗對帳。
-    "cap reconcile.adopted_fills",
-    # 下架偵測（MET.PERP_DELIST_EXIT）2026-12-20 上 A1 後是已做，不在這份清單
-}
+    # 同日停損成交對帳在開發機測試網實測相符（limit 寫明 A1 沒發生過），沒有剩下的未做格。
+)
 
 
 def test_the_v11_cells_that_are_still_pending_are_exactly_the_ones_not_written_or_not_decided(registry):
-    """V11 還剩的『未做』逐格點名（改了要有意識地改這份清單與對外說明）：其餘寫好的都是『已完成、尚未上線』。"""
+    """V11 還剩的『未做』逐格點名（改了要有意識地改這份清單與對外說明）：目前沒有。"""
     pending = {f"cap {c['id']}" for c in registry["capabilities"] if c["status"]["trend-meteor"]["state"] == "pending"}
     pending |= {f"{row['code']} {aspect}" for row in registry["catalog"] for aspect in ("behaviour", "emits_event")
                 if row[aspect].get("trend-meteor", {}).get("state") == "pending"}

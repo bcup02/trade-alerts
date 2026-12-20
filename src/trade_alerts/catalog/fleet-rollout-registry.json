@@ -1034,9 +1034,10 @@
           "reason": "競賽策略是現貨再平衡；2026-10-05 對 btc-bull-market-competition development ac99132 的 src 目錄做關鍵字搜尋（adopt、position_recovered），沒有找到接手交易所持倉的寫法，所以目前列為不適用。尚未逐行盤點全部帳本寫入路徑；之後若新增接手持倉的寫法要重審這一格。"
         },
         "trend-meteor": {
-          "state": "pending",
-          "phase": "meteor-unpause",
-          "reason": "流星版的盤中強平成交以 stop:<單號> 記帳（src/trend_meteor/ledger_sink.py）；共用庫對帳比對認不認得，要用一筆真實的強平成交驗證，A1 目前空手，還沒有可驗的強平成交。"
+          "state": "done",
+          "evidence": "停損成交以 source=intraday_stop、條件單實際成交單號記帳（src/trend_meteor/ledger_sink.py:269），對帳走共用庫 exchange_ledger_compare（src/trend_meteor/reconcile_compare.py:50）。2026-12-20 台北 23:07 在開發機測試網實測一筆 DOGE 空單停損成交（交易所兩筆成交、同一張單 2423286659，共 48540 張），帳本記入後對帳 RECONCILED、沒有未配對成交；A1 同版檔案、對帳單元每 15 分鐘在跑。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 還沒有發生過停損成交；實測在開發機測試網（停損價臨時調到現價附近）。這支策略沒有接手別人持倉的功能。"
         },
         "eth-dual-ema": {
           "state": "done",
@@ -3755,6 +3756,13 @@
     }
   ],
   "recent_changes": [
+    {
+      "kind": "cap",
+      "id": "reconcile.adopted_fills",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "2026-12-20 開發機測試網實測停損成交對帳相符，改已做"
+    },
     {
       "kind": "cap",
       "id": "stop.graceful",
