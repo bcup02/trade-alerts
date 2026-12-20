@@ -3739,9 +3739,9 @@
       "behaviour": {
         "trend-meteor": {
           "state": "done",
-          "evidence": "src/trend_meteor/execution.py:269 合約被排定下架就整腿提早平倉（reason delist_exit，:287 記下結算時間）；src/trend_meteor/executor.py:841 _note_delist_sent 記下平倉單的送單證據：交易所已確認收單（accepted），或送單結果不明（unknown，不代表交易所收到、更不代表已成交）。已在流星版正式機分支。",
+          "evidence": "src/trend_meteor/execution.py:269 合約被排定下架就整腿提早平倉（reason delist_exit，:287 記下結算時間）；src/trend_meteor/executor.py:841 _note_delist_sent 記下平倉單的送單證據：交易所已確認收單（accepted），或送單結果不明（unknown，不代表交易所收到、更不代表已成交）。已在流星版正式機分支。正式機上跑這段規劃的單元：守衛（src/trend_meteor/guard.py 的 run_rebalance(None) → src/trend_meteor/executor.py 的 plan，exit_delisting 預設開啟）與每日執行；只有暫停前補保護單的規劃（src/trend_meteor/executor.py:811）關掉它。",
           "verified_at": "2026-12-20",
-          "limit": "A1 2026-12-20 安裝 67766cf 後守衛、對帳、投資人快照各手動跑一輪成功，但沒有持倉的合約被排定下架過，下架偵測、提早平倉與事件只有自動測試驗證；結算當下交易所的實際行為沒有真資料。"
+          "limit": "A1 2026-12-20 台北 17:02 安裝 67766cf 後，守衛單元（每 15 分鐘，走同一段下架規劃）已跑過且成功；新版的每日執行單元還沒跑過（計時器已啟用，第一次是台北 12/21 08:10）。A1 沒有持倉的合約被排定下架過，提早平倉、送單證據與事件只有自動測試驗證；結算當下交易所的實際行為沒有真資料。"
         }
       },
       "emits_event": {
@@ -3749,7 +3749,7 @@
           "state": "done",
           "evidence": "src/trend_meteor/runner.py:377 flush_delist_events 每個「交易對:結算時間」只寫一次 R3 事件 PERP_DELIST_EXIT（:392），寫入失敗留到下一輪再試。已在流星版正式機分支。",
           "verified_at": "2026-12-20",
-          "limit": "A1 2026-12-20 安裝 67766cf 後守衛、對帳、投資人快照各手動跑一輪成功，但沒有持倉的合約被排定下架過，下架偵測、提早平倉與事件只有自動測試驗證；結算當下交易所的實際行為沒有真資料。"
+          "limit": "A1 2026-12-20 台北 17:02 安裝 67766cf 後，守衛單元（每 15 分鐘，走同一段下架規劃）已跑過且成功；新版的每日執行單元還沒跑過（計時器已啟用，第一次是台北 12/21 08:10）。A1 沒有持倉的合約被排定下架過，提早平倉、送單證據與事件只有自動測試驗證；結算當下交易所的實際行為沒有真資料。"
         }
       }
     }
