@@ -1,7 +1,7 @@
 {
  "note": "Written by scripts/verify_catalog_sources.py. commits: what each other repo was read at.",
  "commits": {
-  "btc-competition": "b03c9aa2f16e93d384d120591dc5942c0458ae35",
+  "btc-competition": "c883c185e1b6c379eb16891c2317deac39e4d64e",
   "trend-meteor": "67766cfc79589409b2bc585c14df0c5c3a7ee58c",
   "eth-dual-ema": "5fe0722b1802bc8ef06abd0d5961eb7f518523b1",
   "ops-notify": "9b0a2dbf435ce44e406dee936b89c8215170949c"
