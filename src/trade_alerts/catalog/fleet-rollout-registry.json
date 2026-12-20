@@ -91,7 +91,7 @@
     "eth-dual-ema": {
       "repo": "AI-for-column5/my-crypto-bot",
       "branch": "operations",
-      "commit": "bd8e3d6973e1bf4c193bdedb58178525018d98b3"
+      "commit": "5fe0722b1802bc8ef06abd0d5961eb7f518523b1"
     }
   },
   "capabilities": [
@@ -298,7 +298,7 @@
         },
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/status_merge.py:83 把兩條線的 ledger_status.json 合成通知目錄的一份（取最差、時間取較舊、被占用或沒產生這次報告的線算 UNKNOWN）；reconcile 指令結束時發布（eth_dual_ema/cli.py:763）。",
+          "evidence": "eth_dual_ema/status_merge.py:83 把兩條線的 ledger_status.json 合成通知目錄的一份（取最差、時間取較舊、被占用或沒產生這次報告的線算 UNKNOWN）；reconcile 指令結束時發布（eth_dual_ema/cli.py:779）。",
           "verified_at": "2026-12-20",
           "limit": "目前只讀到一致；不一致的情形沒有發生過。"
         }
@@ -333,7 +333,7 @@
         },
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "check-sheet 把兩條線帳本和同一分頁比，寫帳戶層級的 google_reconcile_status.json（eth_dual_ema/sheet_check.py）；再依固定格式驗證後放進通知目錄（eth_dual_ema/status_merge.py:194，指令端 eth_dual_ema/cli.py:630）。排程是 deploy/eth-dual-ema-check-sheet.timer。",
+          "evidence": "check-sheet 把兩條線帳本和同一分頁比，寫帳戶層級的 google_reconcile_status.json（eth_dual_ema/sheet_check.py）；再依固定格式驗證後放進通知目錄（eth_dual_ema/status_merge.py:194，指令端 eth_dual_ema/cli.py:646）。排程是 deploy/eth-dual-ema-check-sheet.timer。",
           "verified_at": "2026-12-20",
           "limit": "目前只讀到一致，且還沒有平倉列；不一致的情形沒有發生過。"
         }
@@ -448,7 +448,7 @@
         },
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "deploy/eth-dual-ema.env.example:36 的 ETH_DUAL_EMA_REPAIR_PAUSED 為真時，eth_dual_ema/repair.py:351 run_line 直接回傳：不讀帳本、不查交易所、不寫入。少記成交處理另有自己的開關（eth_dual_ema/cli.py:489 UNRECORDED_PAUSE）。",
+          "evidence": "deploy/eth-dual-ema.env.example:36 的 ETH_DUAL_EMA_REPAIR_PAUSED 為真時，eth_dual_ema/repair.py:351 run_line 直接回傳：不讀帳本、不查交易所、不寫入。少記成交處理另有自己的開關（eth_dual_ema/cli.py:505 UNRECORDED_PAUSE）。",
           "verified_at": "2026-12-20",
           "limit": "沒有在 A1 打開過暫停開關。"
         }
@@ -964,9 +964,10 @@
           "limit": "A1 的流星版單元沒有在執行中被停止過，收尾行為只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-golive",
-          "reason": "每次執行是跑完就結束的程式，沒有處理停止訊號；送單前先存意圖，單元的停止時限在部署時決定。"
+          "state": "done",
+          "evidence": "eth_dual_ema/graceful_stop.py:20 held_off 收到 SIGTERM／SIGINT 只記下來；eth_dual_ema/cli.py:127 唯一會下單的 run 指令包在裡面；deploy/eth-dual-ema-run.service TimeoutStopSec=600。AI-for-column5/my-crypto-bot PR #221。2026-12-20 台北 22:32 安裝 A1（5fe0722），22:45 首輪成功。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 沒有在執行中收到過停止訊號；停止行為只在開發機用臨時服務實測（停止指令送出後程式收到訊號、跑完才結束）與自動測試。超過 600 秒、SIGKILL、斷電攔不到；不下單的指令沒有攔截。"
         }
       }
     },
@@ -1117,7 +1118,7 @@
         },
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/cli.py:446 requeue-sheet 指令（要人在終端機確認、只寫本機送表佇列）呼叫 eth_dual_ema/sheets.py:279 requeue，用共用庫 requeue_rejected_projection_intents（eth_dual_ema/sheets.py:297）依原順序重新排入被退回的列；已送達或還在排隊的不動。",
+          "evidence": "eth_dual_ema/cli.py:462 requeue-sheet 指令（要人在終端機確認、只寫本機送表佇列）呼叫 eth_dual_ema/sheets.py:279 requeue，用共用庫 requeue_rejected_projection_intents（eth_dual_ema/sheets.py:297）依原順序重新排入被退回的列；已送達或還在排隊的不動。",
           "verified_at": "2026-12-20",
           "limit": "沒有停放過的列，指令沒有用過。"
         }
@@ -3754,6 +3755,13 @@
     }
   ],
   "recent_changes": [
+    {
+      "kind": "cap",
+      "id": "stop.graceful",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-20 裝上停止訊號處理，改已做"
+    },
     {
       "kind": "cap",
       "id": "latch.restart_only_clear",
