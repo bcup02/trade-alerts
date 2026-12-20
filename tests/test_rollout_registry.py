@@ -403,11 +403,15 @@ def test_rollout_page_groups_items_by_whether_any_cell_is_pending_or_built(regis
 
 
 def _first_built_cap(reg):
+    """A built capability cell to test with, made from the first done one in ``reg`` (which this mutates): the shipped
+    registry need not have any capability waiting for a deployment."""
     for capability in reg["capabilities"]:
         for project, status in capability["status"].items():
-            if status["state"] == "built":
-                return capability, project, status
-    raise AssertionError("fixture has no built cell")
+            if project in ACTIVE_PROJECTS and status["state"] == "done":
+                built = {"state": "built", "evidence": status["evidence"], "phase": next(iter(reg["phases"]))}
+                capability["status"][project] = built
+                return capability, project, built
+    raise AssertionError("fixture has no done cell")
 
 
 def test_built_cell_needs_evidence_and_a_registered_phase(registry, catalog):
@@ -427,6 +431,7 @@ def test_built_cell_needs_evidence_and_a_registered_phase(registry, catalog):
 def test_a_built_cell_never_counts_as_done_on_the_page(registry, catalog):
     """已完成未上線的格子在頁面是自己一類：點是 built、項目 stage 不是 done；只有每一格都是已做或不適用才算已完成。"""
     render_guides = _render_guides()
+    registry = copy.deepcopy(registry)
     capability, project, _ = _first_built_cap(registry)
     item = {i["anchor"]: i for i in render_guides.rollout_items(catalog, registry)}[f"cap-{capability['id']}"]
     assert item["dots"][project] == "built" and item["stage"] in ("built", "pending") and item["complete"] is False
@@ -1272,33 +1277,27 @@ def test_every_ops_notify_status_rule_is_not_applicable_for_emits_event_in_every
         assert {p: c["state"] for p, c in row["emits_event"].items()} == {p: "n/a" for p in row["emits_event"]}, row["code"]
 
 
-def test_eth_dual_ema_has_its_column_and_nothing_in_it_is_live(registry, catalog):
-    """v0.30.58（進度頁 3.6b）：欄位、sources、39 條 ETH. 條目一起補上。程式只在開發分支，所以沒有任何一格是已做。
-    3.6c 之後策略已把事件與匯出檔寫出來（開發分支），事件格是「已建好」；維運通知還沒接，所以通知相關格仍是未做。"""
+def test_eth_dual_ema_is_live_except_graceful_stop(registry, catalog):
+    """v0.30.58（進度頁 3.6b）：欄位、sources、39 條 ETH. 條目一起補上。2026-12-19 起正式機真倉運行，12/20 查證後改已做。"""
     assert registry_problems(registry, catalog) == []
     assert registry["projects"]["eth-dual-ema"] == "ETH雙均線組合"
     assert registry["sources"]["eth-dual-ema"]["repo"] == "AI-for-column5/my-crypto-bot"
     entries = [e for e in catalog["entries"] if e["project"] == "eth-dual-ema"]
     assert [e["error_id"] for e in entries] == [f"ERR-{n}" for n in range(109, 154)]
     rows = project_rows(registry, "eth-dual-ema")
-    assert len(rows) == 36 + 2 * (9 + 45) and "done" not in {r["state"] for r in rows.values()}
-    # 2026-12-16：少記成交處理（#211）與修復帳本（#213／#215）已合併到 my-crypto-bot 開發分支，這六條也是「已完成、尚未上線」
+    assert len(rows) == 36 + 2 * (9 + 45) and "built" not in {r["state"] for r in rows.values()}
     for entry in entries:
-        assert rows[f"{entry['code']}:behaviour"]["state"] == "built", entry["code"]
-        assert rows[f"{entry['code']}:emits_event"]["state"] == "built", entry["code"]
-    for key in ("capability:ops_notify.export_relay_enabled", "capability:ops_notify.units_axis"):
-        assert rows[key]["state"] == "pending", key
-    for key in ("capability:repair_bot.verified_close", "capability:repair_bot.detect_propose", "capability:repair_bot.pause_brake",
-                "capability:repair_bot.recurrence_escalation", "capability:reconcile.unrecorded_fill_handling",
-                "capability:ledger.trade_correction", "capability:projection.requeue_parked"):
-        assert rows[key]["state"] == "built", key
-    for key in ("capability:ops_export.writer", "capability:reconcile.ledger_status", "capability:docs.glossary_adopted",
-                "capability:notify.line_first_notice", "capability:notify.error_id", "capability:runtime.status_snapshot"):
-        assert rows[key]["state"] == "built", key
-    # 3.6d-5：維運通知的目標寫好了（ops-notify 開發分支），讀狀態檔的 FLEET.OPS_* 是已建好；時鐘是主機層級、不適用；
-    # 「維運通知要不要轉送／盯哪些單元」是主機環境檔的部署狀態，兩台都還沒裝，所以仍是未做、等上線。
+        assert rows[f"{entry['code']}:behaviour"]["state"] == "done", entry["code"]
+        assert rows[f"{entry['code']}:emits_event"]["state"] == "done", entry["code"]
+    # 只剩停止處理還沒做（單元是跑完就結束的程式，沒有處理停止訊號）
+    assert {k for k, r in rows.items() if r["state"] == "pending"} == {"capability:stop.graceful"}
     for row in (r for r in registry["catalog"] if r["code"].startswith("FLEET.OPS_")):
-        assert rows[f"{row['code']}:behaviour"]["state"] == ("n/a" if row["code"] == "FLEET.OPS_CLOCK_DEGRADED" else "built"), row["code"]
+        assert rows[f"{row['code']}:behaviour"]["state"] == ("n/a" if row["code"] == "FLEET.OPS_CLOCK_DEGRADED" else "done"), row["code"]
+    # 做完的格子要寫明 A1 上沒發生過什麼
+    missing = {k for k, r in rows.items() if r["state"] == "done" and not r.get("limit")}
+    assert missing <= {"capability:docs.glossary_adopted", "capability:orders.step_rounding_decimal",
+                       "capability:projection.park_unconfirmed_correction", "capability:reconcile.pending_age_cap"} | {
+        k for k, r in rows.items() if r.get("verified_at") != "2026-12-20"}, missing
     assert "eth-3.6d" not in registry["phases"]
     assert all(r.get("phase") != "eth-3.6d" for r in rows.values())
 
