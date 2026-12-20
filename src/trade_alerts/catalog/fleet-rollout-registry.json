@@ -1,7 +1,7 @@
 {
   "registry_version": "fleet-rollout-registry/v1",
   "catalog_version": "fleet-error-catalog/v2",
-  "updated_at": "2026-12-16",
+  "updated_at": "2026-12-20",
   "note": "Which fleet capability each strategy actually has. A capability or catalog behaviour that a strategy does not have yet must be listed here as pending (with the phase it lands in and why) or n/a (with why) -- CI fails otherwise. Seeded 2026-09-18 from a read of all four repos. 'done' means present on the branch the live host deploys from (sources: operations), not merely merged to development or running on the dev host; file:line evidence refers to the commit recorded in sources. The human page docs/guides/fleet-rollout-register.html is generated from this file. A pending cell that waits for a deployment names the commit it waits for (awaits_commit); the observation watch flags it once A1 runs that commit (docs/observation-watch.md). A done cell's evidence is what the code does with its file:line citations (max 700 characters); verified_at is the date of the last check against A1, limit is one sentence on what the claim does not show; the long A1 verification text lives in docs/registry-a1-checks.json. Retired projects (trade_alerts.rollout_registry.RETIRED_PROJECTS: 舊趨勢策略, 動能策略 and 舊加密策略) keep their existing cells and own rows as evidence but get no column on the rollout register page, and a new capability or FLEET.* row need not fill their cell.",
   "projects": {
     "momentum": "動能策略（已停用）",
@@ -61,7 +61,8 @@
     "eth-3.6c": "ETH雙均線組合 3.6c：策略把事件與匯出檔寫出來、爭議與再平衡每天提醒、兩條線合成一份帳本狀態、通知用正式名稱",
     "eth-golive": "ETH雙均線組合：測試網演練與正式機部署（P4／P5），上線後才改已做",
     "eth-gaps": "ETH雙均線組合：和其他策略不一樣、上線前要逐項決定補做或不做的功能",
-    "meteor-delist": "競賽策略・流星版：偵測持倉的永續合約被排定下架（exchangeInfo 的結算日不是預設值）、提早平倉、不再新開倉並通知一次（f-116，2026-12-16 幣安公告 PNUT／LYN／GUA 後補）；程式在開發分支，正式機 A1 部署前不改已做"
+    "meteor-delist": "競賽策略・流星版：偵測持倉的永續合約被排定下架（exchangeInfo 的結算日不是預設值）、提早平倉、不再新開倉並通知一次（f-116，2026-12-16 幣安公告 PNUT／LYN／GUA 後補）；程式在開發分支，正式機 A1 部署前不改已做",
+    "eth-rebalance-enable": "ETH雙均線組合每年再平衡：程式已在正式機，但帳戶的 rebalance.json 還沒建立（要有人在正式機執行 rebalance-create 啟用；判定期是每年 1/1～1/7 UTC），啟用後才改已做"
   },
   "sources": {
     "momentum": {
@@ -92,7 +93,7 @@
     "eth-dual-ema": {
       "repo": "AI-for-column5/my-crypto-bot",
       "branch": "operations",
-      "commit": "93039e578740fff2d63f6e5f2bb8c953972230fa"
+      "commit": "bd8e3d6973e1bf4c193bdedb58178525018d98b3"
     }
   },
   "capabilities": [
@@ -124,9 +125,10 @@
           "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/state.py:266 Halted.latch 用共用庫 build_safe_halt 組出共用欄位（原因碼、證據含線名與起始毫秒、確認碼），狀態檔存的就是這個格式（eth_dual_ema/state.py:431）；解除時 eth_dual_ema/exits.py:99 用 check_confirmation 比對確認碼，清除記錄 eth_dual_ema/store.py:182 寫共用的 safe_halt_cleared 欄位。已合併到開發分支；兩台主機都還沒裝。"
+          "state": "done",
+          "evidence": "eth_dual_ema/state.py:266 Halted.latch 用共用庫 build_safe_halt 組出共用欄位（原因碼、證據含線名與起始毫秒、確認碼），狀態檔存的就是這個格式（eth_dual_ema/state.py:431）；解除時 eth_dual_ema/exits.py:99 用 check_confirmation 比對確認碼，清除記錄 eth_dual_ema/store.py:182 寫共用的 safe_halt_cleared 欄位。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，沒有發生過暫停。"
         }
       }
     },
@@ -158,9 +160,10 @@
           "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/exits.py:91 resume：只能在終端機由人執行，先顯示現況、輸入確認字樣，拿到鎖後狀態有變就拒絕，每一項現場重驗。"
+          "state": "done",
+          "evidence": "eth_dual_ema/exits.py:94 resume：只能在終端機由人執行，先顯示現況、輸入確認字樣，拿到鎖後狀態有變就拒絕，每一項現場重驗。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，沒有發生過暫停，解除工具在 A1 沒有用過。"
         }
       }
     },
@@ -227,9 +230,10 @@
           "limit": "A1 每日單元已解除暫停並每天正常執行（最近一輪 12/16 台北 08:11 成功），但這個狀況 A1 沒有發生過，路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "平倉失敗累計 4 次才暫停（eth_dual_ema/executor.py:36），抓不到日線累計 3 個日期才暫停（eth_dual_ema/executor.py:39）；其他不明狀況一次就停。"
+          "state": "done",
+          "evidence": "平倉失敗累計 4 次才暫停（eth_dual_ema/executor.py:36），抓不到日線累計 3 個日期才暫停（eth_dual_ema/executor.py:39）；其他不明狀況一次就停。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，沒有發生過需要累計的失敗。"
         }
       }
     },
@@ -261,9 +265,10 @@
           "limit": "2026-12-16 台北查 A1 的運行心跳檔：讀數是 HEALTHY（每日單元 12/16 台北 08:11 寫的心跳，每日計時器已於 11/21 解除暫停）；ERROR 與安全暫停時的讀數沒發生過。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/snapshot.py:468 投資人快照寫兩條線合併的 strategy.runtime_status，publish-snapshot 每 5 分鐘寫一次（deploy/eth-dual-ema-publish-snapshot.timer）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84，開發分支）的運行狀態軸讀它。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
+          "state": "done",
+          "evidence": "eth_dual_ema/snapshot.py:474 投資人快照寫兩條線合併的 strategy.runtime_status，publish-snapshot 每 5 分鐘寫一次（deploy/eth-dual-ema-publish-snapshot.timer）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84）的運行狀態軸讀它。",
+          "verified_at": "2026-12-20",
+          "limit": "維運通知讀到運行狀態正常；暫停與異常的狀態在 A1 沒有出現過。"
         }
       }
     },
@@ -295,9 +300,10 @@
           "limit": "A1 流星版帳本目前沒有真倉交易，對帳只驗過空帳本；有交易之後的比對只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/status_merge.py:83 把兩條線的 ledger_status.json 合成通知目錄的一份（取最差、時間取較舊、被占用或沒產生這次報告的線算 UNKNOWN）；reconcile 指令結束時發布（eth_dual_ema/cli.py:606）。"
+          "state": "done",
+          "evidence": "eth_dual_ema/status_merge.py:83 把兩條線的 ledger_status.json 合成通知目錄的一份（取最差、時間取較舊、被占用或沒產生這次報告的線算 UNKNOWN）；reconcile 指令結束時發布（eth_dual_ema/cli.py:763）。",
+          "verified_at": "2026-12-20",
+          "limit": "目前只讀到一致；不一致的情形沒有發生過。"
         }
       }
     },
@@ -329,9 +335,10 @@
           "limit": "A1 流星版帳本目前沒有真倉交易，一致是「沒交易＝一致」（共用庫 v0.30.48）；有交易之後的比對只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "check-sheet 把兩條線帳本和同一分頁比，寫帳戶層級的 google_reconcile_status.json（eth_dual_ema/sheet_check.py）；再依固定格式驗證後放進通知目錄（eth_dual_ema/status_merge.py:187，指令端 eth_dual_ema/cli.py:473）。還沒有排程。"
+          "state": "done",
+          "evidence": "check-sheet 把兩條線帳本和同一分頁比，寫帳戶層級的 google_reconcile_status.json（eth_dual_ema/sheet_check.py）；再依固定格式驗證後放進通知目錄（eth_dual_ema/status_merge.py:194，指令端 eth_dual_ema/cli.py:630）。排程是 deploy/eth-dual-ema-check-sheet.timer。",
+          "verified_at": "2026-12-20",
+          "limit": "目前只讀到一致，且還沒有平倉列；不一致的情形沒有發生過。"
         }
       }
     },
@@ -365,9 +372,10 @@
           "limit": "A1 修復單元每 15 分鐘正常跑完，但還沒遇過漏記平倉或未記帳成交，這條路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/repair.py:346 run_line 每輪（deploy/eth-dual-ema-repair-ledger.timer）找出交易所有成交而帳本沒記的平倉，共用修復執行器的規則；證據不全就停手並開請求（eth_dual_ema/repair.py:262 _block），不亂寫。已合併到開發分支；兩台主機都還沒裝這個計時器。"
+          "state": "done",
+          "evidence": "eth_dual_ema/repair.py:346 run_line 每輪（deploy/eth-dual-ema-repair-ledger.timer）找出交易所有成交而帳本沒記的平倉，共用修復執行器的規則；證據不全就停手並開請求（eth_dual_ema/repair.py:262 _block），不亂寫。",
+          "verified_at": "2026-12-20",
+          "limit": "計時器在跑；沒有遇過漏記的平倉。"
         }
       }
     },
@@ -405,9 +413,10 @@
           "limit": "A1 修復單元每 15 分鐘正常跑完，但還沒遇過漏記平倉或未記帳成交，這條路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/repair.py:183 照交易所成交把漏記平倉直接補進帳本並寫自動補記事件；失敗累計後升格（eth_dual_ema/repair.py:249、:253），一輪一筆。已合併到開發分支；兩台主機都還沒裝。"
+          "state": "done",
+          "evidence": "eth_dual_ema/repair.py:183 照交易所成交把漏記平倉直接補進帳本並寫自動補記事件；失敗累計後升格（eth_dual_ema/repair.py:249、:253），一輪一筆。",
+          "verified_at": "2026-12-20",
+          "limit": "沒有遇過漏記的平倉，沒有實際補記過。"
         }
       }
     },
@@ -441,9 +450,10 @@
           "limit": "A1 沒有按過這個停用開關，只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "deploy/eth-dual-ema.env.example:36 的 ETH_DUAL_EMA_REPAIR_PAUSED 為真時，eth_dual_ema/repair.py:351 run_line 直接回傳：不讀帳本、不查交易所、不寫入。少記成交處理另有自己的開關（eth_dual_ema/cli.py:489 UNRECORDED_PAUSE）。已合併到開發分支；兩台主機都還沒裝。"
+          "state": "done",
+          "evidence": "deploy/eth-dual-ema.env.example:36 的 ETH_DUAL_EMA_REPAIR_PAUSED 為真時，eth_dual_ema/repair.py:351 run_line 直接回傳：不讀帳本、不查交易所、不寫入。少記成交處理另有自己的開關（eth_dual_ema/cli.py:489 UNRECORDED_PAUSE）。",
+          "verified_at": "2026-12-20",
+          "limit": "沒有在 A1 打開過暫停開關。"
         }
       }
     },
@@ -476,9 +486,10 @@
           "verified_at": "2026-11-19"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:541 把事件日誌轉成 ops_export.json（共用庫 write_ops_export）；每個指令與每輪結束時呼叫，之後由維運通知讀（3.6d 接線）。"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:541 把事件日誌轉成 ops_export.json（共用庫 write_ops_export）；每個指令與每輪結束時呼叫，由維運通知讀。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 上只匯出過啟用前的啟動失敗事件。"
         }
       }
     },
@@ -511,9 +522,10 @@
           "limit": "A1 流星版還沒有送出過通知，LINE 第一則真實通知另列一格。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-golive",
-          "reason": "維運通知已有這支的目標與打開匯出轉送的設定寫法（ops-notify 的設定範例，bcup02/ops-notify PR #84），但兩台主機都還沒裝這支、環境檔沒打開；這格是部署狀態，裝好並打開後才改。"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:559 重建匯出檔；A1 的維運通知已設這支的匯出目錄並打開匯出轉送（設定寫法見 bcup02/ops-notify PR #84），匯出檔軸讀到正常。",
+          "verified_at": "2026-12-20",
+          "limit": "匯出轉送打開後，真倉還沒有事件實際轉送到手機。"
         }
       }
     },
@@ -548,9 +560,10 @@
           "limit": "A1 還沒有任何一則真實的流星版策略通知送出，第一則要等真實事件。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "事件寫進 fleet_event_log.jsonl，每個指令與每輪結束時轉成 ops_export.json（eth_dual_ema/alerts.py:559 write_ops_export）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84，開發分支）讀匯出檔轉送。兩台都還沒裝，沒有送出過任何通知，LINE 第一則沒有驗過。"
+          "state": "done",
+          "evidence": "事件寫進 fleet_event_log.jsonl，每個指令與每輪結束時轉成 ops_export.json（eth_dual_ema/alerts.py:559 write_ops_export）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84）讀匯出檔轉送。",
+          "verified_at": "2026-12-20",
+          "limit": "匯出檔轉送已打開；真倉上線後沒有發出過事件通知，手機上沒有驗過。"
         }
       }
     },
@@ -613,9 +626,10 @@
           "limit": "A1 這些單元沒有失敗過，失敗告警路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-golive",
-          "reason": "服務單元與計時器已寫好（deploy/eth-dual-ema-run.service 等，安裝腳本 deploy/install_eth_dual_ema.sh），維運通知要盯哪些單元寫在設定範例（ops-notify 的設定範例，bcup02/ops-notify PR #84：run 與 publish-snapshot 兩個）；兩台都還沒裝、環境檔沒設。這格是部署狀態，裝好並設定後才改。"
+          "state": "done",
+          "evidence": "A1 的維運通知盯 deploy/eth-dual-ema-run.service 與 deploy/eth-dual-ema-publish-snapshot.service，主單元是 deploy/eth-dual-ema-run.timer（設定寫法見 bcup02/ops-notify PR #84），服務單元軸讀到正常。",
+          "verified_at": "2026-12-20",
+          "limit": "單元失敗的告警在 A1 沒有實際觸發過。"
         }
       }
     },
@@ -653,9 +667,10 @@
           "limit": "第一次同步補進了同帳戶舊趨勢策略的 14 筆歷史資金費（合計 −0.388 USDT）；之後的資金費要有持倉才會產生。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/income.py:179 抄收益紀錄，eth_dual_ema/funding_sheet.py:220 把兩條線資金費合計寫進帳戶餘額總表。還沒有排程。"
+          "state": "done",
+          "evidence": "eth_dual_ema/income.py:179 抄收益紀錄，eth_dual_ema/funding_sheet.py:229 把兩條線資金費合計寫進帳戶餘額總表。排程是 deploy/eth-dual-ema-sync-funding.timer。",
+          "verified_at": "2026-12-20",
+          "limit": "資金費合計已寫入帳戶餘額總表分頁；寫入失敗的情形沒有發生過。"
         }
       }
     },
@@ -691,9 +706,10 @@
           "limit": "A1 還沒有交易，寬限路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "帳本對 Google 表用共用庫比對，一小時內的新成交算還沒上表（eth_dual_ema/sheet_check.py）。"
+          "state": "done",
+          "evidence": "帳本對 Google 表用共用庫比對，一小時內的新成交算還沒上表（eth_dual_ema/sheet_check.py）。",
+          "verified_at": "2026-12-20",
+          "limit": "上線後只有兩筆開倉列，沒有遇過寬限時間內的不一致。"
         }
       }
     },
@@ -724,9 +740,10 @@
           "verified_at": "2026-11-19"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "通知與查帳文字都用「ETH雙均線組合」（eth_dual_ema/alerts.py:52、eth_dual_ema/notices.py:33）。"
+          "state": "done",
+          "evidence": "通知與查帳文字都用「ETH雙均線組合」（eth_dual_ema/alerts.py:52、eth_dual_ema/notices.py:35）。",
+          "verified_at": "2026-12-20",
+          "limit": "只查了程式裡的通知與查帳文字，沒有逐則核對實際送到手機的內容。"
         }
       }
     },
@@ -758,9 +775,10 @@
           "limit": "A1 部署後還沒有任何真單（主網下單路徑沒實跑過），結果不明的路徑只有測試驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:943 先存意圖再送一次；結果不明留著查，不重送。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:971 先存意圖再送一次；結果不明留著查，不重送。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，兩筆開倉一次成交；下單結果不明沒有發生過。"
         }
       }
     },
@@ -794,9 +812,10 @@
           "limit": "A1 還沒有需要更正的交易，這條路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/correct.py:146 用共用庫 build_trade_correction 從交易所成交算更正列、只追加；讀帳本處都認得：eth_dual_ema/ledger.py:260 effective 套用更正（投資人快照 eth_dual_ema/snapshot.py:365 用它）、eth_dual_ema/ledger.py:224 restated_orders 讓對帳與查詢把被更正的單號算作已記錄（eth_dual_ema/query.py:35）、eth_dual_ema/sheets.py:141 更正列排入 Google 表投影。已合併到開發分支；兩台主機都還沒裝。"
+          "state": "done",
+          "evidence": "eth_dual_ema/correct.py:146 用共用庫 build_trade_correction 從交易所成交算更正列、只追加；讀帳本處都認得：eth_dual_ema/ledger.py:260 effective 套用更正（投資人快照 eth_dual_ema/snapshot.py:365 用它）、eth_dual_ema/ledger.py:224 restated_orders 讓對帳與查詢把被更正的單號算作已記錄（eth_dual_ema/query.py:35）、eth_dual_ema/sheets.py:141 更正列排入 Google 表投影。",
+          "verified_at": "2026-12-20",
+          "limit": "沒有做過更正。"
         }
       }
     },
@@ -831,9 +850,10 @@
           "limit": "A1 修復單元每 15 分鐘正常跑完，但還沒遇過漏記平倉或未記帳成交，這條路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/unrecorded.py:92 run_line 每條線持該線的鎖，呼叫共用處理程式 run_unrecorded_fill_round（:120）：確定是自己重複送單且已平倉才追加帳本更正，其餘開請求通知人（只通知一次）；單元 deploy/eth-dual-ema-unrecorded-fill.timer。已合併到開發分支；兩台主機都還沒裝。"
+          "state": "done",
+          "evidence": "eth_dual_ema/unrecorded.py:92 run_line 每條線持該線的鎖，呼叫共用處理程式 run_unrecorded_fill_round（:120）：確定是自己重複送單且已平倉才追加帳本更正，其餘開請求通知人（只通知一次）；單元 deploy/eth-dual-ema-unrecorded-fill.timer。",
+          "verified_at": "2026-12-20",
+          "limit": "沒有遇過帳本沒有的交易所成交。"
         }
       }
     },
@@ -871,9 +891,10 @@
           "limit": "A1 修復單元每 15 分鐘正常跑完，但還沒遇過漏記平倉或未記帳成交，這條路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/repair.py:328 _check_recurring 每輪（run 結束時一定執行）用共用庫的規則判斷「7 天內自動補記達 2 次」，達到就寫一次升格事件（VERIFIED_CLOSE_REPAIR_RECURRING）。已合併到開發分支；兩台主機都還沒裝。"
+          "state": "done",
+          "evidence": "eth_dual_ema/repair.py:328 _check_recurring 每輪（run 結束時一定執行）用共用庫的規則判斷「7 天內自動補記達 2 次」，達到就寫一次升格事件（VERIFIED_CLOSE_REPAIR_RECURRING）。",
+          "verified_at": "2026-12-20",
+          "limit": "沒有遇過自動補記。"
         }
       }
     },
@@ -910,9 +931,10 @@
           "limit": "A1 還沒有任何一則真實的流星版策略通知送出，附編號的路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "事件帶完整錯誤代碼（ETH.*），匯出檔由共用庫 build_ops_export／write_ops_export 產生（eth_dual_ema/alerts.py:559），通知第一行的【ERR-編號】＋標題由共用庫依錯誤清單組出；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84，開發分支）讀匯出檔。還沒有送出過，手機上沒驗過。"
+          "state": "done",
+          "evidence": "事件帶完整錯誤代碼（ETH.*），匯出檔由共用庫 build_ops_export／write_ops_export 產生（eth_dual_ema/alerts.py:559），通知第一行的【ERR-編號】＋標題由共用庫依錯誤清單組出；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84）讀匯出檔。",
+          "verified_at": "2026-12-20",
+          "limit": "真倉上線後沒有送出過事件通知，手機上沒有驗過。"
         }
       }
     },
@@ -981,9 +1003,10 @@
           "limit": "A1 沒有發生過被中斷的下單，重啟結清只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:955 送單前存意圖，重啟後下一輪用同一個自訂編號結清。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:983 送單前存意圖；eth_dual_ema/executor.py:377 下一輪用同一個自訂編號向交易所查詢，查不到超過寬限時間就安全暫停、不重送（eth_dual_ema/executor.py:381）。",
+          "verified_at": "2026-12-20",
+          "limit": "沒有發生過送單中斷。"
         }
       }
     },
@@ -1018,9 +1041,10 @@
           "reason": "流星版的盤中強平成交以 stop:<單號> 記帳（src/trend_meteor/ledger_sink.py）；共用庫對帳比對認不認得，要用一筆真實的強平成交驗證，A1 目前空手，還沒有可驗的強平成交。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "停損觸發的成交以停損出場入帳（eth_dual_ema/executor.py:598），對帳逐張訂單比（eth_dual_ema/reconcile.py）；這支沒有接手別人倉位的功能。"
+          "state": "done",
+          "evidence": "停損觸發的成交以停損出場入帳（eth_dual_ema/executor.py:606），對帳逐張訂單比（eth_dual_ema/reconcile.py）；這支沒有接手別人倉位的功能。",
+          "verified_at": "2026-12-20",
+          "limit": "停損還沒有觸發過。"
         }
       }
     },
@@ -1095,9 +1119,10 @@
           "limit": "A1 沒有停放的項目，工具沒用過，只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/cli.py:446 requeue-sheet 指令（要人在終端機確認、只寫本機送表佇列）呼叫 eth_dual_ema/sheets.py:279 requeue，用共用庫 requeue_rejected_projection_intents（eth_dual_ema/sheets.py:297）依原順序重新排入被退回的列；已送達或還在排隊的不動。已合併到開發分支；兩台主機都還沒裝。"
+          "state": "done",
+          "evidence": "eth_dual_ema/cli.py:446 requeue-sheet 指令（要人在終端機確認、只寫本機送表佇列）呼叫 eth_dual_ema/sheets.py:279 requeue，用共用庫 requeue_rejected_projection_intents（eth_dual_ema/sheets.py:297）依原順序重新排入被退回的列；已送達或還在排隊的不動。",
+          "verified_at": "2026-12-20",
+          "limit": "沒有停放過的列，指令沒有用過。"
         }
       }
     },
@@ -1133,9 +1158,10 @@
           "limit": "A1 還沒有平倉，這條路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "一筆交易一列，整筆出清後進出場價依量加權、數量與損益加總（eth_dual_ema/sheets.py）。"
+          "state": "done",
+          "evidence": "一筆交易一列，整筆出清後進出場價依量加權、數量與損益加總（eth_dual_ema/sheets.py）。",
+          "verified_at": "2026-12-20",
+          "limit": "還沒有平倉過。"
         }
       }
     },
@@ -1240,9 +1266,10 @@
           "limit": "A1 還沒有任何真單，下單量取整在主網沒實跑過；只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "下單量用十進位往下取到最小單位（eth_dual_ema/core.py:230）；工具庫在 pyproject.toml:12 釘 0.4.1。"
+          "state": "done",
+          "evidence": "下單量用十進位往下取到最小單位（eth_dual_ema/core.py:230）；工具庫在 pyproject.toml:12 釘 0.4.1。",
+          "verified_at": "2026-12-20",
+          "limit": "只涵蓋下單量取整；A1 真倉只走過開倉，平倉與停損的取整沒有在正式機實際發生過。"
         }
       }
     },
@@ -1373,9 +1400,10 @@
           "verified_at": "2026-11-19"
         },
         "eth-dual-ema": {
-          "state": "pending",
-          "phase": "eth-golive",
-          "reason": "部署時在接收端用分頁編號登記 eth-dual-ema。"
+          "state": "done",
+          "evidence": "正式接收端用分頁編號登記 eth-dual-ema（正式機設定函式見 bcup02/trade-alerts PR #440）；A1 上線後兩條線各送出一列開倉，帳本對 Google 表讀到一致（eth_dual_ema/sheet_check.py）。",
+          "verified_at": "2026-12-20",
+          "limit": "沒有另外打開接收端指令碼屬性核對登記內容。"
         }
       }
     }
@@ -1522,9 +1550,10 @@
           "limit": "A1 流星版帳本目前沒有真倉交易，沒有遇過 DIVERGED，告警路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/status_merge.py 把兩條線的帳本報告合成 audit/ledger_status.json，reconcile 每 15 分鐘跑（deploy/eth-dual-ema-reconcile.timer）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84，開發分支）的帳本軸讀它。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
+          "state": "done",
+          "evidence": "eth_dual_ema/status_merge.py 把兩條線的帳本報告合成 audit/ledger_status.json，reconcile 每 15 分鐘跑（deploy/eth-dual-ema-reconcile.timer）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84）的帳本軸讀它。",
+          "verified_at": "2026-12-20",
+          "limit": "維運通知讀到這支的讀數都正常；異常時的告警在 A1 沒有實際觸發過。"
         }
       },
       "emits_event": {
@@ -1580,9 +1609,10 @@
           "limit": "A1 還沒有交易，沒有遇過 DIVERGED，告警路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "check-sheet 每 30 分鐘把帳戶的 Google 表核對結果驗證後放進 audit/google_reconcile_status.json（eth_dual_ema/status_merge.py，deploy/eth-dual-ema-check-sheet.timer）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84，開發分支）的 Google 表軸讀它。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
+          "state": "done",
+          "evidence": "check-sheet 每 30 分鐘把帳戶的 Google 表核對結果驗證後放進 audit/google_reconcile_status.json（eth_dual_ema/status_merge.py，deploy/eth-dual-ema-check-sheet.timer）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84）的 Google 表軸讀它。",
+          "verified_at": "2026-12-20",
+          "limit": "維運通知讀到這支的讀數都正常；異常時的告警在 A1 沒有實際觸發過。"
         }
       },
       "emits_event": {
@@ -1638,9 +1668,10 @@
           "limit": "A1 只讀過 PAUSED 與 HEALTHY，ERROR 與安全暫停的告警路徑沒被觸發過，只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/snapshot.py:468 寫 strategy.runtime_status（publish-snapshot 每 5 分鐘）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84，開發分支）的運行狀態軸讀它，要刻意暫停時停用 eth-dual-ema-run.timer 讀成 PAUSED（ops-notify 的設定範例，bcup02/ops-notify PR #84）。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
+          "state": "done",
+          "evidence": "eth_dual_ema/snapshot.py:474 寫 strategy.runtime_status（publish-snapshot 每 5 分鐘）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84）的運行狀態軸讀它，要刻意暫停時停用 eth-dual-ema-run.timer 讀成 PAUSED（ops-notify 的設定範例，bcup02/ops-notify PR #84）。",
+          "verified_at": "2026-12-20",
+          "limit": "維運通知讀到這支的讀數都正常；異常時的告警在 A1 沒有實際觸發過。"
         }
       },
       "emits_event": {
@@ -1697,9 +1728,10 @@
           "limit": "A1 這些單元沒有失敗過，告警路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "deploy/eth-dual-ema-run.service 與 deploy/eth-dual-ema-publish-snapshot.service 是設定範例裡要盯的兩個單元（ops-notify 的設定範例，bcup02/ops-notify PR #84）；其他單元的失敗已由帳本、Google 表軸或各自「連續 3 次」的事件處理，刻意不列。兩台都還沒裝、還沒設。"
+          "state": "done",
+          "evidence": "deploy/eth-dual-ema-run.service 與 deploy/eth-dual-ema-publish-snapshot.service 是設定範例裡要盯的兩個單元（ops-notify 的設定範例，bcup02/ops-notify PR #84）；其他單元的失敗已由帳本、Google 表軸或各自「連續 3 次」的事件處理，刻意不列。",
+          "verified_at": "2026-12-20",
+          "limit": "維運通知讀到這支的讀數都正常；異常時的告警在 A1 沒有實際觸發過。"
         }
       },
       "emits_event": {
@@ -1756,9 +1788,10 @@
           "limit": "A1 匯出檔沒有讀不到過，告警路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:559 每個指令與每輪結束時重建 audit/ops_export.json；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84，開發分支）打開匯出轉送後由匯出檔軸盯它讀不讀得到。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:559 每個指令與每輪結束時重建 audit/ops_export.json；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84）打開匯出轉送後由匯出檔軸盯它讀不讀得到。",
+          "verified_at": "2026-12-20",
+          "limit": "維運通知讀到這支的讀數都正常；異常時的告警在 A1 沒有實際觸發過。"
         }
       },
       "emits_event": {
@@ -1814,9 +1847,10 @@
           "limit": "A1 的狀態檔沒有過期過，告警路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "狀態檔寫出週期：帳本每 15 分鐘（checked_at 取兩條線較舊的，一條線沒被核對就會變舊）、Google 表每 30 分鐘、快照每 5 分鐘（deploy/eth-dual-ema-reconcile.timer、deploy/eth-dual-ema-check-sheet.timer、deploy/eth-dual-ema-publish-snapshot.timer）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84，開發分支）超過 45 分鐘判 STALE（ops-notify 的設定範例，bcup02/ops-notify PR #84）。目標預設不啟用；兩台主機都還沒裝這支，沒有讀過真實讀數。"
+          "state": "done",
+          "evidence": "狀態檔寫出週期：帳本每 15 分鐘（checked_at 取兩條線較舊的，一條線沒被核對就會變舊）、Google 表每 30 分鐘、快照每 5 分鐘（deploy/eth-dual-ema-reconcile.timer、deploy/eth-dual-ema-check-sheet.timer、deploy/eth-dual-ema-publish-snapshot.timer）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84）超過 45 分鐘判 STALE（ops-notify 的設定範例，bcup02/ops-notify PR #84）。",
+          "verified_at": "2026-12-20",
+          "limit": "維運通知讀到這支的讀數都正常；異常時的告警在 A1 沒有實際觸發過。"
         }
       },
       "emits_event": {
@@ -1969,9 +2003,10 @@
           "limit": "A1 的 Google 表派送單元每 15 分鐘正常跑完，但佇列是空的（還沒有交易），這條路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "Google 表佇列用共用庫（eth_dual_ema/sheets.py），停放時由共用庫處理。事件與通知另在 3.6c 接。"
+          "state": "done",
+          "evidence": "Google 表佇列用共用庫（eth_dual_ema/sheets.py），停放時由共用庫處理。被停放的列由送表同步失敗事件通知（eth_dual_ema/sync_alerts.py:102）。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
@@ -2043,9 +2078,10 @@
           "limit": "A1 的 Google 表派送單元每 15 分鐘正常跑完，但佇列是空的（還沒有交易），這條路徑只有測試與開發機驗證。"
         },
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "Google 表佇列用共用庫（eth_dual_ema/sheets.py），停放時由共用庫處理。事件與通知另在 3.6c 接。"
+          "state": "done",
+          "evidence": "Google 表佇列用共用庫（eth_dual_ema/sheets.py），停放時由共用庫處理。被停放的列由送表同步失敗事件通知（eth_dual_ema/sync_alerts.py:102）。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
@@ -2849,16 +2885,18 @@
       "code": "ETH.STATE_LOST",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:131 讀不出狀態就回報 STATE_LOST 並結束本輪，不碰交易所；eth_dual_ema/runner.py:213 只在子帳戶完全空手時重新初始化。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:136 讀不出狀態就回報 STATE_LOST 並結束本輪，不碰交易所；eth_dual_ema/runner.py:215 只在子帳戶完全空手時重新初始化。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:115 狀態檔不見或不能採信時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:115 狀態檔不見或不能採信時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -2866,16 +2904,18 @@
       "code": "ETH.HEDGE_MODE",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:171 偵測到就以 HEDGE_MODE 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:179 偵測到就以 HEDGE_MODE 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -2883,16 +2923,18 @@
       "code": "ETH.BAD_EXCHANGE_DATA",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:175 偵測到就以 BAD_EXCHANGE_DATA 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:183 偵測到就以 BAD_EXCHANGE_DATA 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -2900,16 +2942,18 @@
       "code": "ETH.FOREIGN_POSITION",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:183 偵測到就以 FOREIGN_POSITION 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:191 偵測到就以 FOREIGN_POSITION 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -2917,16 +2961,18 @@
       "code": "ETH.FOREIGN_ORDER",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:185 偵測到就以 FOREIGN_ORDER 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:193 偵測到就以 FOREIGN_ORDER 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -2934,16 +2980,18 @@
       "code": "ETH.ORDER_OUTCOME_UNKNOWN",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:373 偵測到就以 ORDER_OUTCOME_UNKNOWN 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:381 偵測到就以 ORDER_OUTCOME_UNKNOWN 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -2951,16 +2999,18 @@
       "code": "ETH.ORDER_NOT_TERMINAL",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:377 偵測到就以 ORDER_NOT_TERMINAL 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:385 偵測到就以 ORDER_NOT_TERMINAL 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -2968,16 +3018,18 @@
       "code": "ETH.FILL_UNKNOWN",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:425 偵測到就以 FILL_UNKNOWN 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:433 偵測到就以 FILL_UNKNOWN 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -2985,16 +3037,18 @@
       "code": "ETH.POSITION_MISMATCH",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:312 偵測到就以 POSITION_MISMATCH 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:320 偵測到就以 POSITION_MISMATCH 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3002,16 +3056,18 @@
       "code": "ETH.WRONG_MARGIN",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:691 偵測到就以 WRONG_MARGIN 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:715 偵測到就以 WRONG_MARGIN 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3019,16 +3075,18 @@
       "code": "ETH.STOP_MISSING",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:922 偵測到就以 STOP_MISSING 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:950 偵測到就以 STOP_MISSING 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3036,16 +3094,18 @@
       "code": "ETH.STOP_OUTCOME_UNCLEAR",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:407 偵測到就以 STOP_OUTCOME_UNCLEAR 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:415 偵測到就以 STOP_OUTCOME_UNCLEAR 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3053,16 +3113,18 @@
       "code": "ETH.STOP_UNRESOLVED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:1127 偵測到就以 STOP_UNRESOLVED 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:1155 偵測到就以 STOP_UNRESOLVED 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3070,16 +3132,18 @@
       "code": "ETH.LATE_ORDER",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:306 偵測到就以 LATE_ORDER 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:314 偵測到就以 LATE_ORDER 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3087,16 +3151,18 @@
       "code": "ETH.CLOSE_FAILED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:1068 偵測到就以 CLOSE_FAILED 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:1096 偵測到就以 CLOSE_FAILED 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3104,16 +3170,18 @@
       "code": "ETH.DATA_MISSING",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:1011 偵測到就以 DATA_MISSING 暫停這條線；eth_dual_ema/exits.py:91 的 resume 現場重驗後才解除。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:1039 偵測到就以 DATA_MISSING 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3121,16 +3189,18 @@
       "code": "ETH.OWNERSHIP_DISPUTE",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:621 記下爭議；eth_dual_ema/notices.py:29 產生查帳文字；eth_dual_ema/exits.py:432 的 reviewed 移出清單。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:645 記下爭議；eth_dual_ema/notices.py:32 產生查帳文字；eth_dual_ema/exits.py:468 的 reviewed 移出清單。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:128 每筆未查的爭議各一則，查帳文字來自 eth_dual_ema/notices.py；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:128 每筆未查的爭議各一則，查帳文字來自 eth_dual_ema/notices.py；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3138,16 +3208,18 @@
       "code": "ETH.UNPROTECTED_POSITION",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:775（不認得）、eth_dual_ema/executor.py:921（認得但掛不上）回報 unprotected_position。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:799（不認得）、eth_dual_ema/executor.py:949（認得但掛不上）回報 unprotected_position。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:123 有空單沒有可依賴的停損時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:123 有空單沒有可依賴的停損時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3155,16 +3227,18 @@
       "code": "ETH.STATE_WRITE_FAILED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/runner.py:153 回報 state_write_failed，未存檔的動作不送出。"
+          "state": "done",
+          "evidence": "eth_dual_ema/runner.py:154 回報 state_write_failed，未存檔的動作不送出。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:125 狀態檔寫不進去時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:125 狀態檔寫不進去時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3172,16 +3246,18 @@
       "code": "ETH.ROUND_FAILED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/runner.py:156 與 :159 把例外收成 failed。"
+          "state": "done",
+          "evidence": "eth_dual_ema/runner.py:157 與 :160 把例外收成 failed。",
+          "verified_at": "2026-12-20",
+          "limit": "上線當天台北 19:00 啟用前有一次啟動失敗寫過事件（手機是否收到沒有核對）；22:50 開始運行後沒有再發生。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:134 整輪沒跑完時回報（有空單或未結單的立刻，其餘連續多次）；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:134 整輪沒跑完時回報（有空單或未結單的立刻，其餘連續多次）；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "上線當天台北 19:00 啟用前有一次啟動失敗寫過事件（手機是否收到沒有核對）；22:50 開始運行後沒有再發生。"
         }
       }
     },
@@ -3189,16 +3265,18 @@
       "code": "ETH.LEDGER_WRITE_FAILED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/runner.py:119 寫帳本失敗時回報 ledger_failed，成交留在狀態。"
+          "state": "done",
+          "evidence": "eth_dual_ema/runner.py:120 寫帳本失敗時回報 ledger_failed，成交留在狀態。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:140 成交帳本連續多次沒有跟上時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:140 成交帳本連續多次沒有跟上時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3206,16 +3284,18 @@
       "code": "ETH.OPEN_FAILED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:421（零成交）與 eth_dual_ema/executor.py:1168（被拒）回報 open_failed。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:429（零成交）與 eth_dual_ema/executor.py:1204（被拒）回報 open_failed。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:142 開倉連續多天被拒或沒成交時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:142 開倉連續多天被拒或沒成交時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3223,16 +3303,18 @@
       "code": "ETH.FLAT_INSUFFICIENT",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/executor.py:1143 回報 flat_insufficient 並結束當天。"
+          "state": "done",
+          "evidence": "eth_dual_ema/executor.py:1171 回報 flat_insufficient 並結束當天。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/alerts.py:144 資金不足最小下單量時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/alerts.py:144 資金不足最小下單量時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3241,14 +3323,14 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance.py:601 在同一次寫入裡記下這則通知項目。"
+          "phase": "eth-rebalance-enable",
+          "evidence": "eth_dual_ema/rebalance.py:630 在同一次寫入裡記下這則通知項目。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
+          "phase": "eth-rebalance-enable",
           "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_request）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
@@ -3258,14 +3340,14 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance.py:637 在同一次寫入裡記下這則通知項目。"
+          "phase": "eth-rebalance-enable",
+          "evidence": "eth_dual_ema/rebalance.py:666 在同一次寫入裡記下這則通知項目。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
+          "phase": "eth-rebalance-enable",
           "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_mismatch）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
@@ -3275,14 +3357,14 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance.py:643 在同一次寫入裡記下這則通知項目。"
+          "phase": "eth-rebalance-enable",
+          "evidence": "eth_dual_ema/rebalance.py:672 在同一次寫入裡記下這則通知項目。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
+          "phase": "eth-rebalance-enable",
           "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_one_sided）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
@@ -3292,14 +3374,14 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance.py:441 在同一次寫入裡記下這則通知項目。"
+          "phase": "eth-rebalance-enable",
+          "evidence": "eth_dual_ema/rebalance.py:467 在同一次寫入裡記下這則通知項目。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
+          "phase": "eth-rebalance-enable",
           "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（transfer_unobserved）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
@@ -3309,14 +3391,14 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance.py:376 在同一次寫入裡記下這則通知項目。"
+          "phase": "eth-rebalance-enable",
+          "evidence": "eth_dual_ema/rebalance.py:402 在同一次寫入裡記下這則通知項目。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
+          "phase": "eth-rebalance-enable",
           "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（halted）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
@@ -3326,14 +3408,14 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance.py:541 在同一次寫入裡記下這則通知項目。"
+          "phase": "eth-rebalance-enable",
+          "evidence": "eth_dual_ema/rebalance.py:567 在同一次寫入裡記下這則通知項目。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
+          "phase": "eth-rebalance-enable",
           "evidence": "eth_dual_ema/rebalance_alerts.py:41 起把再平衡的通知種類（refused）對到這個代碼；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
@@ -3343,14 +3425,14 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance.py:648 在同一次寫入裡記下這則通知項目。"
+          "phase": "eth-rebalance-enable",
+          "evidence": "eth_dual_ema/rebalance.py:677 在同一次寫入裡記下這則通知項目。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
+          "phase": "eth-rebalance-enable",
           "evidence": "eth_dual_ema/rebalance_alerts.py:41 起（abandoned）與 eth_dual_ema/rebalance_alerts.py:49（逾時結束）回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
@@ -3360,14 +3442,14 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance.py:471 以 NO_READING 結束今年並記 closed 通知項目。"
+          "phase": "eth-rebalance-enable",
+          "evidence": "eth_dual_ema/rebalance.py:497 以 NO_READING 結束今年並記 closed 通知項目。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
+          "phase": "eth-rebalance-enable",
           "evidence": "eth_dual_ema/rebalance_alerts.py:49 年度因讀不到數值而沒判定時回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
@@ -3377,14 +3459,14 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance.py:594 在同一次寫入裡記下這則通知項目。"
+          "phase": "eth-rebalance-enable",
+          "evidence": "eth_dual_ema/rebalance.py:623 在同一次寫入裡記下這則通知項目。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
+          "phase": "eth-rebalance-enable",
           "evidence": "eth_dual_ema/rebalance_alerts.py:41 起（no_funds）與 eth_dual_ema/rebalance_alerts.py:49（沒有可轉資金結束）回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
@@ -3394,14 +3476,14 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/rebalance.py:382 在同一次寫入裡記下這則通知項目。"
+          "phase": "eth-rebalance-enable",
+          "evidence": "eth_dual_ema/rebalance.py:408 在同一次寫入裡記下這則通知項目。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
+          "phase": "eth-rebalance-enable",
           "evidence": "eth_dual_ema/rebalance_alerts.py:51 年度其餘的結束（含已完成）統一回報，一年只告知一次；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
@@ -3411,14 +3493,14 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/yearly.py:139 把 RebalanceError 列為要人看的失敗；eth_dual_ema/rebalance.py:81 RebalanceLost。"
+          "phase": "eth-rebalance-enable",
+          "evidence": "eth_dual_ema/yearly.py:139 把 RebalanceError 列為要人看的失敗；eth_dual_ema/rebalance.py:84 RebalanceLost。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
           "state": "built",
-          "phase": "eth-golive",
+          "phase": "eth-rebalance-enable",
           "evidence": "eth_dual_ema/rebalance_alerts.py:52 再平衡狀態遺失時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
         }
       }
@@ -3427,16 +3509,18 @@
       "code": "ETH.WALLET_DIVERGED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/wallet.py:220 判 DIVERGED。"
+          "state": "done",
+          "evidence": "eth_dual_ema/wallet.py:221 判 DIVERGED。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/sync_alerts.py:73 錢包核對判定不一致時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/sync_alerts.py:73 錢包核對判定不一致時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3444,16 +3528,18 @@
       "code": "ETH.WALLET_UNKNOWN",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/wallet.py:225 的 check 在證據不足時回 UNKNOWN。"
+          "state": "done",
+          "evidence": "eth_dual_ema/wallet.py:226 的 check 在證據不足時回 UNKNOWN。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/sync_alerts.py:78 證據不足時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/sync_alerts.py:78 證據不足時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3461,16 +3547,18 @@
       "code": "ETH.INCOME_SYNC_FAILED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/income.py:179 的 sync 回報 failed 與缺口；eth_dual_ema/wallet.py:296 核對前也會同步。"
+          "state": "done",
+          "evidence": "eth_dual_ema/income.py:179 的 sync 回報 failed 與缺口；eth_dual_ema/wallet.py:301 核對前也會同步。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/sync_alerts.py:48 收益紀錄同步失敗與缺口時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/sync_alerts.py:48 收益紀錄同步失敗與缺口時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3478,16 +3566,18 @@
       "code": "ETH.SHEET_SYNC_FAILED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/sheets.py:310 起把退回、設定問題與超過一天的列為 problem。"
+          "state": "done",
+          "evidence": "eth_dual_ema/sheets.py:373 起把退回、設定問題與超過一天的列為 problem。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/sync_alerts.py:100 成交送上 Google 表被退回、設定問題或超過一天時回報，被停放的列也走這一則；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/sync_alerts.py:102 成交送上 Google 表被退回、設定問題或超過一天時回報，被停放的列也走這一則；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3495,16 +3585,18 @@
       "code": "ETH.FUNDING_SHEET_WRITE_FAILED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/funding_sheet.py:220 的 publish 回報 problem。"
+          "state": "done",
+          "evidence": "eth_dual_ema/funding_sheet.py:229 的 publish 回報 problem。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/sync_alerts.py:118 資金費合計寫不進帳戶餘額總表時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）"
+          "state": "done",
+          "evidence": "eth_dual_ema/sync_alerts.py:120 資金費合計寫不進帳戶餘額總表時回報；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3512,16 +3604,18 @@
       "code": "ETH.UNRECORDED_FILL_CORRECTED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/unrecorded.py:76 確定是自己重複送單且已平倉，才追加帳本更正（:120 共用處理程式 run_unrecorded_fill_round）並立刻通知。 已合併到開發分支；兩台主機都還沒裝這個單元。"
+          "state": "done",
+          "evidence": "eth_dual_ema/unrecorded.py:76 確定是自己重複送單且已平倉，才追加帳本更正（:120 共用處理程式 run_unrecorded_fill_round）並立刻通知。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/unrecorded.py:76 確定是自己重複送單且已平倉，才追加帳本更正（:120 共用處理程式 run_unrecorded_fill_round）並立刻通知。 已合併到開發分支；兩台主機都還沒裝這個單元。"
+          "state": "done",
+          "evidence": "eth_dual_ema/unrecorded.py:76 確定是自己重複送單且已平倉，才追加帳本更正（:120 共用處理程式 run_unrecorded_fill_round）並立刻通知。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3529,16 +3623,18 @@
       "code": "ETH.UNRECORDED_FILL_UNRESOLVED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/unrecorded.py:120 共用處理程式遇到不是確定重複送單的成交，不寫帳本、開請求並通知一次。 已合併到開發分支；兩台主機都還沒裝這個單元。"
+          "state": "done",
+          "evidence": "eth_dual_ema/unrecorded.py:120 共用處理程式遇到不是確定重複送單的成交，不寫帳本、開請求並通知一次。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/unrecorded.py:120 共用處理程式遇到不是確定重複送單的成交，不寫帳本、開請求並通知一次。 已合併到開發分支；兩台主機都還沒裝這個單元。"
+          "state": "done",
+          "evidence": "eth_dual_ema/unrecorded.py:120 共用處理程式遇到不是確定重複送單的成交，不寫帳本、開請求並通知一次。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3546,16 +3642,18 @@
       "code": "ETH.VERIFIED_CLOSE_AUTO_REPAIRED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/repair.py:183 補寫成功後寫一筆 R1 事件（只記錄、不通知）。 已合併到開發分支；兩台主機都還沒裝這個單元。"
+          "state": "done",
+          "evidence": "eth_dual_ema/repair.py:183 補寫成功後寫一筆 R1 事件（只記錄、不通知）。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/repair.py:183 補寫成功後寫一筆 R1 事件（只記錄、不通知）。 已合併到開發分支；兩台主機都還沒裝這個單元。"
+          "state": "done",
+          "evidence": "eth_dual_ema/repair.py:183 補寫成功後寫一筆 R1 事件（只記錄、不通知）。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3563,16 +3661,18 @@
       "code": "ETH.VERIFIED_CLOSE_REPAIR_FAILED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/repair.py:237 尚未升格的補寫失敗會寫事件（:249），累計達門檻才升格開請求通知（:253）；已有升格請求時，後續失敗靜默重試、不再寫事件。 已合併到開發分支；兩台主機都還沒裝這個單元。"
+          "state": "done",
+          "evidence": "eth_dual_ema/repair.py:237 尚未升格的補寫失敗會寫事件（:249），累計達門檻才升格開請求通知（:253）；已有升格請求時，後續失敗靜默重試、不再寫事件。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/repair.py:237 尚未升格的補寫失敗會寫事件（:249），累計達門檻才升格開請求通知（:253）；已有升格請求時，後續失敗靜默重試、不再寫事件。 已合併到開發分支；兩台主機都還沒裝這個單元。"
+          "state": "done",
+          "evidence": "eth_dual_ema/repair.py:237 尚未升格的補寫失敗會寫事件（:249），累計達門檻才升格開請求通知（:253）；已有升格請求時，後續失敗靜默重試、不再寫事件。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3580,16 +3680,18 @@
       "code": "ETH.VERIFIED_CLOSE_REPAIR_BLOCKED",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/repair.py:262 證據不全或對不上時停手：開請求並寫事件，這筆不再自動重試。 已合併到開發分支；兩台主機都還沒裝這個單元。"
+          "state": "done",
+          "evidence": "eth_dual_ema/repair.py:262 證據不全或對不上時停手：開請求並寫事件，這筆不再自動重試。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/repair.py:262 證據不全或對不上時停手：開請求並寫事件，這筆不再自動重試。 已合併到開發分支；兩台主機都還沒裝這個單元。"
+          "state": "done",
+          "evidence": "eth_dual_ema/repair.py:262 證據不全或對不上時停手：開請求並寫事件，這筆不再自動重試。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3597,16 +3699,18 @@
       "code": "ETH.VERIFIED_CLOSE_REPAIR_RECURRING",
       "behaviour": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/repair.py:328 同一條線 7 天內自動補記達 2 次，寫一次升格事件，之後 7 天不重發。 已合併到開發分支；兩台主機都還沒裝這個單元。"
+          "state": "done",
+          "evidence": "eth_dual_ema/repair.py:328 同一條線 7 天內自動補記達 2 次，寫一次升格事件，之後 7 天不重發。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
-          "state": "built",
-          "phase": "eth-golive",
-          "evidence": "eth_dual_ema/repair.py:328 同一條線 7 天內自動補記達 2 次，寫一次升格事件，之後 7 天不重發。 已合併到開發分支；兩台主機都還沒裝這個單元。"
+          "state": "done",
+          "evidence": "eth_dual_ema/repair.py:328 同一條線 7 天內自動補記達 2 次，寫一次升格事件，之後 7 天不重發。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       }
     },
@@ -3635,488 +3739,798 @@
       "kind": "cap",
       "id": "latch.unified_model",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
     },
     {
       "kind": "cap",
       "id": "latch.resume_tool",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
     },
     {
       "kind": "cap",
       "id": "latch.consecutive_failure_counter",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "runtime.status_snapshot",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "reconcile.ledger_status",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "reconcile.google_status",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "repair_bot.detect_propose",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "repair_bot.verified_close",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "repair_bot.pause_brake",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "ops_export.writer",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
     },
     {
       "kind": "cap",
       "id": "notify.line_first_notice",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "reconcile.funding_fee_sync",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "reconcile.google_projection_grace",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "docs.glossary_adopted",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
     },
     {
       "kind": "cap",
       "id": "orders.single_send",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "ledger.trade_correction",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "reconcile.unrecorded_fill_handling",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "repair_bot.recurrence_escalation",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
     },
     {
       "kind": "cap",
       "id": "notify.error_id",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "stop.graceful",
-      "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
     },
     {
       "kind": "cap",
       "id": "recovery.interrupted_order",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "reconcile.adopted_fills",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "projection.requeue_parked",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "google.close_whole_trade_entry",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
     },
     {
       "kind": "cap",
       "id": "orders.step_rounding_decimal",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做"
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
     },
     {
       "kind": "rule",
-      "id": "MET.STATE_FILE_CORRUPT",
+      "id": "FLEET.OPS_LEDGER_DIVERGED",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "MET.MISSED_DAYS",
-      "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "MET.HEDGE_MODE",
-      "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "MET.NOT_ISOLATED",
-      "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.NOT_ISOLATED",
+      "id": "FLEET.OPS_GOOGLE_DIVERGED",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "MET.LEVERAGE_NOT_1",
-      "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.LEVERAGE_NOT_1",
+      "id": "FLEET.OPS_RUNTIME_ALERT",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "MET.UNEXPECTED_POSITION",
-      "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.UNEXPECTED_POSITION",
+      "id": "FLEET.OPS_UNIT_FAILED",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "MET.BAD_EXCHANGE_DATA",
-      "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "MET.ORDER_OUTCOME_UNKNOWN",
-      "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.ORDER_OUTCOME_UNKNOWN",
+      "id": "FLEET.OPS_EXPORT_UNAVAILABLE",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "MET.ORDER_NOT_TERMINAL",
-      "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.ORDER_NOT_TERMINAL",
+      "id": "FLEET.OPS_STATUS_STALE",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "MET.PENDING_UNRESOLVED",
-      "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "MET.STEP_OUTCOME_UNKNOWN",
-      "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.STEP_OUTCOME_UNKNOWN",
+      "id": "FLEET.PROJECTION_ORPHAN_CLOSE_PARKED",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "MET.STOP_OUTCOME_UNKNOWN",
-      "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.STOP_OUTCOME_UNKNOWN",
+      "id": "FLEET.PROJECTION_TRADE_ID_CONFLICT_PARKED",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "MET.PROTECTION_UNVERIFIED",
-      "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.PROTECTION_UNVERIFIED",
+      "id": "ETH.STATE_LOST",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "MET.STALE_STOP_CANCEL_FAILED",
-      "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.STALE_STOP_CANCEL_FAILED",
+      "id": "ETH.STATE_LOST",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "MET.STOP_STATE_UNKNOWN",
+      "id": "ETH.HEDGE_MODE",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.STOP_STATE_UNKNOWN",
+      "id": "ETH.HEDGE_MODE",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "MET.STOP_STATUS_UNRECOGNIZED",
+      "id": "ETH.BAD_EXCHANGE_DATA",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.STOP_STATUS_UNRECOGNIZED",
+      "id": "ETH.BAD_EXCHANGE_DATA",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "MET.POSITION_GONE_STOP_NOT_TRIGGERED",
+      "id": "ETH.FOREIGN_POSITION",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.POSITION_GONE_STOP_NOT_TRIGGERED",
+      "id": "ETH.FOREIGN_POSITION",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "MET.STOP_TRIGGERED_UNREPORTED",
+      "id": "ETH.FOREIGN_ORDER",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.STOP_TRIGGERED_UNREPORTED",
+      "id": "ETH.FOREIGN_ORDER",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "MET.MARGIN_BELOW_FLOOR",
+      "id": "ETH.ORDER_OUTCOME_UNKNOWN",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.MARGIN_BELOW_FLOOR",
+      "id": "ETH.ORDER_OUTCOME_UNKNOWN",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "MET.RECOVERY_LOOKUP_FAILED",
+      "id": "ETH.ORDER_NOT_TERMINAL",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.RECOVERY_LOOKUP_FAILED",
+      "id": "ETH.ORDER_NOT_TERMINAL",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "MET.RECOVERY_STOP_STATE",
+      "id": "ETH.FILL_UNKNOWN",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.RECOVERY_STOP_STATE",
+      "id": "ETH.FILL_UNKNOWN",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "MET.UNKNOWN_STEP",
+      "id": "ETH.POSITION_MISMATCH",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.UNKNOWN_STEP",
+      "id": "ETH.POSITION_MISMATCH",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "MET.EXECUTION_FAILED",
+      "id": "ETH.WRONG_MARGIN",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.EXECUTION_FAILED",
+      "id": "ETH.WRONG_MARGIN",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "MET.DATA_UNAVAILABLE",
+      "id": "ETH.STOP_MISSING",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.DATA_UNAVAILABLE",
+      "id": "ETH.STOP_MISSING",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "MET.RUNTIME_CYCLE_FAILED",
+      "id": "ETH.STOP_OUTCOME_UNCLEAR",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.RUNTIME_CYCLE_FAILED",
+      "id": "ETH.STOP_OUTCOME_UNCLEAR",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "MET.LEDGER_ITEM_DROPPED",
+      "id": "ETH.STOP_UNRESOLVED",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.LEDGER_ITEM_DROPPED",
+      "id": "ETH.STOP_UNRESOLVED",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "MET.STOP_FILL_UNKNOWN",
+      "id": "ETH.LATE_ORDER",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.STOP_FILL_UNKNOWN",
+      "id": "ETH.LATE_ORDER",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "MET.WINNER_NO_PERP",
+      "id": "ETH.CLOSE_FAILED",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.WINNER_NO_PERP",
+      "id": "ETH.CLOSE_FAILED",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "emits_event"
     },
     {
       "kind": "rule",
-      "id": "MET.LEDGER_WRITE_STUCK",
+      "id": "ETH.DATA_MISSING",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.LEDGER_WRITE_STUCK",
+      "id": "ETH.DATA_MISSING",
       "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版已解除暫停且每天正常執行，這格查證後改已做",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
       "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.OWNERSHIP_DISPUTE",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.OWNERSHIP_DISPUTE",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.UNPROTECTED_POSITION",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.UNPROTECTED_POSITION",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.STATE_WRITE_FAILED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.STATE_WRITE_FAILED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.ROUND_FAILED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.ROUND_FAILED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.LEDGER_WRITE_FAILED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.LEDGER_WRITE_FAILED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.OPEN_FAILED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.OPEN_FAILED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.FLAT_INSUFFICIENT",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.FLAT_INSUFFICIENT",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.WALLET_DIVERGED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.WALLET_DIVERGED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.WALLET_UNKNOWN",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.WALLET_UNKNOWN",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.INCOME_SYNC_FAILED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.INCOME_SYNC_FAILED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.SHEET_SYNC_FAILED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.SHEET_SYNC_FAILED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.FUNDING_SHEET_WRITE_FAILED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.FUNDING_SHEET_WRITE_FAILED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.UNRECORDED_FILL_CORRECTED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.UNRECORDED_FILL_CORRECTED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.UNRECORDED_FILL_UNRESOLVED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.UNRECORDED_FILL_UNRESOLVED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.VERIFIED_CLOSE_AUTO_REPAIRED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.VERIFIED_CLOSE_AUTO_REPAIRED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.VERIFIED_CLOSE_REPAIR_FAILED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.VERIFIED_CLOSE_REPAIR_FAILED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.VERIFIED_CLOSE_REPAIR_BLOCKED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.VERIFIED_CLOSE_REPAIR_BLOCKED",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.VERIFIED_CLOSE_REPAIR_RECURRING",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.VERIFIED_CLOSE_REPAIR_RECURRING",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做",
+      "aspect": "emits_event"
+    },
+    {
+      "kind": "cap",
+      "id": "ops_notify.export_relay_enabled",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "ops_notify.units_axis",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
+    },
+    {
+      "kind": "cap",
+      "id": "google.sheet_id_registration",
+      "type": "completed",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-19 起真倉運行，查證後改已做"
     }
   ]
 }
