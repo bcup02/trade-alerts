@@ -2,7 +2,7 @@
  "note": "Written by scripts/verify_catalog_sources.py. commits: what each other repo was read at.",
  "commits": {
   "btc-competition": "b03c9aa2f16e93d384d120591dc5942c0458ae35",
-  "trend-meteor": "0c8828f5cab9925c094c1a5fc50d57d6c47c7852",
+  "trend-meteor": "67766cfc79589409b2bc585c14df0c5c3a7ee58c",
   "eth-dual-ema": "719901b7c28cad0ade67e44d047121de0c1e24a7",
   "ops-notify": "9b0a2dbf435ce44e406dee936b89c8215170949c"
  },
@@ -430,7 +430,7 @@
    }
   },
   "ERR-079": {
-   "src/trend_meteor/runner.py:485": {
+   "src/trend_meteor/runner.py:535": {
     "function": "_halt_unreadable_state",
     "line": "return _halt(cfg, deps, fresh, \"STATE_FILE_CORRUPT\", f\"狀態檔讀不出來：{problem}\", {\"problem\": problem[:300], \"kept_copy\": kept}, exec_mode, save)",
     "nth": 1,
@@ -438,7 +438,7 @@
    }
   },
   "ERR-080": {
-   "src/trend_meteor/runner.py:222": {
+   "src/trend_meteor/runner.py:223": {
     "function": "_day",
     "line": "return _halt(cfg, deps, st, \"MISSED_DAYS\", f\"{(closed - last_close).days} 個收盤日沒處理（上限 {cfg.max_catchup_days}）\",",
     "nth": 1,
@@ -446,7 +446,7 @@
    }
   },
   "ERR-081": {
-   "src/trend_meteor/executor.py:369": {
+   "src/trend_meteor/executor.py:371": {
     "function": "Executor.verify_ready",
     "line": "raise SafeHalt(\"HEDGE_MODE\", \"帳戶是雙向持倉；V11 要單向持倉\")",
     "nth": 1,
@@ -454,7 +454,7 @@
    }
   },
   "ERR-082": {
-   "src/trend_meteor/executor.py:347": {
+   "src/trend_meteor/executor.py:349": {
     "function": "Executor._snapshot",
     "line": "raise SafeHalt(\"NOT_ISOLATED\", f\"{p.symbol} 不是逐倉（{p.margin_type}）\")",
     "nth": 1,
@@ -462,7 +462,7 @@
    }
   },
   "ERR-083": {
-   "src/trend_meteor/executor.py:349": {
+   "src/trend_meteor/executor.py:351": {
     "function": "Executor._snapshot",
     "line": "raise SafeHalt(\"LEVERAGE_NOT_1\", f\"{p.symbol} 槓桿 {p.leverage}\")",
     "nth": 1,
@@ -470,7 +470,7 @@
    }
   },
   "ERR-084": {
-   "src/trend_meteor/executor.py:324": {
+   "src/trend_meteor/executor.py:326": {
     "function": "Executor._leg_of",
     "line": "raise SafeHalt(\"UNEXPECTED_POSITION\", f\"{p.symbol} 出現空單，策略從不空 BTC／PAXG\")",
     "nth": 1,
@@ -478,7 +478,7 @@
    }
   },
   "ERR-085": {
-   "src/trend_meteor/executor.py:211": {
+   "src/trend_meteor/executor.py:213": {
     "function": "_fin",
     "line": "raise SafeHalt(\"BAD_EXCHANGE_DATA\", f\"{name} 不是數字：{x!r}\")",
     "nth": 1,
@@ -486,43 +486,43 @@
    }
   },
   "ERR-086": {
-   "src/trend_meteor/executor.py:854": {
+   "src/trend_meteor/executor.py:873": {
     "function": "Executor._market",
     "line": "raise SafeHalt(\"ORDER_OUTCOME_UNKNOWN\", f\"{cid}：送單結果不明，{detail}；不重送、腿簿保留 pending\", result)",
     "nth": 1,
     "of": 1
    },
-   "src/trend_meteor/executor.py:546": {
+   "src/trend_meteor/executor.py:548": {
     "function": "Executor._recover",
     "line": "raise SafeHalt(\"ORDER_OUTCOME_UNKNOWN\", f\"{cid}：{why}，{detail}；不重送、腿簿保留 pending\")",
     "nth": 1,
     "of": 1
    },
-   "src/trend_meteor/executor.py:560": {
+   "src/trend_meteor/executor.py:562": {
     "function": "Executor._recover",
     "line": "raise SafeHalt(\"ORDER_OUTCOME_UNKNOWN\", f\"{cid}：訂單紀錄是零成交、成交明細卻有成交；腿簿保留 pending\")",
     "nth": 1,
     "of": 1
    },
-   "src/trend_meteor/executor.py:657": {
+   "src/trend_meteor/executor.py:659": {
     "function": "Executor._await_terminal",
     "line": "raise SafeHalt(\"ORDER_OUTCOME_UNKNOWN\", f\"{cid}：查單失敗（{exc}）；腿簿保留 pending\")",
     "nth": 1,
     "of": 1
    },
-   "src/trend_meteor/executor.py:662": {
+   "src/trend_meteor/executor.py:664": {
     "function": "Executor._await_terminal",
     "line": "raise SafeHalt(\"ORDER_OUTCOME_UNKNOWN\", f\"{cid}：交易所已接受這張單卻查無此單（{self.terminal_polls} 次查詢）；腿簿保留 pending\")",
     "nth": 1,
     "of": 1
    },
-   "src/trend_meteor/executor.py:674": {
+   "src/trend_meteor/executor.py:676": {
     "function": "Executor._await_terminal",
     "line": "raise SafeHalt(\"ORDER_OUTCOME_UNKNOWN\", f\"{cid}：查到的紀錄不能當證據（{problem}）；腿簿保留 pending，不得重送\")",
     "nth": 1,
     "of": 1
    },
-   "src/trend_meteor/executor.py:882": {
+   "src/trend_meteor/executor.py:904": {
     "function": "Executor._market",
     "line": "raise SafeHalt(\"ORDER_OUTCOME_UNKNOWN\", f\"{cid}：訂單紀錄是零成交、成交明細卻有成交；腿簿保留 pending\", result)",
     "nth": 1,
@@ -530,7 +530,7 @@
    }
   },
   "ERR-087": {
-   "src/trend_meteor/executor.py:675": {
+   "src/trend_meteor/executor.py:677": {
     "function": "Executor._await_terminal",
     "line": "raise SafeHalt(\"ORDER_NOT_TERMINAL\", f\"{cid}：市價單 {self.terminal_polls} 次查詢後仍是 {status}（可能還會成交）；腿簿保留 pending，不得重送\")",
     "nth": 1,
@@ -538,7 +538,7 @@
    }
   },
   "ERR-088": {
-   "src/trend_meteor/executor.py:682": {
+   "src/trend_meteor/executor.py:684": {
     "function": "Executor.run_rebalance",
     "line": "raise SafeHalt(\"PENDING_UNRESOLVED\", f\"腿簿還有 {len(book.pending)} 筆未結清的送單，先 recover()\")",
     "nth": 1,
@@ -546,7 +546,7 @@
    }
   },
   "ERR-089": {
-   "src/trend_meteor/executor.py:770": {
+   "src/trend_meteor/executor.py:772": {
     "function": "Executor._run_steps",
     "line": "raise SafeHalt(\"STEP_OUTCOME_UNKNOWN\", f\"{step.kind}:{step.leg}：{exc}\", result)",
     "nth": 1,
@@ -554,19 +554,19 @@
    }
   },
   "ERR-090": {
-   "src/trend_meteor/executor.py:945": {
+   "src/trend_meteor/executor.py:967": {
     "function": "Executor._set_stop",
     "line": "raise SafeHalt(\"STOP_OUTCOME_UNKNOWN\", f\"{cid}：條件單送出結果不明；腿簿保留 pending，重啟後 recover()\")",
     "nth": 1,
     "of": 1
    },
-   "src/trend_meteor/executor.py:513": {
+   "src/trend_meteor/executor.py:515": {
     "function": "Executor._recover",
     "line": "raise SafeHalt(\"STOP_OUTCOME_UNKNOWN\", f\"{cid}：條件單送出未滿 {INTERRUPTED_SETTLE_SECONDS / 60:.0f} 分鐘，{detail}；不重掛、腿簿保留 pending\")",
     "nth": 1,
     "of": 1
    },
-   "src/trend_meteor/executor.py:520": {
+   "src/trend_meteor/executor.py:522": {
     "function": "Executor._recover",
     "line": "raise SafeHalt(\"STOP_OUTCOME_UNKNOWN\", f\"{cid}：條件單查無，但活單清單仍有它或無法排除；不重掛、腿簿保留 pending\")",
     "nth": 1,
@@ -574,7 +574,7 @@
    }
   },
   "ERR-091": {
-   "src/trend_meteor/executor.py:719": {
+   "src/trend_meteor/executor.py:721": {
     "function": "Executor.run_rebalance",
     "line": "raise SafeHalt(\"PROTECTION_UNVERIFIED\", f\"沒有強平條件單：{missing}\", result)",
     "nth": 1,
@@ -582,7 +582,7 @@
    }
   },
   "ERR-092": {
-   "src/trend_meteor/executor.py:393": {
+   "src/trend_meteor/executor.py:395": {
     "function": "Executor._cancel_or_halt",
     "line": "raise SafeHalt(\"STALE_STOP_CANCEL_FAILED\", f\"{what} {cid} 取消失敗或結果不明（{exc}）；腿簿保留追蹤，處理好才能繼續交易\")",
     "nth": 1,
@@ -590,7 +590,7 @@
    }
   },
   "ERR-093": {
-   "src/trend_meteor/executor.py:461": {
+   "src/trend_meteor/executor.py:463": {
     "function": "Executor._resolve_orphan_stops",
     "line": "raise SafeHalt(\"STOP_STATE_UNKNOWN\", f\"{leg} 持倉不見了，但查不到強平條件單 {rec['id']}\")",
     "nth": 1,
@@ -598,7 +598,7 @@
    }
   },
   "ERR-094": {
-   "src/trend_meteor/executor.py:480": {
+   "src/trend_meteor/executor.py:482": {
     "function": "Executor._resolve_orphan_stops",
     "line": "raise SafeHalt(\"STOP_STATUS_UNRECOGNIZED\", f\"{leg} 條件單狀態 {status!r} 不在已知清單\")",
     "nth": 1,
@@ -606,7 +606,7 @@
    }
   },
   "ERR-095": {
-   "src/trend_meteor/executor.py:478": {
+   "src/trend_meteor/executor.py:480": {
     "function": "Executor._resolve_orphan_stops",
     "line": "raise SafeHalt(\"POSITION_GONE_STOP_NOT_TRIGGERED\", f\"{leg} 持倉不見了，強平條件單狀態是 {status}（可能被爆倉或手動平倉）\")",
     "nth": 1,
@@ -614,7 +614,7 @@
    }
   },
   "ERR-096": {
-   "src/trend_meteor/executor.py:684": {
+   "src/trend_meteor/executor.py:686": {
     "function": "Executor.run_rebalance",
     "line": "raise SafeHalt(\"STOP_TRIGGERED_UNREPORTED\", f\"{sorted(book.triggered)} 的強平條件單已觸發但還沒交給決策核心（detect_triggered_stops → 決策核心 → ack_triggered）\")",
     "nth": 1,
@@ -622,7 +622,7 @@
    }
   },
   "ERR-097": {
-   "src/trend_meteor/executor.py:722": {
+   "src/trend_meteor/executor.py:724": {
     "function": "Executor.run_rebalance",
     "line": "raise SafeHalt(\"MARGIN_BELOW_FLOOR\", f\"保證金低於安全下限且補不起：{floor}\", result)",
     "nth": 1,
@@ -630,28 +630,28 @@
    }
   },
   "ERR-098": {
-   "src/trend_meteor/executor.py:541": {
+   "src/trend_meteor/executor.py:543": {
     "function": "Executor._recover",
     "line": "raise SafeHalt(\"RECOVERY_LOOKUP_FAILED\", f\"{cid}：{exc}\")",
     "nth": 3,
     "of": 3,
     "scope": "ee4c38636228dddd"
    },
-   "src/trend_meteor/executor.py:507": {
+   "src/trend_meteor/executor.py:509": {
     "function": "Executor._recover",
     "line": "raise SafeHalt(\"RECOVERY_LOOKUP_FAILED\", f\"{cid}：{exc}\")",
     "nth": 1,
     "of": 3,
     "scope": "ee4c38636228dddd"
    },
-   "src/trend_meteor/executor.py:518": {
+   "src/trend_meteor/executor.py:520": {
     "function": "Executor._recover",
     "line": "raise SafeHalt(\"RECOVERY_LOOKUP_FAILED\", f\"{cid}：{exc}\")",
     "nth": 2,
     "of": 3,
     "scope": "ee4c38636228dddd"
    },
-   "src/trend_meteor/executor.py:558": {
+   "src/trend_meteor/executor.py:560": {
     "function": "Executor._recover",
     "line": "raise SafeHalt(\"RECOVERY_LOOKUP_FAILED\", f\"{cid}：零成交紀錄的成交明細查不到（{type(exc).__name__}）；腿簿保留 pending\")",
     "nth": 1,
@@ -659,7 +659,7 @@
    }
   },
   "ERR-099": {
-   "src/trend_meteor/executor.py:534": {
+   "src/trend_meteor/executor.py:536": {
     "function": "Executor._recover",
     "line": "raise SafeHalt(\"RECOVERY_STOP_STATE\", f\"{leg} 的條件單 {cid} 狀態是 {status!r}（已取消或不認得）；不能判定有沒有保護，保留 pending\")",
     "nth": 1,
@@ -667,7 +667,7 @@
    }
   },
   "ERR-100": {
-   "src/trend_meteor/executor.py:763": {
+   "src/trend_meteor/executor.py:765": {
     "function": "Executor._run_steps",
     "line": "raise SafeHalt(\"UNKNOWN_STEP\", step.kind)",
     "nth": 1,
@@ -675,7 +675,7 @@
    }
   },
   "ERR-101": {
-   "src/trend_meteor/executor.py:724": {
+   "src/trend_meteor/executor.py:726": {
     "function": "Executor.run_rebalance",
     "line": "raise SafeHalt(\"EXECUTION_FAILED\", f\"{len(result.failures)} 個步驟失敗：{result.failures[-1]}\", result)",
     "nth": 1,
@@ -683,7 +683,7 @@
    }
   },
   "ERR-102": {
-   "src/trend_meteor/runner.py:446": {
+   "src/trend_meteor/runner.py:496": {
     "function": "_data_unavailable",
     "line": "return _halt(cfg, deps, st, \"DATA_UNAVAILABLE\", f\"連續 {st.data_failure_days} 個 UTC 日抓不到必要輸入：{exc}\",",
     "nth": 1,
@@ -691,7 +691,7 @@
    }
   },
   "ERR-103": {
-   "src/trend_meteor/runner.py:501": {
+   "src/trend_meteor/runner.py:551": {
     "function": "_record_run_failure",
     "line": "deps.events.record(code=\"RUNTIME_CYCLE_FAILED\", risk_tier=\"R0\", summary=f\"{type(exc).__name__}\",",
     "nth": 1,
@@ -699,7 +699,7 @@
    }
   },
   "ERR-104": {
-   "src/trend_meteor/runner.py:306": {
+   "src/trend_meteor/runner.py:310": {
     "function": "_drain_ledger",
     "line": "deps.events.record(code=\"LEDGER_ITEM_DROPPED\", risk_tier=\"R3\", summary=f\"待記帳項目 {key} 無法記帳（{type(exc).__name__}），已丟棄；請對帳確認\",",
     "nth": 1,
@@ -714,14 +714,6 @@
     "of": 1
    }
   },
-  "ERR-106": {
-   "src/trend_meteor/runner.py:381": {
-    "function": "_track_blocked",
-    "line": "deps.events.record(code=\"WINNER_NO_PERP\", risk_tier=\"R3\", summary=f\"勝者 {coin} 在下單交易所沒有永續：維持原持倉（{held or '空手'}），隔天用重算的勝者再判斷。累計被擋 {total} 天\",",
-    "nth": 1,
-    "of": 1
-   }
-  },
   "ERR-107": {
    "src/trend_meteor/funding_sheet.py:104": {
     "function": "record_event",
@@ -731,7 +723,7 @@
    }
   },
   "ERR-108": {
-   "src/trend_meteor/runner.py:360": {
+   "src/trend_meteor/runner.py:364": {
     "function": "_track_ledger_backlog",
     "line": "recorded = deps.events.record(code=\"LEDGER_WRITE_STUCK\", risk_tier=\"R2\", summary=f\"待記帳項目累計 {st.ledger_backlog_days} 個 UTC 日沒能寫進帳本（目前積壓 {backlog} 筆）\",",
     "nth": 1,
@@ -1341,22 +1333,30 @@
     "of": 1
    }
   },
+  "ERR-106": {
+   "src/trend_meteor/runner.py:431": {
+    "function": "_track_blocked",
+    "line": "deps.events.record(code=\"WINNER_NO_PERP\", risk_tier=\"R3\", summary=f\"勝者 {coin} 在下單交易所沒有能新開倉的永續（沒有永續合約，或已被排定下架）：維持原持倉（{held or '空手'}），隔天用重算的勝者再判斷。累計被擋 {total} 天\",",
+    "nth": 1,
+    "of": 1
+   }
+  },
   "ERR-154": {
    "src/trend_meteor/data.py:121": {
-    "function": "parse_perp_symbols",
-    "line": "out[s[\"symbol\"]] = {\"base\": s.get(\"baseAsset\"), \"onboard_ms\": s.get(\"onboardDate\")}",
+    "function": "scheduled_delivery_ms",
+    "line": "\"\"\"exchangeInfo 單一合約的結算時間（毫秒）：永續合約沒排定下架時 deliveryDate 是 2100 年的預設值，回傳 None；",
     "nth": 1,
     "of": 1
    },
-   "src/trend_meteor/execution.py:276": {
+   "src/trend_meteor/execution.py:269": {
     "function": "plan",
-    "line": "s_reduce.append(Step(\"perp\", pos.symbol, close_side, qty, qty * pos.mark, True, reason=f\"{reason}:reduce:{leg}\", leg=leg))",
+    "line": "why = \"delist_exit\" if delisting else reason",
     "nth": 1,
     "of": 1
    },
    "src/trend_meteor/market.py:349": {
     "function": "MarketData.open_ok",
-    "line": "return data.perp_symbol_for(coin, self._order_perps) is not None",
+    "line": "sym = data.perp_symbol_for(coin, self._order_perps)",
     "nth": 1,
     "of": 1
    }

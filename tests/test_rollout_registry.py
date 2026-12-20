@@ -977,16 +977,19 @@ def test_trend_meteor_daily_loop_cells_are_done_with_a_limit_once_a1_runs_the_da
     """2026-12-16（使用者定，放寬 11/22 的規則）：『已做』＝正式機分支有這段程式、且 A1 的對應單元已經在跑；不再要求 A1 實際走過那條路徑。
     11/22 的規則（只有實際走過的 5 條暫停規則行為欄位算已做）改為：每日計時器解除暫停後，原本卡在『已完成、尚未上線』的 62 格
     （每日流程的暫停規則、事件、下單、停損、中斷復原、通知）一律已做，但**必須帶 limit 寫明 A1 沒發生過、只有測試與開發機驗證**，
-    這樣放寬後頁面仍看得出哪些路徑沒在真倉走過。仍未做的只剩還沒部署到正式機的下架偵測（meteor-delist）。"""
+    這樣放寬後頁面仍看得出哪些路徑沒在真倉走過。下架偵測（f-116）12/20 上 A1 後也已做。"""
     rows = project_rows(registry, "trend-meteor")
     assert len(rows) == 36 + 2 * (9 + 38)                                                     # 36 項能力＋（9 條 FLEET＋38 條 MET）×（行為、事件）
     by_state = {}
     for key, row in rows.items():
         by_state.setdefault(row["state"], []).append(key)
-    # meteor-unpause 的格子全部已做；唯一的「已完成、尚未上線」是 12/16 寫好、還沒部署到 A1 的下架偵測（meteor-delist）
-    assert set(by_state.get("built", [])) == {"MET.PERP_DELIST_EXIT:behaviour", "MET.PERP_DELIST_EXIT:emits_event"}, by_state.get("built")
+    # meteor-unpause 的格子全部已做；下架偵測（f-116）12/20 安裝上 A1 後也改已做，沒有「已完成、尚未上線」的格子
+    assert "built" not in by_state, by_state.get("built")
+    for key in ("MET.PERP_DELIST_EXIT:behaviour", "MET.PERP_DELIST_EXIT:emits_event"):
+        assert rows[key]["state"] == "done" and "沒有持倉的合約被排定下架過" in rows[key]["limit"]
+        # 「已做」靠守衛單元已在 A1 跑新版；新版每日執行還沒跑過要寫明（#487 審閱 B-487-01），查到每日執行後才改這兩句
+        assert "守衛單元" in rows[key]["limit"] and "每日執行單元還沒跑過" in rows[key]["limit"]
     assert set(by_state) <= {"done", "built", "pending", "n/a"}
-    assert all(rows[k]["phase"] == "meteor-delist" and rows[k]["awaits_commit"] for k in by_state["built"])
     flipped = [k for k in by_state["done"] if rows[k]["verified_at"] == "2026-12-16"]
     assert len(flipped) == 62
     assert all((rows[k].get("limit") or "").strip() for k in flipped), [k for k in flipped if not (rows[k].get("limit") or "").strip()]
@@ -1133,7 +1136,7 @@ def test_a_pending_cell_that_says_the_code_is_on_development_names_what_is_still
 V11_STILL_PENDING = {
     # 2026-11-19：流星版上 A1 後，時鐘軸確認是主機層級（改不適用）；剩這 2 項：要看過實際暫停才能判斷能不能自動清除、要一筆真實的強平成交才能驗對帳。
     "cap latch.restart_only_clear", "cap reconcile.adopted_fills",
-    # 2026-12-16：下架偵測（MET.PERP_DELIST_EXIT）程式已在開發分支，改成「已完成、尚未上線」，不在這份清單
+    # 下架偵測（MET.PERP_DELIST_EXIT）2026-12-20 上 A1 後是已做，不在這份清單
 }
 
 
