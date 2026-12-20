@@ -190,7 +190,7 @@
         },
         "trend-meteor": {
           "state": "n/a",
-          "reason": "流星版沒有「只能改好設定重啟才清」這一類暫停：所有暫停碼都用解除工具（兩段式確認碼）清（src/trend_meteor/resume.py:12），每日流程遇到暫停一律短路（src/trend_meteor/runner.py:169）。改好設定後由人確認並解除，下一次每日執行重跑同一套檢查（src/trend_meteor/executor.py:369 verify_ready），沒改好會再暫停。2026-12-20 使用者同意不做自動清除。"
+          "reason": "流星版沒有「只能改好設定重啟才清」這一類暫停：所有暫停碼都用解除工具（兩段式確認碼）清（src/trend_meteor/resume.py:12），每日流程遇到暫停一律短路（src/trend_meteor/runner.py:169）。改好設定後由人確認並用解除工具清除暫停；之後的每日流程照常跑既有安全檢查（單向持倉：src/trend_meteor/executor.py:370；持倉快照的逐倉與 1 倍槓桿：src/trend_meteor/executor.py:348），再偵測到不符合仍會安全暫停。2026-12-20 使用者同意不做自動清除。"
         },
         "eth-dual-ema": {
           "state": "n/a",
