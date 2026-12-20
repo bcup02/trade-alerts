@@ -132,4 +132,14 @@ w = world();
 w.context.Logger.log = () => { throw new Error('zzleak'); };
 assert.strictEqual(w.run().registration, 'written');
 
+// the lock release and the log both fail: a settled write is still reported, and a refusal keeps its own words
+w = world();
+w.fail.releaseLock = true;
+w.context.Logger.log = () => { throw new Error('zzleak'); };
+assert.strictEqual(w.run().registration, 'written');
+w = world({tab: false});
+w.fail.releaseLock = true;
+w.context.Logger.log = () => { throw new Error('zzleak'); };
+assert.throws(() => w.run(), err => quiet(err) && err.message.includes('找不到分頁'));
+
 console.log('apps_script_setup_competition_sheet_id ok');

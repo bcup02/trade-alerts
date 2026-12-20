@@ -118,7 +118,11 @@ function setupOnceCompetitionSheetId() {
         lock.releaseLock();
       } catch (err) {
         // the lock ends with the run anyway; letting this out would pass on a service's message and hide our own
-        Logger.log('指令碼鎖沒有正常釋放（執行結束時會自動釋放）');
+        try {
+          Logger.log('指令碼鎖沒有正常釋放（執行結束時會自動釋放）');
+        } catch (again) {
+          // nothing here may replace the result or the error already on its way out
+        }
       }
     }
   }
