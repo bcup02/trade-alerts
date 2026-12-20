@@ -60,8 +60,7 @@
     "meteor-unpause": "競賽策略・流星版在正式機 A1 解除暫停後仍要靠真實情況才能驗證的格子：每日計時器已於 2026-11-21 解除暫停並每天正常執行，每日流程的格子 2026-12-16 已全部改已做（帶限制說明）；剩下需要真實暫停或真實強平成交才驗得到的判斷",
     "eth-3.6c": "ETH雙均線組合 3.6c：策略把事件與匯出檔寫出來、爭議與再平衡每天提醒、兩條線合成一份帳本狀態、通知用正式名稱",
     "eth-golive": "ETH雙均線組合：測試網演練與正式機部署（P4／P5），上線後才改已做",
-    "eth-gaps": "ETH雙均線組合：和其他策略不一樣、上線前要逐項決定補做或不做的功能",
-    "meteor-delist": "競賽策略・流星版：偵測持倉的永續合約被排定下架（exchangeInfo 的結算日不是預設值）、提早平倉、不再新開倉並通知一次（f-116，2026-12-16 幣安公告 PNUT／LYN／GUA 後補）；程式在開發分支，正式機 A1 部署前不改已做"
+    "eth-gaps": "ETH雙均線組合：和其他策略不一樣、上線前要逐項決定補做或不做的功能"
   },
   "sources": {
     "momentum": {
@@ -87,7 +86,7 @@
     "trend-meteor": {
       "repo": "AI-for-column5/ed-seykota-systematic-trend-following",
       "branch": "operations",
-      "commit": "0c8828f5cab9925c094c1a5fc50d57d6c47c7852"
+      "commit": "67766cfc79589409b2bc585c14df0c5c3a7ee58c"
     },
     "eth-dual-ema": {
       "repo": "AI-for-column5/my-crypto-bot",
@@ -769,7 +768,7 @@
         },
         "trend-meteor": {
           "state": "done",
-          "evidence": "市價單每步只呼叫一次下單（src/trend_meteor/executor.py:846）；結果不明（src/trend_meteor/executor.py:851）時用同一個自訂單號查最多 60 秒（src/trend_meteor/executor.py:624），查不到就安全暫停、不重送（src/trend_meteor/executor.py:854）；依自訂單號查到任何紀錄就記為交易所收下過，之後不再當沒送出。修正前的版本在結果不明時會重送（f-109）；趨勢 repo #274 於 2026-12-05 台北 00:06 上正式機（operations 70a593a）。開發機測試網 12/04 進出場實單通過；A1 部署後還沒有任何真單，結果不明的路徑只有測試驗證。",
+          "evidence": "市價單每步只呼叫一次下單（src/trend_meteor/executor.py:864）；結果不明（src/trend_meteor/executor.py:869）時用同一個自訂單號查最多 60 秒（src/trend_meteor/executor.py:626），查不到就安全暫停、不重送（src/trend_meteor/executor.py:873）；依自訂單號查到任何紀錄就記為交易所收下過，之後不再當沒送出。修正前的版本在結果不明時會重送（f-109）；趨勢 repo #274 於 2026-12-05 台北 00:06 上正式機（operations 70a593a）。開發機測試網 12/04 進出場實單通過；A1 部署後還沒有任何真單，結果不明的路徑只有測試驗證。",
           "verified_at": "2026-12-16",
           "limit": "A1 部署後還沒有任何真單（主網下單路徑沒實跑過），結果不明的路徑只有測試驗證。"
         },
@@ -1260,7 +1259,7 @@
         },
         "trend-meteor": {
           "state": "done",
-          "evidence": "V11 釘的工具庫是 0.4.1（requirements.lock，commit b5858cb），守門測試 tests/test_toolkit_round_to_step.py 擋退版；V11 自己的下單量取整是 src/trend_meteor/execution.py:60 的 floor_step（整數單位加微小容差），已在正式機分支。",
+          "evidence": "V11 釘的工具庫是 0.4.1（requirements.lock，commit b5858cb），守門測試 tests/test_toolkit_round_to_step.py 擋退版；V11 自己的下單量取整是 src/trend_meteor/execution.py:63 的 floor_step（整數單位加微小容差），已在正式機分支。",
           "verified_at": "2026-12-16",
           "limit": "A1 還沒有任何真單，下單量取整在主網沒實跑過；只有測試與開發機驗證。"
         },
@@ -2334,7 +2333,7 @@
       "behaviour": {
         "trend-meteor": {
           "state": "done",
-          "evidence": "每日流程每輪都核對上次處理日與今天收盤日的差距，超過 3 個收盤日就暫停（src/trend_meteor/runner.py:222）；2026-11-22 台北 08:10 A1 每日計時器第一次實際執行（LIVE、無單、結果 ok、處理 2026-11-22 一個收盤日，約 83 秒），這一步已走過且沒有觸發暫停。解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "evidence": "每日流程每輪都核對上次處理日與今天收盤日的差距，超過 3 個收盤日就暫停（src/trend_meteor/runner.py:223）；2026-11-22 台北 08:10 A1 每日計時器第一次實際執行（LIVE、無單、結果 ok、處理 2026-11-22 一個收盤日，約 83 秒），這一步已走過且沒有觸發暫停。解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
           "verified_at": "2026-11-22",
           "limit": "A1 沒有漏過收盤日，暫停路徑只有測試與開發機驗證。"
         }
@@ -2353,7 +2352,7 @@
       "behaviour": {
         "trend-meteor": {
           "state": "done",
-          "evidence": "每日流程在動作前先向交易所確認是單向持倉（src/trend_meteor/executor.py:369 verify_ready，雙向就暫停）；2026-11-22 台北 08:10 A1 每日計時器第一次實際執行（LIVE、無單、結果 ok、處理 2026-11-22 一個收盤日，約 83 秒），這一步已走過且沒有觸發暫停。解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "evidence": "每日流程在動作前先向交易所確認是單向持倉（src/trend_meteor/executor.py:371 verify_ready，雙向就暫停）；2026-11-22 台北 08:10 A1 每日計時器第一次實際執行（LIVE、無單、結果 ok、處理 2026-11-22 一個收盤日，約 83 秒），這一步已走過且沒有觸發暫停。解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
           "verified_at": "2026-11-22",
           "limit": "帳戶是雙向持倉的暫停路徑沒有在 A1 發生過，只有測試與開發機驗證。"
         }
@@ -2486,7 +2485,7 @@
       "behaviour": {
         "trend-meteor": {
           "state": "done",
-          "evidence": "每日流程送單前檢查腿簿有沒有未結清的送單，有就暫停（src/trend_meteor/executor.py:682 run_rebalance）；2026-11-22 台北 08:10 A1 每日計時器第一次實際執行（LIVE、無單、結果 ok、處理 2026-11-22 一個收盤日，約 83 秒），這一步已走過且沒有觸發暫停。解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
+          "evidence": "每日流程送單前檢查腿簿有沒有未結清的送單，有就暫停（src/trend_meteor/executor.py:684 run_rebalance）；2026-11-22 台北 08:10 A1 每日計時器第一次實際執行（LIVE、無單、結果 ok、處理 2026-11-22 一個收盤日，約 83 秒），這一步已走過且沒有觸發暫停。解除工具（PR #215）與單元入口（PR #209）已在正式機分支。",
           "verified_at": "2026-11-22",
           "limit": "腿簿目前沒有未結清的送單，暫停路徑沒有在 A1 發生過，只有測試與開發機驗證。"
         }
@@ -3739,23 +3738,39 @@
       "code": "MET.PERP_DELIST_EXIT",
       "behaviour": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-delist",
-          "evidence": "src/trend_meteor/execution.py:269 合約被排定下架就整腿提早平倉（reason delist_exit，:287 記下結算時間）；src/trend_meteor/executor.py:841 _note_delist_sent 記下平倉單的送單證據：交易所已確認收單（accepted），或送單結果不明（unknown，不代表交易所收到、更不代表已成交）。已合併到流星版開發分支。",
-          "awaits_commit": "ec26353"
+          "state": "done",
+          "evidence": "src/trend_meteor/execution.py:269 合約被排定下架就整腿提早平倉（reason delist_exit，:287 記下結算時間）；src/trend_meteor/executor.py:841 _note_delist_sent 記下平倉單的送單證據：交易所已確認收單（accepted），或送單結果不明（unknown，不代表交易所收到、更不代表已成交）。已在流星版正式機分支。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 安裝 67766cf 後守衛、對帳、投資人快照各手動跑一輪成功，但沒有持倉的合約被排定下架過，下架偵測、提早平倉與事件只有自動測試驗證；結算當下交易所的實際行為沒有真資料。"
         }
       },
       "emits_event": {
         "trend-meteor": {
-          "state": "built",
-          "phase": "meteor-delist",
-          "evidence": "src/trend_meteor/runner.py:377 flush_delist_events 每個「交易對:結算時間」只寫一次 R3 事件 PERP_DELIST_EXIT（:392），寫入失敗留到下一輪再試。已合併到流星版開發分支。",
-          "awaits_commit": "ec26353"
+          "state": "done",
+          "evidence": "src/trend_meteor/runner.py:377 flush_delist_events 每個「交易對:結算時間」只寫一次 R3 事件 PERP_DELIST_EXIT（:392），寫入失敗留到下一輪再試。已在流星版正式機分支。",
+          "verified_at": "2026-12-20",
+          "limit": "A1 2026-12-20 安裝 67766cf 後守衛、對帳、投資人快照各手動跑一輪成功，但沒有持倉的合約被排定下架過，下架偵測、提早平倉與事件只有自動測試驗證；結算當下交易所的實際行為沒有真資料。"
         }
       }
     }
   ],
   "recent_changes": [
+    {
+      "kind": "rule",
+      "id": "MET.PERP_DELIST_EXIT",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "正式機 2026-12-20 安裝下架偵測（f-116），改已做",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "MET.PERP_DELIST_EXIT",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "正式機 2026-12-20 安裝下架偵測（f-116），改已做",
+      "aspect": "emits_event"
+    },
     {
       "kind": "rule",
       "id": "ETH.REBALANCE_TRANSFER_REQUEST",
