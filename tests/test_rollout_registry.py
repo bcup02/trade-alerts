@@ -1277,29 +1277,53 @@ def test_every_ops_notify_status_rule_is_not_applicable_for_emits_event_in_every
         assert {p: c["state"] for p, c in row["emits_event"].items()} == {p: "n/a" for p in row["emits_event"]}, row["code"]
 
 
-def test_eth_dual_ema_is_live_except_graceful_stop(registry, catalog):
-    """v0.30.58（進度頁 3.6b）：欄位、sources、39 條 ETH. 條目一起補上。2026-12-19 起正式機真倉運行，12/20 查證後改已做。"""
+#: 做完的格子裡，改成「已做」之前就沒有 limit 的兩格（程式行為和正式機上發生過什麼無關）
+_ETH_DONE_WITHOUT_LIMIT = {"capability:projection.park_unconfirmed_correction", "capability:reconcile.pending_age_cap"}
+
+
+def _eth_done_without_limit(rows):
+    return {k for k, r in rows.items() if r["state"] == "done" and not r.get("limit")} - _ETH_DONE_WITHOUT_LIMIT
+
+
+def test_eth_dual_ema_is_live_except_rebalance_and_graceful_stop(registry, catalog):
+    """2026-12-19 起正式機真倉運行，12/20 查證後改已做。每年再平衡要有人建立 rebalance.json 才會執行
+    （my-crypto-bot eth_dual_ema/yearly.py），正式機還沒有那個檔案，所以它的 11 條通知仍是已完成、尚未上線。"""
     assert registry_problems(registry, catalog) == []
     assert registry["projects"]["eth-dual-ema"] == "ETH雙均線組合"
     assert registry["sources"]["eth-dual-ema"]["repo"] == "AI-for-column5/my-crypto-bot"
     entries = [e for e in catalog["entries"] if e["project"] == "eth-dual-ema"]
     assert [e["error_id"] for e in entries] == [f"ERR-{n}" for n in range(109, 154)]
     rows = project_rows(registry, "eth-dual-ema")
-    assert len(rows) == 36 + 2 * (9 + 45) and "built" not in {r["state"] for r in rows.values()}
+    assert len(rows) == 36 + 2 * (9 + 45)
+    rebalance = {f"{e['code']}:{aspect}" for e in entries if e["code"].startswith("ETH.REBALANCE_")
+                 for aspect in ("behaviour", "emits_event")}
+    assert len(rebalance) == 22
+    assert {k for k, r in rows.items() if r["state"] == "built"} == rebalance
+    assert all(rows[k]["phase"] == "eth-rebalance-enable" for k in rebalance)
     for entry in entries:
-        assert rows[f"{entry['code']}:behaviour"]["state"] == "done", entry["code"]
-        assert rows[f"{entry['code']}:emits_event"]["state"] == "done", entry["code"]
-    # 只剩停止處理還沒做（單元是跑完就結束的程式，沒有處理停止訊號）
+        for aspect in ("behaviour", "emits_event"):
+            key = f"{entry['code']}:{aspect}"
+            assert key in rebalance or rows[key]["state"] == "done", key
+    # 停止處理還沒做（單元是跑完就結束的程式，沒有處理停止訊號）
     assert {k for k, r in rows.items() if r["state"] == "pending"} == {"capability:stop.graceful"}
     for row in (r for r in registry["catalog"] if r["code"].startswith("FLEET.OPS_")):
         assert rows[f"{row['code']}:behaviour"]["state"] == ("n/a" if row["code"] == "FLEET.OPS_CLOCK_DEGRADED" else "done"), row["code"]
-    # 做完的格子要寫明 A1 上沒發生過什麼
-    missing = {k for k, r in rows.items() if r["state"] == "done" and not r.get("limit")}
-    assert missing <= {"capability:docs.glossary_adopted", "capability:orders.step_rounding_decimal",
-                       "capability:projection.park_unconfirmed_correction", "capability:reconcile.pending_age_cap"} | {
-        k for k, r in rows.items() if r.get("verified_at") != "2026-12-20"}, missing
+    # 做完的格子要寫明 A1 上沒發生過什麼，不看查證日期
+    assert _eth_done_without_limit(rows) == set()
     assert "eth-3.6d" not in registry["phases"]
     assert all(r.get("phase") != "eth-3.6d" for r in rows.values())
+
+
+@pytest.mark.parametrize("verified_at", ["2026-12-19", "2026-12-20", None])
+def test_eth_done_cell_without_a_limit_is_caught_whatever_its_date(registry, verified_at):
+    rows = copy.deepcopy(project_rows(registry, "eth-dual-ema"))
+    cell = rows["ETH.ROUND_FAILED:emits_event"]
+    del cell["limit"]
+    if verified_at is None:
+        del cell["verified_at"]
+    else:
+        cell["verified_at"] = verified_at
+    assert _eth_done_without_limit(rows) == {"ETH.ROUND_FAILED:emits_event"}
 
 
 def test_every_safety_pause_the_eth_strategy_publishes_has_an_entry(catalog):
