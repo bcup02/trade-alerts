@@ -1134,8 +1134,9 @@ def test_a_pending_cell_that_says_the_code_is_on_development_names_what_is_still
 
 
 V11_STILL_PENDING = {
-    # 2026-11-19：流星版上 A1 後，時鐘軸確認是主機層級（改不適用）；剩這 2 項：要看過實際暫停才能判斷能不能自動清除、要一筆真實的強平成交才能驗對帳。
-    "cap latch.restart_only_clear", "cap reconcile.adopted_fills",
+    # 2026-11-19：流星版上 A1 後，時鐘軸確認是主機層級（改不適用）。2026-12-20「改好設定重啟才清」改不適用（沒有這一類暫停）；
+    # 剩這 1 項：要一筆真實的強平成交才能驗對帳。
+    "cap reconcile.adopted_fills",
     # 下架偵測（MET.PERP_DELIST_EXIT）2026-12-20 上 A1 後是已做，不在這份清單
 }
 

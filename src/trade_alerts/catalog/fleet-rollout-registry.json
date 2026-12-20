@@ -189,9 +189,8 @@
           "reason": "沒有「改設定重啟」這一類暫停。"
         },
         "trend-meteor": {
-          "state": "pending",
-          "phase": "meteor-unpause",
-          "reason": "流星版的暫停全部要經解除工具才清（沒有『改好設定重啟就自動清除』的路徑；PR #215 的設計）；哪些情況可以改成自動清除，要等 A1 出現過實際暫停再判斷（A1 解除暫停後還沒有發生過暫停）。"
+          "state": "n/a",
+          "reason": "流星版沒有「只能改好設定重啟才清」這一類暫停：所有暫停碼都用解除工具（兩段式確認碼）清（src/trend_meteor/resume.py:12），每日流程遇到暫停一律短路（src/trend_meteor/runner.py:169）。改好設定後由人確認並解除，下一次每日執行重跑同一套檢查（src/trend_meteor/executor.py:369 verify_ready），沒改好會再暫停。2026-12-20 使用者同意不做自動清除。"
         },
         "eth-dual-ema": {
           "state": "n/a",
@@ -3755,6 +3754,13 @@
     }
   ],
   "recent_changes": [
+    {
+      "kind": "cap",
+      "id": "latch.restart_only_clear",
+      "type": "completed",
+      "project": "trend-meteor",
+      "note": "流星版沒有要改設定重啟才能清的暫停，改列不適用"
+    },
     {
       "kind": "rule",
       "id": "MET.PERP_DELIST_EXIT",
