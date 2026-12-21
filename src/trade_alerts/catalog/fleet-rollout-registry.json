@@ -1,7 +1,7 @@
 {
   "registry_version": "fleet-rollout-registry/v1",
   "catalog_version": "fleet-error-catalog/v2",
-  "updated_at": "2026-12-20",
+  "updated_at": "2026-12-21",
   "note": "Which fleet capability each strategy actually has. A capability or catalog behaviour that a strategy does not have yet must be listed here as pending (with the phase it lands in and why) or n/a (with why) -- CI fails otherwise. Seeded 2026-09-18 from a read of all four repos. 'done' means present on the branch the live host deploys from (sources: operations), not merely merged to development or running on the dev host; file:line evidence refers to the commit recorded in sources. The human page docs/guides/fleet-rollout-register.html is generated from this file. A pending cell that waits for a deployment names the commit it waits for (awaits_commit); the observation watch flags it once A1 runs that commit (docs/observation-watch.md). A done cell's evidence is what the code does with its file:line citations (max 700 characters); verified_at is the date of the last check against A1, limit is one sentence on what the claim does not show; the long A1 verification text lives in docs/registry-a1-checks.json. Retired projects (trade_alerts.rollout_registry.RETIRED_PROJECTS: 舊趨勢策略, 動能策略 and 舊加密策略) keep their existing cells and own rows as evidence but get no column on the rollout register page, and a new capability or FLEET.* row need not fill their cell.",
   "projects": {
     "momentum": "動能策略（已停用）",
@@ -3742,239 +3742,35 @@
         "trend-meteor": {
           "state": "done",
           "evidence": "src/trend_meteor/execution.py:269 合約被排定下架就整腿提早平倉（reason delist_exit，:287 記下結算時間）；src/trend_meteor/executor.py:841 _note_delist_sent 記下平倉單的送單證據：交易所已確認收單（accepted），或送單結果不明（unknown，不代表交易所收到、更不代表已成交）。已在流星版正式機分支。正式機上跑這段規劃的單元：守衛（src/trend_meteor/guard.py 的 run_rebalance(None) → src/trend_meteor/executor.py 的 plan，exit_delisting 預設開啟）與每日執行；只有暫停前補保護單的規劃（src/trend_meteor/executor.py:811）關掉它。",
-          "verified_at": "2026-12-20",
-          "limit": "A1 2026-12-20 台北 17:02 安裝 67766cf 後，守衛單元（每 15 分鐘，走同一段下架規劃）已跑過且成功；新版的每日執行單元還沒跑過（計時器已啟用，第一次是台北 12/21 08:10）。A1 沒有持倉的合約被排定下架過，提早平倉、送單證據與事件只有自動測試驗證；結算當下交易所的實際行為沒有真資料。"
+          "verified_at": "2026-12-21",
+          "limit": "A1 2026-12-20 台北 17:02 安裝 67766cf 後，守衛單元（每 15 分鐘，走同一段下架規劃）與每日執行單元（第一次是台北 12/21 08:10，沒有成交）都已跑過且成功。A1 沒有持倉的合約被排定下架過，提早平倉、送單證據與事件只有自動測試驗證；結算當下交易所的實際行為沒有真資料。"
         }
       },
       "emits_event": {
         "trend-meteor": {
           "state": "done",
           "evidence": "src/trend_meteor/runner.py:377 flush_delist_events 每個「交易對:結算時間」只寫一次 R3 事件 PERP_DELIST_EXIT（:392），寫入失敗留到下一輪再試。已在流星版正式機分支。",
-          "verified_at": "2026-12-20",
-          "limit": "A1 2026-12-20 台北 17:02 安裝 67766cf 後，守衛單元（每 15 分鐘，走同一段下架規劃）已跑過且成功；新版的每日執行單元還沒跑過（計時器已啟用，第一次是台北 12/21 08:10）。A1 沒有持倉的合約被排定下架過，提早平倉、送單證據與事件只有自動測試驗證；結算當下交易所的實際行為沒有真資料。"
+          "verified_at": "2026-12-21",
+          "limit": "A1 2026-12-20 台北 17:02 安裝 67766cf 後，守衛單元（每 15 分鐘，走同一段下架規劃）與每日執行單元（第一次是台北 12/21 08:10，沒有成交）都已跑過且成功。A1 沒有持倉的合約被排定下架過，提早平倉、送單證據與事件只有自動測試驗證；結算當下交易所的實際行為沒有真資料。"
         }
       }
     }
   ],
   "recent_changes": [
     {
-      "kind": "cap",
-      "id": "google.sheet_id_registration",
-      "type": "completed",
-      "project": "btc-competition",
-      "note": "2026-12-21 正式機改用分頁編號登記、對帳用 project_id 讀表，改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "reconcile.adopted_fills",
-      "type": "completed",
-      "project": "trend-meteor",
-      "note": "2026-12-20 開發機測試網實測停損成交對帳相符，改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "stop.graceful",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 裝上停止訊號處理，改已做"
-    },
-    {
-      "kind": "cap",
-      "id": "latch.restart_only_clear",
-      "type": "completed",
-      "project": "trend-meteor",
-      "note": "流星版沒有要改設定重啟才能清的暫停，改列不適用"
-    },
-    {
       "kind": "rule",
       "id": "MET.PERP_DELIST_EXIT",
-      "type": "completed",
+      "type": "updated",
       "project": "trend-meteor",
-      "note": "正式機 2026-12-20 安裝下架偵測（f-116），改已做",
+      "note": "正式機每日執行單元 2026-12-21 跑過下架偵測版本，拿掉「還沒跑過」的限制",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
       "id": "MET.PERP_DELIST_EXIT",
-      "type": "completed",
+      "type": "updated",
       "project": "trend-meteor",
-      "note": "正式機 2026-12-20 安裝下架偵測（f-116），改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_TRANSFER_REQUEST",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_TRANSFER_REQUEST",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_TRANSFER_MISMATCH",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_TRANSFER_MISMATCH",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_TRANSFER_ONE_SIDED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_TRANSFER_ONE_SIDED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_TRANSFER_UNOBSERVED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_TRANSFER_UNOBSERVED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_HALTED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_HALTED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_REFUSED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_REFUSED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_ABANDONED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_ABANDONED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_NOT_JUDGED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_NOT_JUDGED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_NO_FUNDS",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_NO_FUNDS",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_CLOSED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_CLOSED",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_STATE_LOST",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.REBALANCE_STATE_LOST",
-      "type": "completed",
-      "project": "eth-dual-ema",
-      "note": "正式機 2026-12-20 建立再平衡紀錄檔啟用，查證後改已做",
+      "note": "正式機每日執行單元 2026-12-21 跑過下架偵測版本，拿掉「還沒跑過」的限制",
       "aspect": "emits_event"
     }
   ]
