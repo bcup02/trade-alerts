@@ -46,7 +46,7 @@
       ],
       "definition": "原本的加密策略（在 Binance 做 BTC 永續合約）。2026-11-21 兩台主機停主服務，2026-12-11 兩個子帳戶由 ETH雙均線組合接手，2026-12-13 使用者確定不再上線並封存（tag btc-strategy-final）。",
       "retired": [],
-      "note": "中文句子裡提到它時用「舊加密策略」，不要直接寫 my-crypto。my-crypto-bot 這個 repo 仍在用（裡面是 ETH雙均線組合）。「加密策略」這個名稱在新策略開始下單時由 ETH雙均線組合接手；更早的舊文字裡「加密策略」指這支舊版。"
+      "note": "中文句子裡提到它時用「舊加密策略」，不要直接寫 my-crypto。my-crypto-bot 這個 repo 仍在用（裡面是 ETH雙均線組合）。「加密策略」這個名稱自 2026-12-19 起指 ETH雙均線組合；更早的舊文字裡「加密策略」指這支舊版。"
     },
     {
       "id": "strategy.eth-dual-ema",
@@ -57,9 +57,9 @@
         "eth_dual_ema",
         "ETH."
       ],
-      "definition": "在 Binance 做 ETHUSDT 永續合約的新加密策略：兩條線（28／55、12／20）各用一個子帳戶，全倉 1 倍，每年可能做一次兩邊資金再平衡。程式在 my-crypto-bot 的 eth_dual_ema/。2026-12-13 時正式機已安裝、暫停中，尚未開始下單。",
+      "definition": "在 Binance 做 ETHUSDT 永續合約的加密策略：兩條線（28／55、12／20）各用一個子帳戶，全倉 1 倍，每年可能做一次兩邊資金再平衡。程式在 my-crypto-bot 的 eth_dual_ema/。2026-12-19 台北 22:50 起在正式機 A1 以真倉運行。",
       "retired": [],
-      "note": "開始下單前也常叫「新加密策略」。2026-12-03 使用者定：上線時由它接手「加密策略」這個名稱。"
+      "note": "2026-12-03 使用者定：上線時由它接手「加密策略」這個名稱；2026-12-19 開始下單後，「加密策略」指這一支。開始下單前的舊文字也叫它「新加密策略」。"
     },
     {
       "id": "strategy.btc-competition",
@@ -103,7 +103,7 @@
         "fleet",
         "FLEET."
       ],
-      "definition": "四支策略全部，加上共用的維運工具。",
+      "definition": "現役三支策略（ETH雙均線組合、競賽策略、競賽策略・流星版）全部，加上共用的維運工具。舊文字裡的「四支」包含後來停用的策略。",
       "retired": []
     },
     {
@@ -194,7 +194,7 @@
         "實盤",
         "正式實盤"
       ],
-      "note": "真錢開關目前各策略名稱不同：動能策略叫 LIVE_TRADING，其他三支叫 ENABLE_LIVE_TRADING。"
+      "note": "真錢開關各策略名稱不同，以該策略的環境檔為準；例如 ETH雙均線組合是 ETH_ENABLE_LIVE_TRADING。"
     },
     {
       "id": "mode.demo",
@@ -279,7 +279,7 @@
         "scripts/repair_bot_shadow.py",
         "*-repair-shadow.service"
       ],
-      "definition": "定時檢查「交易所已經平倉、本地帳本卻漏記」的情況，並提出或直接補寫修復。動能策略、加密策略各有一支（已在正式機 A1 上跑）；競賽策略・流星版已建置、尚未上正式機；競賽策略（現貨再平衡）不適用。",
+      "definition": "定時檢查「交易所已經平倉、本地帳本卻漏記」的情況，並提出或直接補寫修復。ETH雙均線組合與競賽策略・流星版各有一支（已在正式機 A1 上跑）；競賽策略（現貨再平衡）不適用。舊動能、舊加密、舊趨勢的版本隨策略停用。",
       "retired": [
         "修復 bot",
         "影子版",
@@ -338,7 +338,7 @@
         "trade_alerts.verified_close_backfill",
         "v2-W2"
       ],
-      "definition": "各策略共用的同一份修復程式（trade_alerts.repair_runner）；各策略自己的修復機器人只負責接上自己的帳本與交易所。動能策略、加密策略已在正式機 A1 上跑；競賽策略・流星版已建置、尚未上正式機。",
+      "definition": "各策略共用的同一份修復程式（trade_alerts.repair_runner）；各策略自己的修復機器人只負責接上自己的帳本與交易所。競賽策略・流星版已在正式機 A1 上跑，ETH雙均線組合的修復機器人用共用庫的函式；舊動能與舊加密的修復機器人隨策略停用。",
       "retired": [
         "共用執行器"
       ]
@@ -443,7 +443,7 @@
       "en": [
         "Google Sheet「AI自動程式交易紀錄」"
       ],
-      "definition": "四支策略共用、給人看的交易紀錄試算表。",
+      "definition": "各策略共用、給人看的交易紀錄試算表。",
       "retired": [
         "Google 交易紀錄"
       ],
@@ -750,7 +750,7 @@
       "en": [
         "trend_reversal"
       ],
-      "definition": "均線（EMA9 與 EMA21）交叉，策略判斷趨勢反轉、主動用市價單平倉（加密策略）。",
+      "definition": "均線（EMA9 與 EMA21）交叉，策略判斷趨勢反轉、主動用市價單平倉（舊加密策略）。",
       "note": "",
       "retired": []
     },
@@ -794,7 +794,7 @@
       "en": [
         "native_stop_price_estimate"
       ],
-      "definition": "停損觸發了，但當時查不到成交，出場價是估算值（加密策略 MEXC 時期的舊紀錄）。",
+      "definition": "停損觸發了，但當時查不到成交，出場價是估算值（舊加密策略 MEXC 時期的舊紀錄）。",
       "note": "",
       "retired": []
     },
@@ -805,7 +805,7 @@
       "en": [
         "stop_breached_market_close"
       ],
-      "definition": "新的停損觸發價已被越過、Binance 不收這張停損單，機器人改用市價單平倉（f-54，加密策略）。",
+      "definition": "新的停損觸發價已被越過、Binance 不收這張停損單，機器人改用市價單平倉（f-54，舊加密策略）。",
       "note": "",
       "retired": []
     },
@@ -882,7 +882,7 @@
       "en": [
         "backfilled_historical_trade"
       ],
-      "definition": "事後回填的舊交易（加密策略）。",
+      "definition": "事後回填的舊交易（舊加密策略）。",
       "note": "",
       "retired": []
     },
@@ -893,7 +893,7 @@
       "en": [
         "backfilled_untracked_deploy_day_trade"
       ],
-      "definition": "部署日機器人沒追蹤到、事後回填的交易（加密策略）。",
+      "definition": "部署日機器人沒追蹤到、事後回填的交易（舊加密策略）。",
       "note": "",
       "retired": []
     },
@@ -971,7 +971,7 @@
       "en": [
         "entry_signal"
       ],
-      "definition": "策略依進場訊號開倉（加密策略）。",
+      "definition": "策略依進場訊號開倉（舊加密策略）。",
       "note": "",
       "retired": []
     },
@@ -982,7 +982,7 @@
       "en": [
         "entry_signal_recovered"
       ],
-      "definition": "開倉到一半被中斷，重啟後接手補記（加密策略）。",
+      "definition": "開倉到一半被中斷，重啟後接手補記（舊加密策略）。",
       "note": "",
       "retired": []
     },
@@ -1015,7 +1015,7 @@
       "en": [
         "state_missing_or_stale"
       ],
-      "definition": "機器人發現交易所有部位、自己的狀態檔卻遺失或過舊，依交易所部位接手（加密策略）。",
+      "definition": "機器人發現交易所有部位、自己的狀態檔卻遺失或過舊，依交易所部位接手（舊加密策略）。",
       "note": "",
       "retired": []
     },
@@ -1037,7 +1037,7 @@
       "en": [
         "legacy_state_backfill"
       ],
-      "definition": "用舊版狀態檔補填的接手紀錄（加密策略）。",
+      "definition": "用舊版狀態檔補填的接手紀錄（舊加密策略）。",
       "note": "",
       "retired": []
     },
