@@ -987,8 +987,9 @@ def test_trend_meteor_daily_loop_cells_are_done_with_a_limit_once_a1_runs_the_da
     assert "built" not in by_state, by_state.get("built")
     for key in ("MET.PERP_DELIST_EXIT:behaviour", "MET.PERP_DELIST_EXIT:emits_event"):
         assert rows[key]["state"] == "done" and "沒有持倉的合約被排定下架過" in rows[key]["limit"]
-        # 「已做」靠守衛單元已在 A1 跑新版；新版每日執行還沒跑過要寫明（#487 審閱 B-487-01），查到每日執行後才改這兩句
-        assert "守衛單元" in rows[key]["limit"] and "每日執行單元還沒跑過" in rows[key]["limit"]
+        # 兩個走下架規劃的單元都已在 A1 跑新版（每日執行第一次是台北 2026-12-21 08:10）
+        assert "守衛單元" in rows[key]["limit"] and "每日執行單元" in rows[key]["limit"]
+        assert "還沒跑過" not in rows[key]["limit"] and rows[key]["verified_at"] == "2026-12-21"
     assert set(by_state) <= {"done", "built", "pending", "n/a"}
     flipped = [k for k in by_state["done"] if rows[k]["verified_at"] == "2026-12-16"]
     assert len(flipped) == 62
