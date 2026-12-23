@@ -1,6 +1,6 @@
 {
   "glossary_version": "fleet-glossary/v1",
-  "updated_at": "2026-12-13",
+  "updated_at": "2026-12-23",
   "note": "機隊全專案中文用詞對照表。給人看的文字一律用 zh；retired 是不要再用的舊叫法，tests/test_fleet_glossary.py 會掃描 trade-alerts 內給人看的文字，出現就擋。英文代號只如實列出，不在這裡改。",
   "entries": [
     {
@@ -132,16 +132,16 @@
       "category": "主機",
       "zh": "開發機",
       "en": [
-        "fleet-standby-1",
-        "168.110.15.84"
+        "fleet-dev-tokyo",
+        "131.186.56.80"
       ],
-      "definition": "給開發測試用的那台主機，部署來源是開發機分支（testing）。2026-10-21 台北起是 Oracle 東京的 A1-dev（E2.1.Micro，1 OCPU／954MB，跑三支策略的測試網模擬倉、競賽、維運通知、查詢與隧道、自動監看）。",
+      "definition": "給開發測試用的那台主機，部署來源是開發機分支（testing）。口語叫 A1-dev。2026-12-19 台北起是 Oracle 東京的 fleet-dev-tokyo（ARM，2 核心／12GB，跑現役三支策略的測試網模擬倉、維運通知、查詢與隧道、自動監看）。",
       "retired": [
         "測試機",
         "WSL 開發機隊",
         "development／測試機"
       ],
-      "note": "舊文件叫 WSL 開發機隊，之後是 GCP 上的 trading-dev（已於 2026-10-24 刪除）；兩者都已換成 A1-dev。提到歷史上 GCP 那台時寫「舊 GCP 開發機（trading-dev）」。"
+      "note": "舊文件叫 WSL 開發機隊，之後是 GCP 上的 trading-dev（已於 2026-10-24 刪除），再來是 2026-10-21 到 2026-12-19 用的小型機 fleet-standby-1（當時也叫 A1-dev，已於 2026-12-23 終止）。提到 GCP 那台時寫「舊 GCP 開發機（trading-dev）」；提到小型機時寫「舊 A1-dev（fleet-standby-1）」。"
     },
     {
       "id": "host.dev.dev2",
@@ -151,9 +151,9 @@
         "fleet-standby-2",
         "161.33.222.54"
       ],
-      "definition": "Oracle 東京的第二台 E2.1.Micro 小機器，是 A1-dev 的熱備援（沒裝機隊；放著 2026-10-24 舊開發機除役前的完整備份，不含金鑰）。",
+      "definition": "已於 2026-12-23 終止，現在沒有這台主機。原本是 Oracle 東京的第二台小型機，沒裝機隊，只放舊 GCP 開發機的完整備份；備份已搬到工作機L。",
       "retired": [],
-      "note": "2026-10-20 建立。"
+      "note": "2026-10-20 建立、2026-12-23 終止；只在舊文件會看到這個名字。"
     },
     {
       "id": "host.workstation_l",

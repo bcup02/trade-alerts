@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Install the observation watcher (f-43) on the dev host (fleet-standby-1 / A1-dev with WATCH_USER=ubuntu; the old GCP trading-dev was deleted 2026-10-24).  Idempotent.
+# Install the observation watcher (f-43) on the dev host (A1-dev = fleet-dev-tokyo since 2026-12-19, with WATCH_USER=ubuntu; fleet-standby-1 was terminated 2026-12-23, the old GCP trading-dev was deleted 2026-10-24).  Idempotent.
 #
-#   sudo bash deploy/observation-watch/install.sh            # WATCH_USER defaults to ai001; on fleet-standby-1: sudo WATCH_USER=ubuntu bash ...
+#   sudo bash deploy/observation-watch/install.sh            # WATCH_USER defaults to ai001; on fleet-dev-tokyo: sudo WATCH_USER=ubuntu bash ...
 #
 # - /opt/observation-watch/observation_watch.py : a copy of scripts/observation_watch.py (root-owned)
 # - /etc/observation-watch/watch.env            : LINE_CHANNEL_ACCESS_TOKEN / LINE_RECIPIENT_ID (the primary channel) and
