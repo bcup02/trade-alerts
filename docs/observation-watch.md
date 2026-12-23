@@ -111,7 +111,7 @@ x5b 剩下三件事要等開發機加密策略**自己**出訊號才驗得到（
 - 進場後過了寬限，Google 表對帳仍 `DIVERGED` 時回報失敗。
 - 三項都看到時仍是 `observed` ＋ `needs_human`，不會是 `closable`：帳本、Google 表、出場單編號（`mc-t-`）要人（Claude 加使用者授權）逐項查證。
 
-## 裝在新主機（fleet-standby-1，階段 3 切換；P3）
+## 裝在新主機（2026-10-21 裝 fleet-standby-1 時寫的步驟，換機沿用；現在的開發機是 fleet-dev-tokyo）
 安裝腳本本來就用 `WATCH_USER` 參數化（單元是 `@WATCH_USER@` 範本），新機用 `ubuntu` 即可，不用建 `ai001`：
 
 1. 先裝好三支策略與 ops-notify（腳本要從 `/etc/ops-notify/ops-notify.env` 複製 LINE／Telegram 設定，沒有就失敗）。
