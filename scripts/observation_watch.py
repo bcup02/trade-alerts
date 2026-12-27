@@ -18,8 +18,9 @@ announced again if the check leaves ``observed`` and comes back with the same ``
 or reopened by Claude as soon as it sees the message or reads ``state.json`` (start / end of a session) -- this tool
 decides nothing about the page, and a script cannot judge what it cannot measure.
 
-Everything here is standard library only and runs unprivileged on the dev host; production (A1) is read over ssh with
-``sudo cat`` / ``sudo journalctl`` on a fixed whitelist of paths and units (see ``Remote``).
+Everything here is standard library only and runs unprivileged on the dev host.  It never connects to production (A1):
+A1 pushes a snapshot of a fixed list (``A1_PATHS``, ``A1_JOURNALS``, ``A1_CLONES``) shortly before each run
+(``observation_export.py`` there, ``observation_receive.py`` here) and ``Remote`` reads that file.
 
     python3 scripts/observation_watch.py run          # check everything, notify on changes
     python3 scripts/observation_watch.py run --dry-run
@@ -44,7 +45,13 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Mapping
 
 TAIPEI = timezone(timedelta(hours=8))
-A1_SSH_TARGET = "ubuntu@161.33.186.220"
+#: What A1 pushed last.  The timer on A1 sends at :27 and :57, this runs at :00 and :30.  At any moment a working push is at
+#: most 30 minutes old (so a manual run always works); after one missed push it is 33 at the next run, and the checks say
+#: they are broken instead of judging by old files.
+DEFAULT_SNAPSHOT = Path("/var/lib/observation-inbox/data/a1-snapshot.json")
+SNAPSHOT_SCHEMA = "observation-snapshot/v1"
+SNAPSHOT_MAX_AGE = timedelta(minutes=32)
+SNAPSHOT_MAX_AHEAD = timedelta(minutes=5)
 DEFAULT_STATE = Path.home() / ".local" / "state" / "observation-watch" / "state.json"
 
 OBSERVED, WAITING, FAILED, ERROR = "observed", "waiting", "failed", "error"
@@ -109,22 +116,17 @@ EXTRA_EVENT_LOGS = (("trend-meteor", "競賽策略・流星版", f"{V11_DIR}/met
 SENTINEL_FRESH_MINUTES = 24 * 60
 
 
-def _allowed_paths() -> frozenset[str]:
-    """Exactly the files the checks below read -- nothing else under /opt, /var/lib or anywhere is readable."""
-    paths = {"/var/lib/portfolio-query/my-crypto-bot/current.json", "/var/lib/ops-notify/state.json",
-             HEALTH_PUBLISH_STATE, DUST_ATTEMPT_PATH}
-    for key in REPOS:
-        paths |= {audit(key, name) for name in ("ledger_status.json", "google_reconcile_status.json", "trading_ledger.jsonl")}
-    paths |= {audit(key, "fleet_event_log.jsonl") for key in ("seykota", "momentum", "btc-competition")}
-    paths |= {V11_STATE, V11_HEARTBEAT, V11_LEDGER_STATUS, V11_LEDGER}
-    paths |= {path for _, path in ETH_REBALANCE.values()}
-    paths |= {f"{folder}/{name}" for _, _, folder, _ in EXTRA_EVENT_LOGS for name in ("fleet_event_log.jsonl", "ledger_status.json")}
-    return frozenset(paths)
-
-
-ALLOWED_PATHS = _allowed_paths()
+#: Exactly the files the checks below read, per host -- nothing else under /opt, /var/lib or anywhere is readable.  A1's list is
+#: also what ``observation_export.py`` sends: a check that needs another A1 file must add it here.
+A1_PATHS = frozenset({"/var/lib/ops-notify/state.json", HEALTH_PUBLISH_STATE, DUST_ATTEMPT_PATH, ETH_REBALANCE["a1"][1],
+                      *(audit("btc-competition", name) for name in ("ledger_status.json", "google_reconcile_status.json",
+                                                                    "trading_ledger.jsonl", "fleet_event_log.jsonl")),
+                      *(f"{folder}/{name}" for _, _, folder, _ in EXTRA_EVENT_LOGS for name in ("fleet_event_log.jsonl", "ledger_status.json"))})
+DEV_PATHS = frozenset({HEALTH_PUBLISH_STATE, V11_STATE, V11_HEARTBEAT, V11_LEDGER_STATUS, V11_LEDGER, ETH_REBALANCE["dev"][1]})
+HOST_PATHS = {"a1": A1_PATHS, "dev": DEV_PATHS}
+ALLOWED_PATHS = A1_PATHS | DEV_PATHS
 #: A1 deploys by pulling ``operations`` in these clones and running the repo's installer, so a clone's HEAD is the
-#: commit that was deployed.  Exactly these directories, and only ``rev-parse HEAD``, may be asked.
+#: commit that was deployed.  Exactly these directories are sent: the commit and the list of its files.
 #: Registry projects whose files the registry checks compare with A1: ``REPOS`` plus 競賽策略・流星版 (``trend-meteor``), which lives in the
 #: same repo -- and the same A1 deploy clone -- as the retired 舊趨勢策略.  ``REPOS`` itself stays the strategies whose A1 audit/state
 #: files other checks read.
@@ -132,6 +134,7 @@ REGISTRY_REPOS = {**REPOS, "trend-meteor": REPOS["seykota"], "eth-dual-ema": REP
 A1_CLONES = {key: f"/home/ubuntu/src/{name}" for key, name in REGISTRY_REPOS.items()}
 _SHA40 = re.compile(r"[0-9a-f]{40}")
 _SAFE_PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*")
+_SUBMODULE_LINE = re.compile(r"^160000 commit [0-9a-f]{40}\t.+$")
 _LS_TREE_LINE = re.compile(r"^\d{6} blob ([0-9a-f]{40})\t(.+)$")
 
 
@@ -144,37 +147,52 @@ def _parse_ls_tree(text: str, source: str = "git ls-tree") -> dict[str, str]:
             continue
         match = _LS_TREE_LINE.match(line)
         if not match:
+            if _SUBMODULE_LINE.match(line):    # a submodule is not a file; nothing here cites one
+                continue
             raise RemoteError(f"{source}: unrecognised output line {line[:80]!r}")
         found[match.group(2)] = match.group(1)
     return found
 
 
-ALLOWED_UNITS = frozenset({"ops-notify.service"})
-_SINCE_RE = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
+#: f-41 / f-39 deployed to A1: the two starting points the journal checks count from (UTC)
+_A1_STATUS_BASELINE = "2026-10-13 04:28:00"   # f-41, 台北 12:28
+_A1_REMINDER_BASELINE = "2026-10-13 02:54:00"  # f-39
+A1_JOURNALS = frozenset({("ops-notify.service", _A1_STATUS_BASELINE), ("ops-notify.service", _A1_REMINDER_BASELINE)})
+_NOTICE_LINE = re.compile(r"notices=(\d+) attempted=(\d+) sent=(\d+) consecutive_send_failures=(\d+)")
+_NOTIFY_FAILURES = re.compile(r"status_ai_send_failed|status_ai_dropped|status_ai_render_failed|reminder_send_failed|reminders_unavailable")
+
+
+def journal_key(unit: str, since_utc: str) -> str:
+    return f"{unit} since {since_utc} UTC"
+
+
+def journal_line_matters(line: str) -> bool:
+    """Whether a journal check does anything with this line: a poll with a notice or an undelivered one, or a named failure.
+    A quiet poll (nothing to tell, nothing undelivered) changes no result, so A1 does not send it."""
+    match = _NOTICE_LINE.search(line)
+    if match:
+        notices, attempted, delivered, consecutive = map(int, match.groups())
+        return notices > 0 or delivered < attempted or consecutive > 0
+    return bool(_NOTIFY_FAILURES.search(line))
 
 
 class Remote:
-    """Reads files and journals on ``a1`` (over ssh) or ``dev`` (this machine, through ``sudo -n``).
+    """Reads ``a1`` from the snapshot A1 pushed, and files on ``dev`` (this machine) through ``sudo -n cat``.
 
-    Only whitelisted arguments ever reach a shell: a path must be one of ``ALLOWED_PATHS`` (exact strings), a unit one of
-    ``ALLOWED_UNITS``, a time must ``fullmatch`` ``_SINCE_RE``; the remote command is built with ``shlex.quote``.
-    (What the unprivileged ssh user may ``sudo`` is a separate, wider permission on the hosts; this class is what keeps
-    this tool inside the list above.)"""
+    ``a1`` is never contacted.  A snapshot that is absent, unreadable, too old or without the entry asked for is a
+    ``RemoteError``; only an entry A1 itself marked ``missing`` is a ``RemoteFileMissing``.  On ``dev`` a path must be one of
+    ``DEV_PATHS`` (exact strings) before it reaches a command."""
 
-    def __init__(self, ssh_key: str | None = None, timeout: int = 60):
-        self.ssh_key = ssh_key or os.environ.get("OBSERVATION_WATCH_SSH_KEY") or str(Path.home() / ".ssh" / "oci_a1_key")
+    def __init__(self, snapshot: str | os.PathLike[str] | None = None, timeout: int = 60):
+        self.snapshot = Path(snapshot or os.environ.get("OBSERVATION_WATCH_A1_SNAPSHOT") or DEFAULT_SNAPSHOT)
         self.timeout = timeout
+        self._loaded: Mapping[str, Any] | None = None
 
     def _run(self, host: str, words: list[str]) -> str:
-        if host == "a1":
-            argv = ["ssh", "-i", self.ssh_key, "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
-                    "-o", "StrictHostKeyChecking=yes", A1_SSH_TARGET, "sudo " + " ".join(shlex.quote(w) for w in words)]
-        elif host == "dev":
-            argv = ["sudo", "-n", *words]
-        else:
-            raise RemoteError(f"unknown host {host!r}")
+        if host != "dev":
+            raise RemoteError(f"no command runs on host {host!r}")
         try:
-            done = subprocess.run(argv, capture_output=True, text=True, timeout=self.timeout)
+            done = subprocess.run(["sudo", "-n", *words], capture_output=True, text=True, timeout=self.timeout)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise RemoteError(f"{host}: {type(exc).__name__}: {exc}") from exc
         if done.returncode != 0:
@@ -185,41 +203,64 @@ class Remote:
             raise RemoteError(message)
         return done.stdout
 
+    def _a1(self, section: str, name: str) -> Mapping[str, Any]:
+        """One entry of the snapshot.  The file is read once per run, so all checks of a run judge the same moment."""
+        if self._loaded is None:
+            try:
+                data = json.loads(self.snapshot.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise RemoteError(f"A1 送來的資料讀不到（{type(exc).__name__}）：A1 的 observation-export 可能沒送到") from exc
+            if not isinstance(data, Mapping) or data.get("schema") != SNAPSHOT_SCHEMA:
+                raise RemoteError("A1 送來的資料格式不對")
+            self._loaded = data
+        sent = parse_time(self._loaded.get("generated_at"))
+        if sent is None:
+            raise RemoteError("A1 送來的資料沒有產生時間")
+        age = datetime.now(timezone.utc) - sent
+        if age > SNAPSHOT_MAX_AGE or age < -SNAPSHOT_MAX_AHEAD:
+            raise RemoteError(f"A1 送來的資料不是最新的（產生於 {taipei(sent)} 台北）：A1 的 observation-export 可能停了")
+        entries = self._loaded.get(section)
+        entry = entries.get(name) if isinstance(entries, Mapping) else None
+        if not isinstance(entry, Mapping):
+            raise RemoteError(f"A1 沒有送這一項：{name}")
+        if entry.get("state") == "missing" and section == "files":
+            raise RemoteFileMissing(f"a1: {name}: No such file or directory")
+        if entry.get("state") != "ok" or not isinstance(entry.get("text"), str):
+            raise RemoteError(f"a1: {str(entry.get('error') or 'unusable entry ' + name)[:160]}")
+        return entry
+
     def read(self, host: str, path: str) -> str:
-        if path not in ALLOWED_PATHS:
-            raise RemoteError(f"path not on the read whitelist: {path!r}")
-        return self._run(host, ["cat", path])
+        if path not in HOST_PATHS.get(host, ()):
+            raise RemoteError(f"path not on the read whitelist of {host!r}: {path!r}")
+        return self._a1("files", path)["text"] if host == "a1" else self._run(host, ["cat", path])
 
     def git_head(self, host: str, key: str) -> str:
         """The commit the deploy clone of strategy ``key`` is at (A1 only)."""
         if host != "a1" or key not in A1_CLONES:
             raise RemoteError(f"git head not allowed: {host!r} {key!r}")
-        directory = A1_CLONES[key]
-        sha = self._run(host, ["git", "-c", f"safe.directory={directory}", "-C", directory, "rev-parse", "HEAD"]).strip()
-        if not _SHA40.fullmatch(sha):
-            raise RemoteError(f"{host}: {key}: unexpected rev-parse output {sha[:60]!r}")
+        sha = self._a1("clones", A1_CLONES[key]).get("head")
+        if not isinstance(sha, str) or not _SHA40.fullmatch(sha):
+            raise RemoteError(f"{host}: {key}: unexpected head {str(sha)[:60]!r}")
         return sha
 
     def git_blobs(self, host: str, key: str, paths: list[str]) -> dict[str, str]:
         """``{path: blob sha}`` of ``paths`` in the HEAD of strategy ``key``'s deploy clone on A1; a path the clone does not
-        have is simply absent.  Only ``git ls-tree -r HEAD -- <paths>``; every path must look like a repo-relative path."""
+        have is simply absent."""
         if host != "a1" or key not in A1_CLONES:
             raise RemoteError(f"git blobs not allowed: {host!r} {key!r}")
         bad = [p for p in paths if not _SAFE_PATH.fullmatch(p) or ".." in p.split("/")]
         if bad:
             raise RemoteError(f"git blobs: refusing paths {bad[:3]!r}")
-        directory, found = A1_CLONES[key], {}
-        for start in range(0, len(paths), 80):
-            chunk = paths[start:start + 80]
-            if chunk:
-                out = self._run(host, ["git", "-c", f"safe.directory={directory}", "-C", directory, "ls-tree", "-r", "HEAD", "--", *chunk])
-                found.update(_parse_ls_tree(out, "A1 " + key))
-        return found
+        tree = _parse_ls_tree(self._a1("clones", A1_CLONES[key])["text"], "A1 " + key)
+        if not tree:                           # an empty list would turn every cited file into "not on A1"
+            raise RemoteError(f"A1 {key}: the clone's file list is empty")
+        return {path: tree[path] for path in paths if path in tree}
 
     def journal(self, host: str, unit: str, since_utc: str) -> str:
-        if unit not in ALLOWED_UNITS or not _SINCE_RE.fullmatch(since_utc):
-            raise RemoteError(f"journal arguments not allowed: {unit!r} {since_utc!r}")
-        return self._run(host, ["journalctl", "-u", unit, "--since", since_utc + " UTC", "--utc", "--no-pager", "-q"])
+        """The lines of the unit's journal since then that ``journal_line_matters`` (A1 only, exactly ``A1_JOURNALS``)."""
+        if host != "a1" or (unit, since_utc) not in A1_JOURNALS:
+            raise RemoteError(f"journal not on the read whitelist: {host!r} {unit!r} {since_utc!r}")
+        return self._a1("journals", journal_key(unit, since_utc))["text"]
 
 
 # --- helpers -----------------------------------------------------------------------------------------------------
@@ -249,9 +290,10 @@ def taipei_text(value: Any) -> str:
 
 
 def a1_journal_time(prefix: str, year: int) -> str:
-    """The ``Oct 13 06:00:04`` prefix of an A1 journal line (the host runs on Tokyo time, UTC+9) as Taipei time."""
+    """The ``Oct 13 06:00:04`` prefix of an A1 journal line as Taipei time.  The lines come from ``journalctl --utc``: the host's
+    own time zone (Tokyo) is not in them (it was subtracted until 2026-12-27, so notices showed a time 9 hours early)."""
     try:
-        moment = datetime.strptime(f"{year} {prefix.strip()}", "%Y %b %d %H:%M:%S").replace(tzinfo=timezone(timedelta(hours=9)))
+        moment = datetime.strptime(f"{year} {prefix.strip()}", "%Y %b %d %H:%M:%S").replace(tzinfo=timezone.utc)
     except ValueError:
         return prefix
     return taipei(moment) + "（台北）"
@@ -500,7 +542,6 @@ def check_dev_v11_cycle(ctx: Context) -> Result:
                   needs_human=True, key="cycle-ok")   # 固定值：成交列再增加（演練、真實訊號）不該讓已結案的里程碑重新通知；沿用 f-71：ack 過的同一結果從 WAITING 回來也不再通知（這個里程碑整個生命週期只通知到 ack 為止）
 
 
-_NOTICE_LINE = re.compile(r"notices=(\d+) attempted=(\d+) sent=(\d+) consecutive_send_failures=(\d+)")
 # --- f-70: "AI check" items turned into automatic checks (batch 1) -----------------------------------------------
 
 #: A streak must be this long before "stable for days" is announced.  72 hours (2026-10-24, default; adjustable here).
@@ -733,8 +774,6 @@ def _proven_extra(proven: Mapping[str, str]) -> dict[str, Any]:
     return {"proven": keep}
 
 
-_NOTIFY_FAILURES = re.compile(r"status_ai_send_failed|status_ai_dropped|status_ai_render_failed|reminder_send_failed|reminders_unavailable")
-_A1_STATUS_BASELINE = "2026-10-13 04:28:00"   # f-41 deployed to A1 at 台北 12:28
 
 
 def check_status_alerts(ctx: Context) -> Result:
@@ -835,7 +874,7 @@ def check_reminders(ctx: Context) -> Result:
                 old["stopped"] = True
         elif key not in reminders:
             old["ended"] = True
-    text = ctx.remote.journal("a1", "ops-notify.service", "2026-10-13 02:54:00")
+    text = ctx.remote.journal("a1", "ops-notify.service", _A1_REMINDER_BASELINE)
     failures = [l.strip()[:160] for l in text.splitlines() if _NOTIFY_FAILURES.search(l)]
     extra = {"seen": seen}
     if failures:

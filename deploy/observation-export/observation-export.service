@@ -1,0 +1,24 @@
+[Unit]
+Description=Collect the fixed list the observation watcher reads on A1 and push it to the dev host
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/observation-export/export.env
+ExecStart=/usr/bin/python3 -I /opt/observation-export/observation_export.py push
+TimeoutStartSec=300
+Nice=10
+# root only to READ files of several service accounts: every other capability is dropped and the file system is read-only.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077

@@ -1,6 +1,6 @@
 """f-43 observation watcher: each check sees its event, judges it mechanically, and tells once.
 
-A fake ``Remote`` serves files and journals from dicts, so nothing here touches ssh, a host or Telegram.
+A fake ``Remote`` serves files and journals from dicts, so nothing here touches a host or Telegram.
 """
 from __future__ import annotations
 
@@ -32,15 +32,17 @@ class FakeRemote(ow.Remote):
         self.journals = dict(journals or {})
 
     def read(self, host, path):
-        if path not in ow.ALLOWED_PATHS:
-            raise ow.RemoteError("whitelist: " + path)
+        if path not in ow.HOST_PATHS[host]:          # so a check that reads a file A1 does not send fails here
+            raise ow.RemoteError(f"whitelist: {host} {path}")
         try:
             return self.files[(host, path)]
         except KeyError:
             raise ow.RemoteFileMissing(f"missing {host}:{path}") from None
 
     def journal(self, host, unit, since_utc):
-        return self.journals.get((host, unit), "")
+        assert host == "a1" and (unit, since_utc) in ow.A1_JOURNALS
+        lines = self.journals.get((host, unit), "").splitlines()
+        return "\n".join(line for line in lines if ow.journal_line_matters(line))      # what A1 really sends
 
 
 def put(remote, host, key, name, content, *, jsonl=False):
@@ -82,20 +84,23 @@ def test_remote_refuses_odd_journal_arguments(unit, since):
         ow.Remote("k").journal("a1", unit, since)
 
 
-def test_the_ssh_command_is_quoted_and_read_only(monkeypatch):
+def test_only_this_hosts_files_reach_a_command_and_a1_never_does(monkeypatch):
     calls = []
 
     class Done:
         returncode, stdout, stderr = 0, "{}", ""
 
     monkeypatch.setattr(ow.subprocess, "run", lambda argv, **kw: calls.append(argv) or Done())
-    ow.Remote("/k").read("a1", "/opt/my-crypto-bot/audit/ledger_status.json")
-    ow.Remote("/k").journal("a1", "ops-notify.service", "2026-10-13 04:28:00")
-    ow.Remote("/k").read("dev", "/var/lib/ops-notify/state.json")
-    assert calls[0][-1] == "sudo cat /opt/my-crypto-bot/audit/ledger_status.json"
-    assert calls[1][-1] == "sudo journalctl -u ops-notify.service --since '2026-10-13 04:28:00 UTC' --utc --no-pager -q"
-    assert calls[2] == ["sudo", "-n", "cat", "/var/lib/ops-notify/state.json"]
-    assert "-o" in calls[0] and "BatchMode=yes" in calls[0]
+    ow.Remote("/k").read("dev", ow.V11_STATE)
+    assert calls == [["sudo", "-n", "cat", ow.V11_STATE]]
+    for ask in (lambda r: r.read("a1", "/var/lib/ops-notify/state.json"), lambda r: r.git_head("a1", "mycrypto"),
+                lambda r: r.git_blobs("a1", "mycrypto", ["src/a.py"]), lambda r: r.journal("a1", *sorted(ow.A1_JOURNALS)[0]),
+                lambda r: r._run("a1", ["cat", "/etc/hostname"])):
+        with pytest.raises(ow.RemoteError):
+            ask(ow.Remote("/no/such/snapshot"))
+    assert len(calls) == 1
+    source = (_ROOT / "scripts" / "observation_watch.py").read_text(encoding="utf-8")
+    assert '"ssh"' not in source and "161.33.186.220" not in source
 
 
 # --- sheet tab names (f-26) -----------------------------------------------------------------------------------------
@@ -681,7 +686,8 @@ def test_f70_batch1_checks_are_registered_and_read_only_whitelisted():
     ids = {c.id: c for c in ow.CHECKS}
     assert ids["health-publish"].covers == ("f-45",) and ids["dust-convert"].covers == ("f-66",)
     assert ow.HEALTH_PUBLISH_STATE in ow.ALLOWED_PATHS and ow.DUST_ATTEMPT_PATH in ow.ALLOWED_PATHS
-    assert ow.audit("seykota", "ledger_status.json") in ow.ALLOWED_PATHS and ow.audit("btc-competition", "ledger_status.json") in ow.ALLOWED_PATHS
+    assert ow.audit("seykota", "ledger_status.json") not in ow.ALLOWED_PATHS          # retired: no check reads it any more
+    assert ow.audit("btc-competition", "ledger_status.json") in ow.ALLOWED_PATHS
 
 
 # --- command line -----------------------------------------------------------------------------------------------------
@@ -987,22 +993,6 @@ def test_awaiting_cells_also_counts_built_cells_with_a_commit():
     assert "能力 b / seykota" in labels and "能力 b / momentum" not in labels
 
 
-def test_git_head_asks_only_for_rev_parse_in_the_listed_a1_clones(monkeypatch):
-    seen = []
-    remote = ow.Remote("k")
-    monkeypatch.setattr(remote, "_run", lambda host, words: seen.append((host, words)) or ("a" * 40 + "\n"))
-    assert remote.git_head("a1", "mycrypto") == "a" * 40
-    host, words = seen[0]
-    assert host == "a1" and words[-2:] == ["rev-parse", "HEAD"] and words[words.index("-C") + 1] == "/home/ubuntu/src/my-crypto-bot"
-    for bad_host, bad_key in (("dev", "mycrypto"), ("a1", "ops-notify"), ("a1", "../../etc"), ("a1", "my-crypto-bot")):
-        with pytest.raises(ow.RemoteError):
-            remote.git_head(bad_host, bad_key)
-    assert len(seen) == 1                                                                   # nothing reached the shell for the refused ones
-    monkeypatch.setattr(remote, "_run", lambda host, words: "not a sha; rm -rf /\n")
-    with pytest.raises(ow.RemoteError, match="unexpected"):
-        remote.git_head("a1", "mycrypto")
-
-
 def test_a_failed_fetch_of_the_registry_clone_is_an_error_not_an_empty_answer(repos):
     """Review of #193: with a stale origin/main (no awaiting cells) and the fetch failing, the check must not say
     "nothing to compare"."""
@@ -1260,28 +1250,6 @@ def test_a_registry_that_cannot_be_refreshed_is_an_error_here_too(repos):
         ow.check_registry_drift(ctx(Blobs({})))
 
 
-def test_git_blobs_asks_only_for_ls_tree_of_safe_paths_in_the_listed_clones(monkeypatch):
-    seen = []
-    remote = ow.Remote("k")
-    sha = "a" * 40
-    monkeypatch.setattr(remote, "_run", lambda host, words: seen.append((host, words)) or f"100644 blob {sha}\tsrc/a.py\n")
-    assert remote.git_blobs("a1", "mycrypto", ["src/a.py", "src/zzz.py"]) == {"src/a.py": sha}
-    host, words = seen[0]
-    assert host == "a1" and words[words.index("ls-tree"):words.index("ls-tree") + 3] == ["ls-tree", "-r", "HEAD"]
-    assert words[words.index("--") + 1:] == ["src/a.py", "src/zzz.py"] and words[words.index("-C") + 1] == "/home/ubuntu/src/my-crypto-bot"
-    for bad in (["../etc/passwd"], ["src/../../x"], ["-rf"], ["a b"], ["a;id"], ["a\nb"], ["/abs/path"], [""], ["$(id)"], ["src/a.py", "--output=/x"]):
-        with pytest.raises(ow.RemoteError):
-            remote.git_blobs("a1", "mycrypto", bad)
-    for host, key in (("dev", "mycrypto"), ("a1", "ops-notify"), ("a1", "../x")):
-        with pytest.raises(ow.RemoteError):
-            remote.git_blobs(host, key, ["src/a.py"])
-    assert len(seen) == 1
-    many = [f"src/f{i}.py" for i in range(200)]
-    monkeypatch.setattr(remote, "_run", lambda host, words: seen.append((host, words)) or "")
-    remote.git_blobs("a1", "mycrypto", many)
-    assert len(seen) == 1 + 3                                                # chunks of 80
-
-
 # --- review of #199: an unreadable ls-tree answer must not become "nothing drifted" -----------------------------------
 
 def test_an_unparseable_ls_tree_line_is_an_error_not_a_missing_file():
@@ -1327,8 +1295,7 @@ def test_garbage_from_a1_is_an_error_and_so_is_an_answer_about_other_files(repos
     with pytest.raises(ow.RemoteError, match="not asked for"):
         ow.check_registry_drift(ctx(Chatty({"src/a.py": "2" * 40})))
     remote = ow.Remote("k")
-    import types
-    remote._run = types.MethodType(lambda self, host, words: "not an ls-tree line\n", remote)
+    remote._a1 = lambda section, name: {"state": "ok", "text": "not an ls-tree line\n"}
     with pytest.raises(ow.RemoteError, match="unrecognised"):
         remote.git_blobs("a1", "mycrypto", ["src/a.py"])
 
@@ -1688,47 +1655,30 @@ def test_env_fill_copies_what_exists_when_the_source_lacks_only_telegram(tmp_pat
 
 # --- P3: installing on a new host (fleet-standby-1, WATCH_USER=ubuntu) -------------------------------------------------
 
-def _preflight(home, a1="161.33.186.220", path_prefix=None):
+def _preflight(home):
     # same shell options as install.sh: a failure inside the preflight would end the script before CONTINUES
     script = (f'set -euo pipefail; source "{_ROOT}/deploy/observation-watch/watch_preflight.sh"; '
-              f'watch_preflight "{home}" {a1} oci_a1_key; echo "N=$WATCH_PREFLIGHT_WARNINGS"; echo INSTALL_CONTINUES')
-    return subprocess.run(["bash", "-c", script], capture_output=True, text=True, env={**os.environ, "PATH": f"{path_prefix}:{os.environ['PATH']}"} if path_prefix else None)
+              f'watch_preflight "{home}"; echo "N=$WATCH_PREFLIGHT_WARNINGS"; echo INSTALL_CONTINUES')
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True)
 
 
 def test_preflight_on_an_empty_home_warns_about_every_missing_piece_and_still_succeeds(tmp_path):
     run = _preflight(tmp_path)
-    assert run.returncode == 0 and "N=6" in run.stdout                    # 5 clones + known_hosts (no key file: nothing to check)
-    assert run.stderr.count("WARNING: no clone") == 5 and "not in known_hosts" in run.stderr
+    assert run.returncode == 0 and "N=5" in run.stdout and "INSTALL_CONTINUES" in run.stdout
+    assert run.stderr.count("WARNING: no clone") == 5
 
 
 def test_preflight_clean_home_has_no_warnings(tmp_path):
     for repo in ("trade-alerts", "ed-seykota-systematic-trend-following", "mexc-4h-momentum-trailing-stop", "my-crypto-bot", "btc-bull-market-competition"):
         (tmp_path / repo / ".git").mkdir(parents=True)
-    ssh = tmp_path / ".ssh"
-    ssh.mkdir()
-    key = ssh / "oci_a1_key"
-    key.write_text("not a real key\n", encoding="utf-8")
-    key.chmod(0o600)
-    (ssh / "known_hosts").write_text("161.33.186.220 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeFakeFakeFakeFakeFakeFakeFakeFakeFakeFake\n", encoding="utf-8")
     run = _preflight(tmp_path)
     assert run.returncode == 0 and "N=0" in run.stdout and run.stderr == ""
-
-
-def test_preflight_flags_a_key_readable_by_others_and_never_prints_the_key(tmp_path):
-    ssh = tmp_path / ".ssh"
-    ssh.mkdir()
-    key = ssh / "oci_a1_key"
-    key.write_text("SECRET-KEY-BODY\n", encoding="utf-8")
-    key.chmod(0o644)
-    run = _preflight(tmp_path)
-    assert "has mode 644" in run.stderr and "SECRET-KEY-BODY" not in run.stdout + run.stderr
 
 
 def test_installer_runs_the_preflight_with_the_target_users_home_and_does_not_stop_on_warnings():
     installer = (_ROOT / "deploy" / "observation-watch" / "install.sh").read_text(encoding="utf-8")
     assert 'source "$SRC/deploy/observation-watch/watch_preflight.sh"' in installer
-    assert 'watch_preflight "$HOME_DIR" 161.33.186.220 oci_a1_key' in installer
-    assert "A1_SSH_TARGET" not in installer and "161.33.186.220" in (_ROOT / "scripts" / "observation_watch.py").read_text(encoding="utf-8")
+    assert 'watch_preflight "$HOME_DIR"\n' in installer
 
 
 def test_unit_template_has_no_hard_coded_account_so_any_watch_user_works():
@@ -1738,23 +1688,6 @@ def test_unit_template_has_no_hard_coded_account_so_any_watch_user_works():
         rendered = unit.replace("@WATCH_USER@", user)
         assert f"User={user}" in rendered.splitlines() and f"ReadWritePaths=/home/{user}/.local/state/observation-watch" in rendered.splitlines()
         assert "@" not in rendered.replace("/home/", "")
-
-
-@pytest.mark.parametrize("stat_body", ["exit 1", "echo garbage", "echo"])
-def test_preflight_survives_a_failing_or_garbage_stat_under_set_e(tmp_path, stat_body):
-    """Review #256 BLOCK-256-01: stat failing must be a warning; the install must still reach its next step."""
-    stubs = tmp_path / "stubs"
-    stubs.mkdir()
-    (stubs / "stat").write_text(f"#!/bin/sh\n{stat_body}\n", encoding="utf-8")
-    (stubs / "stat").chmod(0o755)
-    home = tmp_path / "home"
-    (home / ".ssh").mkdir(parents=True)
-    key = home / ".ssh" / "oci_a1_key"
-    key.write_text("SECRET-KEY-BODY\n", encoding="utf-8")
-    run = _preflight(home, path_prefix=str(stubs))
-    assert run.returncode == 0 and "INSTALL_CONTINUES" in run.stdout and "cannot read the mode" in run.stderr
-    assert "N=7" in run.stdout                                  # 5 clones + known_hosts + unreadable mode
-    assert "SECRET-KEY-BODY" not in run.stdout + run.stderr
 
 
 def test_the_preflight_is_called_from_the_installer_before_any_install_step_and_under_set_e():
@@ -1821,7 +1754,7 @@ def test_times_shown_to_the_operator_are_taipei_time_whatever_the_source_zone():
     assert ow.taipei_text("2026-10-23T05:10:00Z") == "10/23 13:10（台北）"
     assert ow.taipei_text("2026-10-23T13:10:00+08:00") == "10/23 13:10（台北）"
     assert ow.taipei_text(None) == "（沒有）" and ow.taipei_text("not a time") == "not a time"
-    assert ow.a1_journal_time("Oct 13 06:00:04", 2026) == "10/13 05:00（台北）"                  # the A1 journal runs on Tokyo time
+    assert ow.a1_journal_time("Oct 13 06:00:04", 2026) == "10/13 14:00（台北）"                  # journalctl --utc
     assert ow.a1_journal_time("garbage", 2026) == "garbage"
 
 

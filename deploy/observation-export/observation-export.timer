@@ -1,0 +1,10 @@
+[Unit]
+Description=Push the observation snapshot 3 minutes before each run of the watcher on the dev host (:00 and :30)
+
+[Timer]
+OnCalendar=*:27,57
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target
