@@ -50,9 +50,16 @@ TAIPEI = timezone(timedelta(hours=8))
 DEFAULT_SNAPSHOT = Path("/var/lib/observation-inbox/data/a1-snapshot.json")
 SNAPSHOT_SCHEMA = "observation-snapshot/v1"
 SNAPSHOT_PUSH_MINUTES = (27, 57)               # observation-export.timer
-SNAPSHOT_ARRIVES_WITHIN = timedelta(minutes=2, seconds=50)   # before this has passed the previous push still counts
-SNAPSHOT_EARLY = timedelta(minutes=10)        # A1's clock may be this much ahead (or a push by hand came just before)
-SNAPSHOT_MAX_SKEW = timedelta(minutes=10)     # generated_at against the arrival, either way
+#: What normal operation is: both hosts keep their clocks by NTP, at most this far apart, and a push takes at most the unit's
+#: TimeoutStartSec.  Within that every push that was sent is here before :00 / :30 and is accepted.  Outside it (a clock minutes
+#: off) A1's checks may say they are broken; they never judge by an older snapshot.
+SNAPSHOT_CLOCKS_APART = timedelta(seconds=10)
+SNAPSHOT_DELIVERY = timedelta(seconds=160)
+SNAPSHOT_ARRIVES_WITHIN = SNAPSHOT_CLOCKS_APART + SNAPSHOT_DELIVERY    # before this has passed the previous push still counts
+SNAPSHOT_EARLY = timedelta(minutes=10)        # a push by hand just before the timer's counts as that one
+#: generated_at (when collecting started) to arrival, either way: clock difference AND delivery together, 170 s at most in normal
+#: operation.  This only throws out a snapshot whose times make no sense; it is not how far apart the clocks may be.
+SNAPSHOT_MAX_GAP = timedelta(minutes=10)
 
 
 def snapshot_due(now: datetime) -> datetime:
@@ -69,7 +76,7 @@ def snapshot_problem(generated: datetime, arrived: datetime, now: datetime) -> s
         return "收到時間在未來"
     if arrived < snapshot_due(now) - SNAPSHOT_EARLY:
         return "最近一次該送的沒有送到"
-    if abs(arrived - generated) > SNAPSHOT_MAX_SKEW:
+    if abs(arrived - generated) > SNAPSHOT_MAX_GAP:
         return "產生時間和收到時間差太多，兩台的時鐘可能不一致"
     return None
 

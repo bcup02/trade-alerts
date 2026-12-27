@@ -134,6 +134,8 @@ def read_clone(directory: str) -> dict[str, str]:
         owner = os.stat(directory, follow_symlinks=False)
         if not stat.S_ISDIR(owner.st_mode):
             raise RuntimeError(f"{directory}: not a directory")
+        if owner.st_uid == 0:
+            raise RuntimeError(f"{directory}: owned by root, and git is never run as root here")
         identity = {} if owner.st_uid == os.geteuid() else {"user": owner.st_uid, "group": owner.st_gid, "extra_groups": []}
         head = git("rev-parse", "HEAD").strip()
         if not re.fullmatch(r"[0-9a-f]{40}", head):

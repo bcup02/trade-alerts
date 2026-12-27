@@ -103,6 +103,31 @@ def test_one_missed_push_is_always_an_error_at_the_next_run():
     assert ow.snapshot_due(datetime(2026, 12, 27, 0, 10, tzinfo=timezone.utc)) == datetime(2026, 12, 26, 23, 57, tzinfo=timezone.utc)
 
 
+def test_every_normal_delivery_is_accepted_at_every_moment():
+    """The contract: clocks at most 10 s apart, at most 160 s from the timer to stored.  Whatever moment the watcher (or a
+    person) reads, the last push that arrived is usable, and the receiver took it."""
+    slots = [at("13:57:00") + timedelta(minutes=30) * n for n in range(5)]
+    for skew in (-10, -5, 0, 5, 10):                                                 # A1's clock minus this host's
+        for took in (0, 1, 60, 159, 160):
+            arrivals = [(slot, slot - timedelta(seconds=skew) + timedelta(seconds=took)) for slot in slots]
+            assert all(abs(arrived - generated) <= rc.MAX_GAP for generated, arrived in arrivals)
+            for second in range(0, 3600, 5):
+                read = at("14:45:00") + timedelta(seconds=second)
+                generated, arrived = max((pair for pair in arrivals if pair[1] <= read), key=lambda pair: pair[1])
+                assert ow.snapshot_problem(generated, arrived, read) is None, (skew, took, read)
+            for run in ("15:00:00", "15:30:00"):                                     # and it is the push just before the run
+                assert max(a for _, a in arrivals if a <= at(run)) >= at(run) - timedelta(minutes=3, seconds=10)
+
+
+@pytest.mark.parametrize("skew, took", [(-540, 160), (-600, 0), (-600, 60)])
+def test_a_clock_minutes_off_is_an_error_not_an_old_answer(skew, took):
+    """A1 9-10 minutes slow: its :27 push starts here at :36, after the :30 run.  That run must say so, not use the :57 one."""
+    def arrival(slot):
+        return at(slot) - timedelta(seconds=skew) + timedelta(seconds=took)
+    assert arrival("15:27:00") > at("15:30:00")
+    assert ow.snapshot_problem(at("14:57:00"), arrival("14:57:00"), at("15:30:00"))
+
+
 def test_an_old_file_is_an_error_even_for_a_missing_entry(tmp_path):
     r = remote(tmp_path, snapshot(files={STATE: {"state": "missing"}}))
     old = now().timestamp() - 3600
@@ -256,6 +281,9 @@ def test_git_runs_as_the_owner_of_the_clone_and_without_other_configuration(tmp_
     assert not any("safe.directory" in word for word in other)
     (tmp_path / "link").symlink_to(tmp_path)
     assert oe.read_clone(str(tmp_path / "link"))["state"] == "error" and len(calls) == 2
+    real = os.stat(tmp_path)
+    monkeypatch.setattr(oe.os, "stat", lambda *a, **kw: os.stat_result((real.st_mode, 1, 1, 1, 0, 0, 0, 0, 0, 0)))
+    assert "owned by root" in oe.read_clone(str(tmp_path))["error"] and len(calls) == 2
 
 
 def test_a_file_over_the_limit_is_an_error(tmp_path, monkeypatch):
@@ -387,8 +415,11 @@ def test_many_transfers_at_once_leave_the_newest_that_was_stored(tmp_path):
     base = now()
     runs = [(n, _receiver(target)) for n in range(12)]
     for n, run in runs:
-        run.stdin.write(oe.pack(snapshot(base - timedelta(seconds=(n * 7) % 12), files={"age": (n * 7) % 12})))
-        run.stdin.flush()
+        try:
+            run.stdin.write(oe.pack(snapshot(base - timedelta(seconds=(n * 7) % 12), files={"age": (n * 7) % 12})))
+            run.stdin.flush()
+        except BrokenPipeError:               # turned away (another one holds the lock) before it was sent anything
+            assert run.wait(timeout=20) == 1
     stored = [(n * 7) % 12 for n, run in runs if run.communicate()[0].startswith(b"stored")]
     assert stored and json.loads(target.read_text())["files"]["age"] == min(stored)
 
@@ -411,8 +442,16 @@ def test_a_small_message_that_unpacks_to_a_lot_of_memory_is_refused(tmp_path):
     body = b"[" + b"[]," * (rc.MAX_BYTES // 3 - 2) + b"[]]"
     run = _receiver(tmp_path / "a1-snapshot.json")
     _, said = run.communicate(_message(body))
-    assert run.returncode == 1 and b"Traceback" not in said and not (tmp_path / "a1-snapshot.json").exists()
-    assert 0 < rc.DEADLINE <= 60 and rc.MAX_MEMORY <= 512 * 1024 * 1024
+    assert run.returncode == 1 and b"MemoryError" in said and b"Traceback" not in said and not (tmp_path / "a1-snapshot.json").exists()
+    assert 0 < rc.DEADLINE <= 60 and rc.MAX_MEMORY <= 256 * 1024 * 1024
+
+
+def test_a_real_snapshot_of_the_largest_size_fits_in_the_memory_limit(tmp_path):
+    message = oe.pack(snapshot(files={STATE: {"state": "ok", "text": "帳" * ((rc.MAX_BYTES - 1000) // 3)}}))
+    assert rc.MAX_BYTES - 2000 < len(message) <= rc.MAX_BYTES
+    target = tmp_path / "a1-snapshot.json"
+    assert _receiver(target).communicate(message)[0].startswith(b"stored")
+    assert _receiver(target).communicate(message)[0].startswith(b"stored")            # ... with one already there
 
 
 # --- installing it --------------------------------------------------------------------------------------------------
@@ -459,7 +498,7 @@ def test_the_a1_unit_can_read_but_not_write_and_the_timer_leads_the_watcher():
         assert line in unit
     assert not any(line.startswith("ReadWritePaths") for line in unit)
     assert f"OnCalendar=*:{','.join(map(str, ow.SNAPSHOT_PUSH_MINUTES))}\n" in (folder / "observation-export.timer").read_text(encoding="utf-8")
-    assert timedelta(seconds=160) < ow.SNAPSHOT_ARRIVES_WITHIN < timedelta(minutes=3) and rc.MAX_SKEW == ow.SNAPSHOT_MAX_SKEW
+    assert f"TimeoutStartSec={ow.SNAPSHOT_DELIVERY.seconds}" in unit and ow.SNAPSHOT_ARRIVES_WITHIN < timedelta(minutes=3) and rc.MAX_GAP == ow.SNAPSHOT_MAX_GAP
     installer = (folder / "install.sh").read_text(encoding="utf-8")
     assert "set -euo pipefail" in installer and "START_TIMER=${START_TIMER:-0}" in installer
     assert 'cat "$CONF/push_key"' not in installer and "authorized_keys" not in installer

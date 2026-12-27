@@ -27,9 +27,9 @@ from typing import BinaryIO
 
 SCHEMA = "observation-snapshot/v1"
 MAX_BYTES = 16 * 1024 * 1024                   # a real one is about 0.3 MB
-MAX_MEMORY = 512 * 1024 * 1024
+MAX_MEMORY = 256 * 1024 * 1024
 DEADLINE = 60                                 # seconds, from start to stored
-MAX_SKEW = timedelta(minutes=10)              # generated_at against this host's clock, either way
+MAX_GAP = timedelta(minutes=10)               # generated_at to now, either way: clock difference and delivery together
 _HEADER = re.compile(rb"observation-snapshot/v1 ([0-9a-f]{64}) (\d{1,9})\n")
 
 
@@ -79,7 +79,7 @@ def _receive_locked(stream: BinaryIO, destination: Path, now: datetime | None) -
     if len(body) != length or hashlib.sha256(body).hexdigest() != digest:
         raise Refused("cut short or altered")
     moment = _generated_at(body)
-    if abs((now or datetime.now(timezone.utc)) - moment) > MAX_SKEW:
+    if abs((now or datetime.now(timezone.utc)) - moment) > MAX_GAP:
         raise Refused("generated_at is not close to this host's clock")
     try:
         stored = _generated_at(destination.read_bytes())

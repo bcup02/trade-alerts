@@ -45,13 +45,20 @@ python3 /opt/observation-watch/observation_watch.py ack <check-id>  # 這一項�
 | 開發機 | 帳號 `obs-inbox`、`scripts/observation_receive.py` | 這個帳號唯一的金鑰只能從正式機的內部 IP 使用，而且不管對方要做什麼都只會執行接收程式：核對長度與雜湊、不收比現有更舊的，然後換掉一個固定的檔案。一次只收一份，60 秒沒收完就放棄 |
 
 - 每一項各自標「有內容／檔案不存在／讀取失敗」。只有正式機說「檔案不存在」才算不存在；沒送到、讀取失敗、格式不對都是 `error`。
-- **最近一次該送的（27 或 57 分）沒送到，就不用手上的舊資料**：看的是開發機自己記的收到時間，不靠正式機的時鐘；兩台時鐘差超過 10 分鐘也不收。漏送一次，下一輪所有要看正式機的檢查都是 `error`，連續 3 次才通知（約漏送後 1.5 小時）。先在正式機看 `systemctl status observation-export.service`。
+- **最近一次該送的（27 或 57 分）沒送到，就不用手上的舊資料**：看的是開發機自己記的收到時間，不靠正式機的時鐘；前提是兩台都用 NTP 校時、相差 10 秒以內，一次送檔最多 160 秒；時鐘差到幾分鐘時會回報 `error`，不會拿舊資料判斷。產生時間和收到時間（時鐘差加送檔時間）相差超過 10 分鐘的資料直接拒收。漏送一次，下一輪所有要看正式機的檢查都是 `error`，連續 3 次才通知（約漏送後 1.5 小時）。先在正式機看 `systemctl status observation-export.service`。
 - 檢查要多讀一個正式機的檔案時，加進 `A1_PATHS`，**兩台都要重裝**：先正式機、再開發機。
 
 安裝（正式機的部署要先問使用者）：
 1. 正式機：`sudo DEV_HOST=<開發機內部 IP> DEV_HOST_KEY='ssh-ed25519 …' bash deploy/observation-export/install.sh`。`DEV_HOST_KEY` 是開發機的主機公鑰，先核對指紋。它會印出送檔用的公鑰，計時器先不啟動。
 2. 開發機：`sudo WATCH_USER=ubuntu A1_PUSH_KEY='<上一步印出的公鑰>' A1_PUSH_FROM=<正式機內部 IP> bash deploy/observation-watch/install.sh`。
 3. 正式機：`sudo systemctl start observation-export.service` 手動送一次，成功後重跑第 1 步並加 `START_TIMER=1`。
+
+安裝後逐項確認：
+- 兩台 `timedatectl show -p NTPSynchronized` 都是 `yes`，時鐘相差 10 秒以內。
+- 正式機 4 個部署複本都不是 root 擁有（root 擁有的會拒讀），`sysctl fs.protected_hardlinks` 是 1。
+- 正式機 `journalctl -u observation-export.service` 的摘要沒有 `error`。
+- 用送檔金鑰要求執行指令或開 sftp 都被拒絕。
+- 停掉計時器一次：下一輪回報 `error`；重新啟動後恢復。
 
 ## 登記冊等部署的格子（`registry-awaits`，phase-sync1）
 一致性登記冊的「已做」＝正式機（A1）上在跑。以前「上線後改已做」只靠記憶，2026-10-15 重讀才發現 38 格 10/4 就上線了還寫未做。現在：
