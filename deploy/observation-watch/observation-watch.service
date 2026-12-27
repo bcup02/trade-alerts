@@ -10,8 +10,8 @@ User=@WATCH_USER@
 EnvironmentFile=/etc/observation-watch/watch.env
 ExecStart=/usr/bin/python3 /opt/observation-watch/observation_watch.py run
 TimeoutStartSec=300
-# NoNewPrivileges is deliberately NOT set: the watcher reads production with `ssh ... sudo cat` and this host's files
-# with `sudo -n cat`, which need the setuid sudo.  What it may read is a fixed whitelist in observation_watch.py (Remote).
+# NoNewPrivileges is deliberately NOT set: the watcher reads this host's files with `sudo -n cat`, which needs the setuid
+# sudo.  What it may read is a fixed whitelist in observation_watch.py (Remote).  A1 is never contacted from here.
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only

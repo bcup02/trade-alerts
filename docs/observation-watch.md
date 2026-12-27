@@ -33,15 +33,38 @@ python3 /opt/observation-watch/observation_watch.py ack <check-id>  # 這一項�
 - 受控測試事件靠 `details.test`／`evidence.test` 排除；維運通知日誌本身分不出測試與真實，所以狀態告警那一項一律要人確認。
 
 ## 唯讀與安全
-- 只讀固定清單內的檔案與日誌（`Remote` 的白名單是**確切的路徑清單**與 `ops-notify.service`，時間用 `fullmatch`；不是「符合某種樣式的任何檔案」）。A1 用 `ssh … sudo cat／journalctl`，開發機用 `sudo -n cat`。注意：主機上該帳號能 `sudo` 什麼是另一層、比這個工具寬的權限，這個工具靠白名單把自己限制在清單內。
+- 只讀固定清單內的檔案與日誌：清單是**確切的路徑**（A1 的 `A1_PATHS`／`A1_JOURNALS`／`A1_CLONES`、開發機的 `DEV_PATHS`），不是「符合某種樣式的任何檔案」。
+- **開發機不連正式機。** 正式機（A1）每 30 分鐘（每小時 27、57 分）自己讀清單上的東西，用 ssh 送一份 JSON 到開發機；偵測程式（00、30 分）只讀收到的那一份。開發機那一側的檔案用 `sudo -n cat`。
 - Telegram 設定放在 `/etc/observation-watch/watch.env`（root 0600，只有 token 與 chat id）；程式不印出、不寫入日誌。
 - 測試用的受控事件（`details.test` / `evidence.test`）一律不算。
+
+## 正式機怎麼把資料送過來
+| 在哪台 | 東西 | 做什麼 |
+|---|---|---|
+| 正式機 | `scripts/observation_export.py`、`observation-export.timer` | 讀清單上的檔案、維運通知日誌（只留會影響判斷的行）、各策略部署複本的提交與檔案清單，打包送出。以 root 讀檔，但只留讀檔與「換成複本擁有者身分跑 git」的權限，檔案系統唯讀；路徑上任何一層是連結、或檔案有第二個名字（硬連結）都拒讀 |
+| 開發機 | 帳號 `obs-inbox`、`scripts/observation_receive.py` | 這個帳號唯一的金鑰只能從正式機的內部 IP 使用，而且不管對方要做什麼都只會執行接收程式：核對長度與雜湊、不收比現有更舊的，然後換掉一個固定的檔案。一次只收一份，60 秒沒收完就放棄 |
+
+- 每一項各自標「有內容／檔案不存在／讀取失敗」。只有正式機說「檔案不存在」才算不存在；沒送到、讀取失敗、格式不對都是 `error`。
+- **最近一次該送的（27 或 57 分）沒送到，就不用手上的舊資料**：看的是開發機自己記的收到時間，不靠正式機的時鐘；前提是兩台都用 NTP 校時、相差 10 秒以內，一次送檔最多 160 秒；時鐘差到幾分鐘時會回報 `error`，不會拿舊資料判斷。產生時間和收到時間（時鐘差加送檔時間）相差超過 10 分鐘的資料直接拒收。漏送一次，下一輪所有要看正式機的檢查都是 `error`，連續 3 次才通知（約漏送後 1.5 小時）。先在正式機看 `systemctl status observation-export.service`。
+- 檢查要多讀一個正式機的檔案時，加進 `A1_PATHS`，**兩台都要重裝**：先正式機、再開發機。
+
+安裝（正式機的部署要先問使用者）：
+1. 正式機：`sudo DEV_HOST=<開發機內部 IP> DEV_HOST_KEY='ssh-ed25519 …' bash deploy/observation-export/install.sh`。`DEV_HOST_KEY` 是開發機的主機公鑰，先核對指紋。它會印出送檔用的公鑰，計時器先不啟動。
+2. 開發機：`sudo WATCH_USER=ubuntu A1_PUSH_KEY='<上一步印出的公鑰>' A1_PUSH_FROM=<正式機內部 IP> bash deploy/observation-watch/install.sh`。
+3. 正式機：`sudo systemctl start observation-export.service` 手動送一次，成功後重跑第 1 步並加 `START_TIMER=1`。
+
+安裝後逐項確認：
+- 兩台 `timedatectl show -p NTPSynchronized` 都是 `yes`，時鐘相差 10 秒以內。
+- 正式機 4 個部署複本都不是 root 擁有（root 擁有的會拒讀），`sysctl fs.protected_hardlinks` 是 1。
+- 正式機 `journalctl -u observation-export.service` 的摘要沒有 `error`。
+- 用送檔金鑰要求執行指令或開 sftp 都被拒絕。
+- 停掉計時器一次：下一輪回報 `error`；重新啟動後恢復。
 
 ## 登記冊等部署的格子（`registry-awaits`，phase-sync1）
 一致性登記冊的「已做」＝正式機（A1）上在跑。以前「上線後改已做」只靠記憶，2026-10-15 重讀才發現 38 格 10/4 就上線了還寫未做。現在：
 
 - 未做的格子如果在等某個部署，要在該格寫 `awaits_commit`（那支策略 repo 的提交，7～40 位小寫十六進位）。理由寫了「上正式機後改已做／還沒上正式機／未部署／未發版」這類話卻沒填，`registry_problems`（CI）會擋。
-- `registry-awaits` 每 30 分鐘做三件事：從 `origin/main` 讀登記冊；問 A1 各策略部署用複本（`/home/ubuntu/src/<repo>`）現在在哪個提交（只准 `git rev-parse HEAD`，目錄是固定清單）；用開發機上同名 repo 的 `git merge-base --is-ancestor` 判斷等的提交是否已包含在內。
+- `registry-awaits` 每 30 分鐘做三件事：從 `origin/main` 讀登記冊；看 A1 各策略部署用複本（`/home/ubuntu/src/<repo>`，固定清單）現在在哪個提交（由 A1 送來）；用開發機上同名 repo 的 `git merge-base --is-ancestor` 判斷等的提交是否已包含在內。
 - 已包含 → 狀態 `observed`＋`needs_human`，Telegram 點名是哪幾格：照格子的證據欄補 A1 查證後改已做、重發登記冊。還沒 → `waiting`。等的提交在本機找不到（寫錯或沒推上遠端）→ `error`（連續 3 次通知），不會默默當成沒事。
 - 限制：「A1 部署複本的 HEAD」是部署的代理——部署流程是先 pull 再跑安裝腳本，兩步之間或只 pull 沒安裝時會不準；要確認實際在跑的檔案用格子裡的 `git hash-object` 比對。開發機的 repo 要能 fetch（工具會先 `git fetch`，失敗不致命）。
 - 不在這個檢查範圍：不寫 `awaits_commit` 的未做格子（例如等手機測試、等使用者決定、等還沒開 PR 的工作）——這些沒有提交可比對。
@@ -116,8 +139,8 @@ x5b 剩下三件事要等開發機加密策略**自己**出訊號才驗得到（
 
 1. 先裝好三支策略與 ops-notify（腳本要從 `/etc/ops-notify/ops-notify.env` 複製 LINE／Telegram 設定，沒有就失敗）。
 2. 在 ubuntu 家目錄放 5 個 clone：`trade-alerts`、`ed-seykota-systematic-trend-following`、`mexc-4h-momentum-trailing-stop`、`my-crypto-bot`、`btc-bull-market-competition`（私有 repo，取碼方式見切換手冊 P1；沒有 clone 時單元會略過，登記冊類檢查會回報錯誤）。
-3. `~/.ssh/oci_a1_key`（權限 600；從開發機用 ssh 串流複製，不落地不印出）與 A1 的 known_hosts（`ssh-keyscan -t ed25519 161.33.186.220 >> ~/.ssh/known_hosts` 之後，**與開發機 known_hosts 的指紋核對一致**才算數；程式用 `StrictHostKeyChecking=yes`）。
-4. `sudo WATCH_USER=ubuntu bash deploy/observation-watch/install.sh`：開頭的警告式預檢（`watch_preflight.sh`）會列出缺的 clone、known_hosts、金鑰權限，只警告不中止。
+3. 收正式機資料的帳號與金鑰：照上面「正式機怎麼把資料送過來」的安裝步驟（換機時正式機要用新機的 IP 與主機公鑰重跑一次）。開發機不放任何能登入其他主機的金鑰。
+4. `sudo WATCH_USER=ubuntu bash deploy/observation-watch/install.sh`：開頭的警告式預檢（`watch_preflight.sh`）會列出缺的 clone，只警告不中止。
 5. 搬 `state.json`（保留已 ack／已通知的紀錄，否則第一輪會重複通知）：開發機 `~/.local/state/observation-watch/state.json` → 新機同路徑（擁有者 ubuntu）。
 6. `sudo systemctl start observation-watch.service` → `python3 /opt/observation-watch/observation_watch.py report` 看 `檢查時間` 新鮮、`systemctl --failed` 為空。
 
