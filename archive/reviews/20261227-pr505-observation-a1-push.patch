@@ -1,0 +1,1690 @@
+diff --git a/deploy/observation-export/install.sh b/deploy/observation-export/install.sh
+new file mode 100755
+index 0000000..a55200f
+--- /dev/null
++++ b/deploy/observation-export/install.sh
+@@ -0,0 +1,48 @@
++#!/usr/bin/env bash
++# Install the A1 side of the observation watcher (observation_export.py).  Run ON A1.  Idempotent; touches no strategy.
++#
++#   sudo DEV_HOST=<dev private IP> DEV_HOST_KEY='ssh-ed25519 AAAA...' bash deploy/observation-export/install.sh
++#
++# - /opt/observation-export/{observation_export,observation_watch}.py  (root-owned; the second holds the shared whitelist)
++# - /etc/observation-export/push_key      : made here on the first run, never leaves this host (only the .pub is printed)
++# - /etc/observation-export/known_hosts   : exactly the dev host key given in DEV_HOST_KEY
++# - observation-export.service / .timer   : installed; the timer is started only with START_TIMER=1, after the public key
++#                                           has been accepted on the dev host and one manual push has worked
++set -euo pipefail
++
++die() { echo "INSTALL_FAILED: $*" >&2; exit 1; }
++[[ $EUID -eq 0 ]] || die "run with sudo"
++
++SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
++DEV_HOST=${DEV_HOST:-}
++DEV_HOST_KEY=${DEV_HOST_KEY:-}
++START_TIMER=${START_TIMER:-0}
++[[ $DEV_HOST =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || die "DEV_HOST must be the dev host's IP address"
++[[ $DEV_HOST_KEY =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+$ ]] || die "DEV_HOST_KEY must be 'ssh-ed25519 <key>' (compare its fingerprint first)"
++for file in observation_export.py observation_watch.py; do
++  [[ -f $SRC/scripts/$file ]] || die "missing $SRC/scripts/$file"
++done
++
++CONF=/etc/observation-export
++install -d -o root -g root -m 755 /opt/observation-export
++install -d -o root -g root -m 700 "$CONF"
++for file in observation_export.py observation_watch.py; do
++  install -o root -g root -m 644 "$SRC/scripts/$file" "/opt/observation-export/$file"
++done
++[[ -f $CONF/push_key ]] || ssh-keygen -q -t ed25519 -N '' -C observation-export -f "$CONF/push_key"
++( umask 077
++  printf '%s %s\n' "$DEV_HOST" "$DEV_HOST_KEY" > "$CONF/known_hosts"
++  printf '%s\n' "OBSERVATION_PUSH_TARGET=obs-inbox@$DEV_HOST" "OBSERVATION_PUSH_KEY=$CONF/push_key" \
++    "OBSERVATION_PUSH_KNOWN_HOSTS=$CONF/known_hosts" > "$CONF/export.env" )
++for unit in observation-export.service observation-export.timer; do
++  install -o root -g root -m 644 "$SRC/deploy/observation-export/$unit" "/etc/systemd/system/$unit"
++done
++systemctl daemon-reload
++if [[ $START_TIMER == 1 ]]; then
++  systemctl enable --now observation-export.timer
++else
++  # a re-run without START_TIMER=1 replaces the files but neither starts nor stops a timer
++  echo "Timer left as it was: $(systemctl is-active observation-export.timer || true) (START_TIMER=1 starts it)."
++fi
++echo "Public key for the dev host's install.sh (A1_PUSH_KEY):"
++cut -d' ' -f1,2 "$CONF/push_key.pub"
+diff --git a/deploy/observation-export/observation-export.service b/deploy/observation-export/observation-export.service
+new file mode 100644
+index 0000000..38c6b99
+--- /dev/null
++++ b/deploy/observation-export/observation-export.service
+@@ -0,0 +1,26 @@
++[Unit]
++Description=Collect the fixed list the observation watcher reads on A1 and push it to the dev host
++After=network-online.target
++Wants=network-online.target
++
++[Service]
++Type=oneshot
++EnvironmentFile=/etc/observation-export/export.env
++ExecStart=/usr/bin/python3 -I /opt/observation-export/observation_export.py push
++# late is as good as missed: the watcher reads at :00 and :30, 3 minutes after the timer
++TimeoutStartSec=160
++Nice=10
++# root only to READ files of several service accounts, and to run git as the clones' owner instead of as root (SETUID and
++# SETGID): every other capability is dropped and the file system is read-only.
++CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SETUID CAP_SETGID
++NoNewPrivileges=true
++ProtectSystem=strict
++ProtectHome=read-only
++PrivateTmp=true
++PrivateDevices=true
++ProtectKernelTunables=true
++ProtectKernelModules=true
++ProtectControlGroups=true
++RestrictSUIDSGID=true
++RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
++UMask=0077
+diff --git a/deploy/observation-export/observation-export.timer b/deploy/observation-export/observation-export.timer
+new file mode 100644
+index 0000000..259d9aa
+--- /dev/null
++++ b/deploy/observation-export/observation-export.timer
+@@ -0,0 +1,10 @@
++[Unit]
++Description=Push the observation snapshot 3 minutes before each run of the watcher on the dev host (:00 and :30)
++
++[Timer]
++OnCalendar=*:27,57
++AccuracySec=1s
++Persistent=false
++
++[Install]
++WantedBy=timers.target
+diff --git a/deploy/observation-watch/install.sh b/deploy/observation-watch/install.sh
+index 66d4678..c52f787 100755
+--- a/deploy/observation-watch/install.sh
++++ b/deploy/observation-watch/install.sh
+@@ -8,8 +8,11 @@
+ #                                                 TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID (the fallback), each copied from
+ #                                                 /etc/ops-notify/ops-notify.env when it is not in the file yet (root 0600);
+ #                                                 no value is ever printed
+-# - warn-only preflight (watch_preflight.sh): the five clones, A1 in known_hosts, ssh key mode; install goes on regardless
+-# - observation-watch.service / .timer          : every 30 minutes, runs as WATCH_USER (needs its ssh key to A1 and sudo)
++# - /opt/observation-watch/observation_receive.py, account obs-inbox, /var/lib/observation-inbox (watch_inbox.sh): where A1
++#   pushes its snapshot.  First install, or a new key on A1 (printed by deploy/observation-export/install.sh there):
++#   A1_PUSH_KEY='ssh-ed25519 AAAA...' A1_PUSH_FROM=<A1 private IP>.  This host needs no ssh key of its own.
++# - warn-only preflight (watch_preflight.sh): the five clones; install goes on regardless
++# - observation-watch.service / .timer          : every 30 minutes, runs as WATCH_USER (needs sudo for this host's files)
+ set -euo pipefail
+ 
+ die() { echo "INSTALL_FAILED: $*" >&2; exit 1; }
+@@ -20,16 +23,21 @@ SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+ id "$WATCH_USER" >/dev/null 2>&1 || die "no such user $WATCH_USER"
+ [[ -f $SRC/scripts/observation_watch.py ]] || die "missing $SRC/scripts/observation_watch.py"
+ HOME_DIR=$(getent passwd "$WATCH_USER" | cut -d: -f6)
+-[[ -f $HOME_DIR/.ssh/oci_a1_key ]] || die "$WATCH_USER has no ~/.ssh/oci_a1_key (read access to A1)"
++[[ -f $SRC/scripts/observation_receive.py ]] || die "missing $SRC/scripts/observation_receive.py"
+ 
+ # shellcheck source=deploy/observation-watch/watch_preflight.sh
+ source "$SRC/deploy/observation-watch/watch_preflight.sh"
+-watch_preflight "$HOME_DIR" 161.33.186.220 oci_a1_key
++watch_preflight "$HOME_DIR"
+ 
+ install -d -m 755 /opt/observation-watch
+ install -o root -g root -m 755 "$SRC/scripts/observation_watch.py" /opt/observation-watch/observation_watch.py
++install -o root -g root -m 755 "$SRC/scripts/observation_receive.py" /opt/observation-watch/observation_receive.py
+ install -d -m 700 /etc/observation-watch
+ 
++# shellcheck source=deploy/observation-watch/watch_inbox.sh
++source "$SRC/deploy/observation-watch/watch_inbox.sh"
++ensure_watch_inbox "$WATCH_USER" "${A1_PUSH_KEY:-}" "${A1_PUSH_FROM:-}" || die "the inbox for A1's snapshot"
++
+ WATCH_ENV=/etc/observation-watch/watch.env
+ # shellcheck source=deploy/observation-watch/watch_env.sh
+ source "$SRC/deploy/observation-watch/watch_env.sh"
+diff --git a/deploy/observation-watch/observation-watch.service b/deploy/observation-watch/observation-watch.service
+index 39bf833..7461461 100644
+--- a/deploy/observation-watch/observation-watch.service
++++ b/deploy/observation-watch/observation-watch.service
+@@ -10,8 +10,8 @@ User=@WATCH_USER@
+ EnvironmentFile=/etc/observation-watch/watch.env
+ ExecStart=/usr/bin/python3 /opt/observation-watch/observation_watch.py run
+ TimeoutStartSec=300
+-# NoNewPrivileges is deliberately NOT set: the watcher reads production with `ssh ... sudo cat` and this host's files
+-# with `sudo -n cat`, which need the setuid sudo.  What it may read is a fixed whitelist in observation_watch.py (Remote).
++# NoNewPrivileges is deliberately NOT set: the watcher reads this host's files with `sudo -n cat`, which needs the setuid
++# sudo.  What it may read is a fixed whitelist in observation_watch.py (Remote).  A1 is never contacted from here.
+ PrivateTmp=true
+ ProtectSystem=strict
+ ProtectHome=read-only
+diff --git a/deploy/observation-watch/watch_inbox.sh b/deploy/observation-watch/watch_inbox.sh
+new file mode 100644
+index 0000000..4825b05
+--- /dev/null
++++ b/deploy/observation-watch/watch_inbox.sh
+@@ -0,0 +1,34 @@
++#!/usr/bin/env bash
++# The account A1 pushes its snapshot to (sourced by install.sh; tested on its own).
++#
++#   watch_authorized_key <public key> <sender IP>    prints the one authorized_keys line, or fails
++#   ensure_watch_inbox <watch-user> <public key or empty> <sender IP>
++#
++# obs-inbox has no password and no sudo.  Its only key is root-owned (the account cannot change it), works from A1's address
++# only, and always runs observation_receive.py, whatever the sender asks for: no shell, no forwarding, no other file.
++
++INBOX_HOME=/var/lib/observation-inbox
++INBOX_FILE=$INBOX_HOME/data/a1-snapshot.json
++
++watch_authorized_key() {
++  local key=$1 from=$2
++  [[ $key =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+$ ]] || { echo "INSTALL_FAILED: A1_PUSH_KEY must be 'ssh-ed25519 <key>'" >&2; return 1; }
++  [[ $from =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || { echo "INSTALL_FAILED: A1_PUSH_FROM must be an IP address" >&2; return 1; }
++  printf 'restrict,from="%s",command="/usr/bin/python3 -I /opt/observation-watch/observation_receive.py %s" %s observation-export\n' "$from" "$INBOX_FILE" "$key"
++}
++
++ensure_watch_inbox() {
++  local watch_user=$1 key=$2 from=$3 line group
++  group=$(id -gn "$watch_user") && [[ -n $group ]] || return 1
++  id obs-inbox >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir "$INBOX_HOME" --shell /bin/sh obs-inbox || return 1
++  install -d -o root -g root -m 755 "$INBOX_HOME" "$INBOX_HOME/.ssh" || return 1
++  # setgid: what obs-inbox stores belongs to the watcher's group, and nobody else can read it
++  install -d -o obs-inbox -g "$group" -m 2750 "$INBOX_HOME/data" || return 1
++  if [[ -n $key ]]; then
++    line=$(watch_authorized_key "$key" "$from") || return 1
++    printf '%s\n' "$line" > "$INBOX_HOME/.ssh/authorized_keys" || return 1
++    chown root:root "$INBOX_HOME/.ssh/authorized_keys" && chmod 644 "$INBOX_HOME/.ssh/authorized_keys" || return 1
++  elif [[ ! -s $INBOX_HOME/.ssh/authorized_keys ]]; then
++    echo "WARNING: no key for A1 yet (A1_PUSH_KEY): nothing can arrive, so every A1 check will report an error." >&2
++  fi
++}
+diff --git a/deploy/observation-watch/watch_preflight.sh b/deploy/observation-watch/watch_preflight.sh
+index e1715cf..cabaac6 100644
+--- a/deploy/observation-watch/watch_preflight.sh
++++ b/deploy/observation-watch/watch_preflight.sh
+@@ -1,17 +1,15 @@
+ #!/usr/bin/env bash
+ # Warn-only checks for a NEW host before the observation watcher's first run (sourced by install.sh; tested on its own).
+ #
+-#   watch_preflight <home-dir> <a1-host> <ssh-key-name>
++#   watch_preflight <home-dir>
+ #
+ # Prints a WARNING line for each thing the watcher needs that is missing; never fails, never prints a secret:
+ #   - the five clones it reads (registry clone + four strategy clones under <home-dir>); the unit skips missing ones,
+-#     so the registry checks would report errors instead of results;
+-#   - A1's host key in known_hosts (the watcher ssh's with StrictHostKeyChecking=yes, so an unknown host fails);
+-#   - the ssh key's permissions (must not be group/world readable).
++#     so the registry checks would report errors instead of results.
+ # Returns the number of warnings in WATCH_PREFLIGHT_WARNINGS.
+ 
+ watch_preflight() {
+-  local home=$1 a1=$2 keyname=$3 repo kh found=no mode
++  local home=$1 repo
+   WATCH_PREFLIGHT_WARNINGS=0
+   for repo in trade-alerts ed-seykota-systematic-trend-following mexc-4h-momentum-trailing-stop my-crypto-bot btc-bull-market-competition; do
+     if [[ ! -d $home/$repo/.git ]]; then
+@@ -19,23 +17,6 @@ watch_preflight() {
+       WATCH_PREFLIGHT_WARNINGS=$((WATCH_PREFLIGHT_WARNINGS + 1))
+     fi
+   done
+-  for kh in "$home/.ssh/known_hosts" /etc/ssh/ssh_known_hosts; do
+-    if [[ -r $kh ]] && ssh-keygen -F "$a1" -f "$kh" >/dev/null 2>&1; then found=yes; fi
+-  done
+-  if [[ $found == no ]]; then
+-    echo "WARNING: $a1 is not in known_hosts (the watcher uses StrictHostKeyChecking=yes, so every A1 read fails until the host key is added)." >&2
+-    WATCH_PREFLIGHT_WARNINGS=$((WATCH_PREFLIGHT_WARNINGS + 1))
+-  fi
+-  if [[ -f $home/.ssh/$keyname ]]; then
+-    # install.sh runs with set -e: a failing stat must become a warning, never end the install.
+-    if ! mode=$(stat -c '%a' "$home/.ssh/$keyname" 2>/dev/null) || [[ ! $mode =~ ^[0-7]{3,4}$ ]]; then
+-      echo "WARNING: cannot read the mode of $home/.ssh/$keyname (is it readable? ssh needs mode 600)." >&2
+-      WATCH_PREFLIGHT_WARNINGS=$((WATCH_PREFLIGHT_WARNINGS + 1))
+-    elif (( 8#$mode & 8#077 )); then
+-      echo "WARNING: $home/.ssh/$keyname has mode $mode (ssh refuses keys readable by group/others; use 600)." >&2
+-      WATCH_PREFLIGHT_WARNINGS=$((WATCH_PREFLIGHT_WARNINGS + 1))
+-    fi
+-  fi
+   echo "Preflight: $WATCH_PREFLIGHT_WARNINGS warning(s)."
+   return 0
+ }
+diff --git a/docs/observation-watch.md b/docs/observation-watch.md
+index a43dee0..46f115e 100644
+--- a/docs/observation-watch.md
++++ b/docs/observation-watch.md
+@@ -33,15 +33,38 @@ python3 /opt/observation-watch/observation_watch.py ack <check-id>  # 這一項
+ - 受控測試事件靠 `details.test`／`evidence.test` 排除；維運通知日誌本身分不出測試與真實，所以狀態告警那一項一律要人確認。
+ 
+ ## 唯讀與安全
+-- 只讀固定清單內的檔案與日誌（`Remote` 的白名單是**確切的路徑清單**與 `ops-notify.service`，時間用 `fullmatch`；不是「符合某種樣式的任何檔案」）。A1 用 `ssh … sudo cat／journalctl`，開發機用 `sudo -n cat`。注意：主機上該帳號能 `sudo` 什麼是另一層、比這個工具寬的權限，這個工具靠白名單把自己限制在清單內。
++- 只讀固定清單內的檔案與日誌：清單是**確切的路徑**（A1 的 `A1_PATHS`／`A1_JOURNALS`／`A1_CLONES`、開發機的 `DEV_PATHS`），不是「符合某種樣式的任何檔案」。
++- **開發機不連正式機。** 正式機（A1）每 30 分鐘（每小時 27、57 分）自己讀清單上的東西，用 ssh 送一份 JSON 到開發機；偵測程式（00、30 分）只讀收到的那一份。開發機那一側的檔案用 `sudo -n cat`。
+ - Telegram 設定放在 `/etc/observation-watch/watch.env`（root 0600，只有 token 與 chat id）；程式不印出、不寫入日誌。
+ - 測試用的受控事件（`details.test` / `evidence.test`）一律不算。
+ 
++## 正式機怎麼把資料送過來
++| 在哪台 | 東西 | 做什麼 |
++|---|---|---|
++| 正式機 | `scripts/observation_export.py`、`observation-export.timer` | 讀清單上的檔案、維運通知日誌（只留會影響判斷的行）、各策略部署複本的提交與檔案清單，打包送出。以 root 讀檔，但只留讀檔與「換成複本擁有者身分跑 git」的權限，檔案系統唯讀；路徑上任何一層是連結、或檔案有第二個名字（硬連結）都拒讀 |
++| 開發機 | 帳號 `obs-inbox`、`scripts/observation_receive.py` | 這個帳號唯一的金鑰只能從正式機的內部 IP 使用，而且不管對方要做什麼都只會執行接收程式：核對長度與雜湊、不收比現有更舊的，然後換掉一個固定的檔案。一次只收一份，60 秒沒收完就放棄 |
++
++- 每一項各自標「有內容／檔案不存在／讀取失敗」。只有正式機說「檔案不存在」才算不存在；沒送到、讀取失敗、格式不對都是 `error`。
++- **最近一次該送的（27 或 57 分）沒送到，就不用手上的舊資料**：看的是開發機自己記的收到時間，不靠正式機的時鐘；前提是兩台都用 NTP 校時、相差 10 秒以內，一次送檔最多 160 秒；時鐘差到幾分鐘時會回報 `error`，不會拿舊資料判斷。產生時間和收到時間（時鐘差加送檔時間）相差超過 10 分鐘的資料直接拒收。漏送一次，下一輪所有要看正式機的檢查都是 `error`，連續 3 次才通知（約漏送後 1.5 小時）。先在正式機看 `systemctl status observation-export.service`。
++- 檢查要多讀一個正式機的檔案時，加進 `A1_PATHS`，**兩台都要重裝**：先正式機、再開發機。
++
++安裝（正式機的部署要先問使用者）：
++1. 正式機：`sudo DEV_HOST=<開發機內部 IP> DEV_HOST_KEY='ssh-ed25519 …' bash deploy/observation-export/install.sh`。`DEV_HOST_KEY` 是開發機的主機公鑰，先核對指紋。它會印出送檔用的公鑰，計時器先不啟動。
++2. 開發機：`sudo WATCH_USER=ubuntu A1_PUSH_KEY='<上一步印出的公鑰>' A1_PUSH_FROM=<正式機內部 IP> bash deploy/observation-watch/install.sh`。
++3. 正式機：`sudo systemctl start observation-export.service` 手動送一次，成功後重跑第 1 步並加 `START_TIMER=1`。
++
++安裝後逐項確認：
++- 兩台 `timedatectl show -p NTPSynchronized` 都是 `yes`，時鐘相差 10 秒以內。
++- 正式機 4 個部署複本都不是 root 擁有（root 擁有的會拒讀），`sysctl fs.protected_hardlinks` 是 1。
++- 正式機 `journalctl -u observation-export.service` 的摘要沒有 `error`。
++- 用送檔金鑰要求執行指令或開 sftp 都被拒絕。
++- 停掉計時器一次：下一輪回報 `error`；重新啟動後恢復。
++
+ ## 登記冊等部署的格子（`registry-awaits`，phase-sync1）
+ 一致性登記冊的「已做」＝正式機（A1）上在跑。以前「上線後改已做」只靠記憶，2026-10-15 重讀才發現 38 格 10/4 就上線了還寫未做。現在：
+ 
+ - 未做的格子如果在等某個部署，要在該格寫 `awaits_commit`（那支策略 repo 的提交，7～40 位小寫十六進位）。理由寫了「上正式機後改已做／還沒上正式機／未部署／未發版」這類話卻沒填，`registry_problems`（CI）會擋。
+-- `registry-awaits` 每 30 分鐘做三件事：從 `origin/main` 讀登記冊；問 A1 各策略部署用複本（`/home/ubuntu/src/<repo>`）現在在哪個提交（只准 `git rev-parse HEAD`，目錄是固定清單）；用開發機上同名 repo 的 `git merge-base --is-ancestor` 判斷等的提交是否已包含在內。
++- `registry-awaits` 每 30 分鐘做三件事：從 `origin/main` 讀登記冊；看 A1 各策略部署用複本（`/home/ubuntu/src/<repo>`，固定清單）現在在哪個提交（由 A1 送來）；用開發機上同名 repo 的 `git merge-base --is-ancestor` 判斷等的提交是否已包含在內。
+ - 已包含 → 狀態 `observed`＋`needs_human`，Telegram 點名是哪幾格：照格子的證據欄補 A1 查證後改已做、重發登記冊。還沒 → `waiting`。等的提交在本機找不到（寫錯或沒推上遠端）→ `error`（連續 3 次通知），不會默默當成沒事。
+ - 限制：「A1 部署複本的 HEAD」是部署的代理——部署流程是先 pull 再跑安裝腳本，兩步之間或只 pull 沒安裝時會不準；要確認實際在跑的檔案用格子裡的 `git hash-object` 比對。開發機的 repo 要能 fetch（工具會先 `git fetch`，失敗不致命）。
+ - 不在這個檢查範圍：不寫 `awaits_commit` 的未做格子（例如等手機測試、等使用者決定、等還沒開 PR 的工作）——這些沒有提交可比對。
+@@ -116,8 +139,8 @@ x5b 剩下三件事要等開發機加密策略**自己**出訊號才驗得到（
+ 
+ 1. 先裝好三支策略與 ops-notify（腳本要從 `/etc/ops-notify/ops-notify.env` 複製 LINE／Telegram 設定，沒有就失敗）。
+ 2. 在 ubuntu 家目錄放 5 個 clone：`trade-alerts`、`ed-seykota-systematic-trend-following`、`mexc-4h-momentum-trailing-stop`、`my-crypto-bot`、`btc-bull-market-competition`（私有 repo，取碼方式見切換手冊 P1；沒有 clone 時單元會略過，登記冊類檢查會回報錯誤）。
+-3. `~/.ssh/oci_a1_key`（權限 600；從開發機用 ssh 串流複製，不落地不印出）與 A1 的 known_hosts（`ssh-keyscan -t ed25519 161.33.186.220 >> ~/.ssh/known_hosts` 之後，**與開發機 known_hosts 的指紋核對一致**才算數；程式用 `StrictHostKeyChecking=yes`）。
+-4. `sudo WATCH_USER=ubuntu bash deploy/observation-watch/install.sh`：開頭的警告式預檢（`watch_preflight.sh`）會列出缺的 clone、known_hosts、金鑰權限，只警告不中止。
++3. 收正式機資料的帳號與金鑰：照上面「正式機怎麼把資料送過來」的安裝步驟（換機時正式機要用新機的 IP 與主機公鑰重跑一次）。開發機不放任何能登入其他主機的金鑰。
++4. `sudo WATCH_USER=ubuntu bash deploy/observation-watch/install.sh`：開頭的警告式預檢（`watch_preflight.sh`）會列出缺的 clone，只警告不中止。
+ 5. 搬 `state.json`（保留已 ack／已通知的紀錄，否則第一輪會重複通知）：開發機 `~/.local/state/observation-watch/state.json` → 新機同路徑（擁有者 ubuntu）。
+ 6. `sudo systemctl start observation-watch.service` → `python3 /opt/observation-watch/observation_watch.py report` 看 `檢查時間` 新鮮、`systemctl --failed` 為空。
+ 
+diff --git a/scripts/observation_export.py b/scripts/observation_export.py
+new file mode 100755
+index 0000000..4871f22
+--- /dev/null
++++ b/scripts/observation_export.py
+@@ -0,0 +1,208 @@
++#!/usr/bin/env python3
++"""A1 side of the observation watcher: collect the fixed list of things it reads here and push them to the dev host.
++
++The watcher (``observation_watch.py``) runs on the dev host.  It holds no way into A1: this script runs ON A1 (systemd
++timer, a few minutes before each watcher run), reads exactly ``A1_PATHS``, ``A1_JOURNALS`` and ``A1_CLONES`` of
++``observation_watch`` and sends one JSON document over ssh to a dev account whose key can only run
++``observation_receive.py``.  Nothing on A1 is written.
++
++Each entry says what happened to it -- ``ok`` (with the text), ``missing`` or ``error`` -- so "the file is not there" and "it
++could not be read" stay different things on the other side.
++
++    python3 observation_export.py push            # collect and send (OBSERVATION_PUSH_TARGET / _KEY / _KNOWN_HOSTS)
++    python3 observation_export.py print           # collect and print the summary only: no text, nothing sent
++"""
++from __future__ import annotations
++
++import hashlib
++import json
++import os
++import re
++import stat
++import subprocess
++import sys
++from datetime import datetime, timezone
++from pathlib import Path
++from typing import Any, Callable
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import observation_watch as ow  # noqa: E402  (installed next to this file)
++
++MAX_FILE_BYTES = 8 * 1024 * 1024
++MAX_JOURNAL_KEPT_BYTES = 4 * 1024 * 1024
++JOURNAL_TIMEOUT = 40
++#: every line of ``git ls-tree -r``: files and links (blob) and submodules (commit)
++_TREE_LINE = re.compile(r"^\d{6} (?:blob|commit) [0-9a-f]{40}\t.+$")
++
++
++_GIT_ENV = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "LC_ALL": "C.UTF-8", "GIT_CONFIG_NOSYSTEM": "1",
++            "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
++
++
++def _ok(text: str) -> dict[str, str]:
++    return {"state": "ok", "text": text}
++
++
++def _error(exc: object) -> dict[str, str]:
++    return {"state": "error", "error": str(exc)[:200]}
++
++
++def read_file(path: str) -> dict[str, str]:
++    """One whitelisted file.  This runs as root over directories the strategies' own accounts can write, so it reads only a
++    regular file that is AT that path: every component is opened from the one before it without following links, and a file
++    that has a second name (a hard link) is refused, because it may be another file's contents planted under this name."""
++    try:
++        for _ in range(3):                    # again when the file was replaced meanwhile (the strategies rename a new one in)
++            entry = _read_once(path)
++            if entry is not None:
++                return entry
++    except FileNotFoundError:
++        return {"state": "missing"}
++    except OSError as exc:                    # a link on the way is ELOOP / ENOTDIR, dangling or not: never "missing"
++        return _error(f"{path}: {exc.strerror}")
++    return _error(f"{path}: kept being replaced while it was read")
++
++
++def _read_once(path: str) -> dict[str, str] | None:
++    *folders, name = path.strip("/").split("/")
++    here = os.open("/", os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC)
++    fd = -1
++    try:
++        for folder in folders:
++            below = os.open(folder, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=here)
++            os.close(here)
++            here = below
++        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=here)
++        opened = os.fstat(fd)
++        if not stat.S_ISREG(opened.st_mode):
++            return _error(f"{path}: not a regular file")
++        # the link count is taken from the NAME, after opening: a planted name that was removed again no longer matches
++        named = os.stat(name, dir_fd=here, follow_symlinks=False)
++        if (named.st_dev, named.st_ino) != (opened.st_dev, opened.st_ino):
++            return None
++        if named.st_nlink != 1:
++            return _error(f"{path}: has {named.st_nlink} names (hard link)")
++        with os.fdopen(fd, "rb", closefd=False) as handle:
++            raw = handle.read(MAX_FILE_BYTES + 1)
++    finally:
++        os.close(here)
++        if fd >= 0:
++            os.close(fd)
++    if len(raw) > MAX_FILE_BYTES:
++        return _error(f"{path}: larger than {MAX_FILE_BYTES} bytes")
++    try:
++        return _ok(raw.decode("utf-8"))
++    except UnicodeDecodeError:
++        return _error(f"{path}: not UTF-8")
++
++
++def read_journal(unit: str, since_utc: str) -> dict[str, str]:
++    """The lines of one unit's journal the checks look at (``ow.journal_line_matters``); the rest -- tens of MB of quiet
++    polls -- stays here."""
++    argv = ["journalctl", "-u", unit, "--since", since_utc + " UTC", "--utc", "--no-pager", "-q"]
++    kept: list[str] = []
++    size = 0
++    try:
++        with subprocess.Popen(["timeout", str(JOURNAL_TIMEOUT), *argv], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
++                              encoding="utf-8", errors="replace") as process:
++            for line in process.stdout:
++                if ow.journal_line_matters(line):
++                    kept.append(line.rstrip("\n"))
++                    size += len(line.encode("utf-8"))
++                    if size > MAX_JOURNAL_KEPT_BYTES:
++                        process.kill()
++                        return _error(f"{unit}: more than {MAX_JOURNAL_KEPT_BYTES} bytes of lines to send")
++    except OSError as exc:
++        return _error(f"{unit}: {type(exc).__name__}")
++    if process.returncode != 0:
++        return _error(f"{unit}: journalctl exit {process.returncode}")
++    return _ok("\n".join(kept))
++
++
++def read_clone(directory: str) -> dict[str, str]:
++    """The commit a deploy clone is at and the files of THAT commit (both from one commit, so they cannot disagree).
++
++    git obeys the clone's own configuration, so it runs as the clone's OWNER, never as root: whatever that account wrote
++    there gets it nothing it could not do itself."""
++    def git(*words: str) -> str:
++        done = subprocess.run(["git", "-C", directory, *words], capture_output=True, text=True, timeout=30,
++                              env=_GIT_ENV, cwd="/", stdin=subprocess.DEVNULL, **identity)
++        if done.returncode != 0:
++            raise RuntimeError(f"{directory}: git {words[0]} exit {done.returncode}: {done.stderr.strip()[:100]}")
++        return done.stdout
++    try:
++        owner = os.stat(directory, follow_symlinks=False)
++        if not stat.S_ISDIR(owner.st_mode):
++            raise RuntimeError(f"{directory}: not a directory")
++        if owner.st_uid == 0:
++            raise RuntimeError(f"{directory}: owned by root, and git is never run as root here")
++        identity = {} if owner.st_uid == os.geteuid() else {"user": owner.st_uid, "group": owner.st_gid, "extra_groups": []}
++        head = git("rev-parse", "HEAD").strip()
++        if not re.fullmatch(r"[0-9a-f]{40}", head):
++            raise RuntimeError(f"{directory}: unexpected rev-parse output")
++        tree = git("ls-tree", "-r", head)
++        if not tree.strip() or any(not _TREE_LINE.match(line) for line in tree.splitlines()):
++            raise RuntimeError(f"{directory}: unexpected ls-tree output")
++    except (OSError, UnicodeDecodeError, subprocess.SubprocessError, RuntimeError) as exc:
++        return _error(exc)
++    return {"state": "ok", "head": head, "text": tree}
++
++
++def collect(now: datetime | None = None, *, file: Callable[[str], dict[str, str]] = read_file,
++            journal: Callable[[str, str], dict[str, str]] = read_journal,
++            clone: Callable[[str], dict[str, str]] = read_clone) -> dict[str, Any]:
++    # the time is taken BEFORE reading: the watcher's age limit then never calls anything newer than it is
++    started = now or datetime.now(timezone.utc)
++    return {"schema": ow.SNAPSHOT_SCHEMA, "generated_at": started.isoformat(timespec="seconds"),
++            "files": {path: file(path) for path in sorted(ow.A1_PATHS)},
++            "journals": {ow.journal_key(unit, since): journal(unit, since) for unit, since in sorted(ow.A1_JOURNALS)},
++            "clones": {directory: clone(directory) for directory in sorted(set(ow.A1_CLONES.values()))}}
++
++
++def pack(snapshot: dict[str, Any]) -> bytes:
++    """``<schema> <sha256> <length>\\n`` and the JSON: the receiver refuses anything cut short or altered."""
++    body = json.dumps(snapshot, ensure_ascii=False, sort_keys=True).encode("utf-8")
++    return f"{ow.SNAPSHOT_SCHEMA} {hashlib.sha256(body).hexdigest()} {len(body)}\n".encode("ascii") + body
++
++
++def push(message: bytes) -> int:
++    try:
++        target, key, known = (os.environ[name] for name in ("OBSERVATION_PUSH_TARGET", "OBSERVATION_PUSH_KEY", "OBSERVATION_PUSH_KNOWN_HOSTS"))
++    except KeyError as exc:
++        print(f"not configured: {exc.args[0]}", file=sys.stderr)
++        return 2
++    argv = ["ssh", "-F", "/dev/null", "-i", key, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
++            "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={known}", "-T", target]
++    try:
++        done = subprocess.run(argv, input=message, capture_output=True, timeout=70)
++    except (OSError, subprocess.TimeoutExpired) as exc:
++        print(f"push failed: {type(exc).__name__}", file=sys.stderr)
++        return 1
++    if done.returncode != 0:
++        print(f"push failed: exit {done.returncode}: {done.stderr.decode('utf-8', 'replace').strip()[:300]}", file=sys.stderr)
++        return 1
++    return 0
++
++
++def summary(snapshot: dict[str, Any]) -> str:
++    """What was collected, without any of the contents (the A1 journal keeps this)."""
++    lines = []
++    for section in ("files", "journals", "clones"):
++        for name, entry in snapshot[section].items():
++            detail = f"{len(entry['text'])} chars" if entry["state"] == "ok" else entry.get("error", "")
++            lines.append(f"{section} {name}: {entry['state']} {detail}".rstrip())
++    return "\n".join(lines)
++
++
++def main(argv: list[str] | None = None) -> int:
++    command = (sys.argv[1:] if argv is None else argv) or ["print"]
++    if command not in (["push"], ["print"]):
++        print("usage: observation_export.py push|print", file=sys.stderr)
++        return 2
++    snapshot = collect()
++    print(summary(snapshot))
++    return push(pack(snapshot)) if command == ["push"] else 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/scripts/observation_receive.py b/scripts/observation_receive.py
+new file mode 100755
+index 0000000..70f2aa9
+--- /dev/null
++++ b/scripts/observation_receive.py
+@@ -0,0 +1,121 @@
++#!/usr/bin/env python3
++"""Dev side of ``observation_export.py``: store one snapshot from A1, or refuse it.
++
++This is the forced command of the only key the receiving account accepts, so whatever the sender asks for, this runs
++instead: it reads standard input, checks it and replaces ONE file, whose path is fixed in ``authorized_keys``.  It is
++standalone on purpose (standard library, no import from this repo) and runs without any privilege.
++
++It does not rely on a well-behaved sender: only one transfer runs at a time (a lock held from before the first byte is read
++until the file is in place, so an older snapshot can never land on a newer one), and a transfer that is not finished in
++``DEADLINE`` seconds, too large or too costly to parse is dropped.
++
++    observation_receive.py <destination file>  < message
++"""
++from __future__ import annotations
++
++import fcntl
++import hashlib
++import json
++import os
++import re
++import resource
++import signal
++import sys
++from datetime import datetime, timedelta, timezone
++from pathlib import Path
++from typing import BinaryIO
++
++SCHEMA = "observation-snapshot/v1"
++MAX_BYTES = 16 * 1024 * 1024                   # a real one is about 0.3 MB
++MAX_MEMORY = 256 * 1024 * 1024
++DEADLINE = 60                                 # seconds, from start to stored
++MAX_GAP = timedelta(minutes=10)               # generated_at to now, either way: clock difference and delivery together
++_HEADER = re.compile(rb"observation-snapshot/v1 ([0-9a-f]{64}) (\d{1,9})\n")
++
++
++class Refused(ValueError):
++    pass
++
++
++def _generated_at(body: bytes) -> datetime:
++    try:
++        data = json.loads(body)
++        if not isinstance(data, dict) or data.get("schema") != SCHEMA:
++            raise Refused("not a snapshot")
++        moment = datetime.fromisoformat(data["generated_at"])
++    except Refused:
++        raise
++    except (ValueError, KeyError, TypeError, RecursionError, MemoryError, OverflowError) as exc:
++        raise Refused(f"unreadable snapshot ({type(exc).__name__})") from None
++    if moment.tzinfo is None:
++        raise Refused("generated_at has no time zone")
++    return moment
++
++
++def _expired(signum, frame):
++    raise Refused(f"not finished within {DEADLINE} seconds")
++
++
++def receive(stream: BinaryIO, destination: Path, now: datetime | None = None) -> datetime:
++    folder = os.open(destination.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
++    try:
++        try:
++            fcntl.flock(folder, fcntl.LOCK_EX | fcntl.LOCK_NB)
++        except BlockingIOError:
++            raise Refused("another transfer is running") from None
++        return _receive_locked(stream, destination, now)
++    finally:
++        os.close(folder)                      # releases the lock
++
++
++def _receive_locked(stream: BinaryIO, destination: Path, now: datetime | None) -> datetime:
++    header = _HEADER.fullmatch(stream.readline(200))
++    if not header:
++        raise Refused("bad header")
++    digest, length = header.group(1).decode("ascii"), int(header.group(2))
++    if length > MAX_BYTES:
++        raise Refused("too large")
++    body = stream.read(length + 1)
++    if len(body) != length or hashlib.sha256(body).hexdigest() != digest:
++        raise Refused("cut short or altered")
++    moment = _generated_at(body)
++    if abs((now or datetime.now(timezone.utc)) - moment) > MAX_GAP:
++        raise Refused("generated_at is not close to this host's clock")
++    try:
++        stored = _generated_at(destination.read_bytes())
++    except (OSError, Refused):
++        stored = None                         # nothing (usable) there yet
++    if stored is not None and moment < stored:
++        raise Refused("older than the stored snapshot")
++    temporary = destination.with_name(destination.name + ".incoming")    # one fixed name: a killed run leaves no pile
++    with open(temporary, "wb") as handle:
++        os.fchmod(handle.fileno(), 0o640)
++        handle.write(body)
++        handle.flush()
++        os.fsync(handle.fileno())
++    os.replace(temporary, destination)
++    return moment
++
++
++def main(argv: list[str] | None = None) -> int:
++    args = sys.argv[1:] if argv is None else argv
++    if len(args) != 1:
++        print("usage: observation_receive.py <destination file>", file=sys.stderr)
++        return 2
++    resource.setrlimit(resource.RLIMIT_AS, (MAX_MEMORY, MAX_MEMORY))
++    signal.signal(signal.SIGALRM, _expired)
++    signal.alarm(DEADLINE)
++    try:
++        moment = receive(sys.stdin.buffer, Path(args[0]))
++    except Refused as exc:
++        print(f"refused: {exc}", file=sys.stderr)
++        return 1
++    except (OSError, MemoryError) as exc:
++        print(f"not stored: {type(exc).__name__}", file=sys.stderr)
++        return 1
++    print(f"stored: {moment.isoformat()}")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/scripts/observation_watch.py b/scripts/observation_watch.py
+index 0b4870f..eb5a7ea 100644
+--- a/scripts/observation_watch.py
++++ b/scripts/observation_watch.py
+@@ -18,8 +18,9 @@ announced again if the check leaves ``observed`` and comes back with the same ``
+ or reopened by Claude as soon as it sees the message or reads ``state.json`` (start / end of a session) -- this tool
+ decides nothing about the page, and a script cannot judge what it cannot measure.
+ 
+-Everything here is standard library only and runs unprivileged on the dev host; production (A1) is read over ssh with
+-``sudo cat`` / ``sudo journalctl`` on a fixed whitelist of paths and units (see ``Remote``).
++Everything here is standard library only and runs unprivileged on the dev host.  It never connects to production (A1):
++A1 pushes a snapshot of a fixed list (``A1_PATHS``, ``A1_JOURNALS``, ``A1_CLONES``) shortly before each run
++(``observation_export.py`` there, ``observation_receive.py`` here) and ``Remote`` reads that file.
+ 
+     python3 scripts/observation_watch.py run          # check everything, notify on changes
+     python3 scripts/observation_watch.py run --dry-run
+@@ -44,7 +45,42 @@ from pathlib import Path
+ from typing import Any, Callable, Iterable, Iterator, Mapping
+ 
+ TAIPEI = timezone(timedelta(hours=8))
+-A1_SSH_TARGET = "ubuntu@161.33.186.220"
++#: What A1 pushed last.  Its age is judged by the time it ARRIVED (the file's mtime, this host's own clock): the push of the
++#: latest :27 / :57 must be the one that is here, so one missed push is an error at the next run whatever A1's clock says.
++DEFAULT_SNAPSHOT = Path("/var/lib/observation-inbox/data/a1-snapshot.json")
++SNAPSHOT_SCHEMA = "observation-snapshot/v1"
++SNAPSHOT_PUSH_MINUTES = (27, 57)               # observation-export.timer
++#: What normal operation is: both hosts keep their clocks by NTP, at most this far apart, and a push takes at most the unit's
++#: TimeoutStartSec.  Within that every push that was sent is here before :00 / :30 and is accepted.  Outside it (a clock minutes
++#: off) A1's checks may say they are broken; they never judge by an older snapshot.
++SNAPSHOT_CLOCKS_APART = timedelta(seconds=10)
++SNAPSHOT_DELIVERY = timedelta(seconds=160)
++SNAPSHOT_ARRIVES_WITHIN = SNAPSHOT_CLOCKS_APART + SNAPSHOT_DELIVERY    # before this has passed the previous push still counts
++SNAPSHOT_EARLY = timedelta(minutes=10)        # a push by hand just before the timer's counts as that one
++#: generated_at (when collecting started) to arrival, either way: clock difference AND delivery together, 170 s at most in normal
++#: operation.  This only throws out a snapshot whose times make no sense; it is not how far apart the clocks may be.
++SNAPSHOT_MAX_GAP = timedelta(minutes=10)
++
++
++def snapshot_due(now: datetime) -> datetime:
++    """The latest time A1 should have pushed and the push should have arrived by ``now``."""
++    latest = now - SNAPSHOT_ARRIVES_WITHIN
++    hour = latest.replace(minute=0, second=0, microsecond=0)
++    return max(slot for back in (0, 1) for minute in SNAPSHOT_PUSH_MINUTES
++               if (slot := hour - timedelta(hours=back) + timedelta(minutes=minute)) <= latest)
++
++
++def snapshot_problem(generated: datetime, arrived: datetime, now: datetime) -> str | None:
++    """Why a snapshot may not be used, or None."""
++    if arrived > now + timedelta(minutes=1):
++        return "收到時間在未來"
++    if arrived < snapshot_due(now) - SNAPSHOT_EARLY:
++        return "最近一次該送的沒有送到"
++    if abs(arrived - generated) > SNAPSHOT_MAX_GAP:
++        return "產生時間和收到時間差太多，兩台的時鐘可能不一致"
++    return None
++
++
+ DEFAULT_STATE = Path.home() / ".local" / "state" / "observation-watch" / "state.json"
+ 
+ OBSERVED, WAITING, FAILED, ERROR = "observed", "waiting", "failed", "error"
+@@ -109,22 +145,17 @@ EXTRA_EVENT_LOGS = (("trend-meteor", "競賽策略・流星版", f"{V11_DIR}/met
+ SENTINEL_FRESH_MINUTES = 24 * 60
+ 
+ 
+-def _allowed_paths() -> frozenset[str]:
+-    """Exactly the files the checks below read -- nothing else under /opt, /var/lib or anywhere is readable."""
+-    paths = {"/var/lib/portfolio-query/my-crypto-bot/current.json", "/var/lib/ops-notify/state.json",
+-             HEALTH_PUBLISH_STATE, DUST_ATTEMPT_PATH}
+-    for key in REPOS:
+-        paths |= {audit(key, name) for name in ("ledger_status.json", "google_reconcile_status.json", "trading_ledger.jsonl")}
+-    paths |= {audit(key, "fleet_event_log.jsonl") for key in ("seykota", "momentum", "btc-competition")}
+-    paths |= {V11_STATE, V11_HEARTBEAT, V11_LEDGER_STATUS, V11_LEDGER}
+-    paths |= {path for _, path in ETH_REBALANCE.values()}
+-    paths |= {f"{folder}/{name}" for _, _, folder, _ in EXTRA_EVENT_LOGS for name in ("fleet_event_log.jsonl", "ledger_status.json")}
+-    return frozenset(paths)
+-
+-
+-ALLOWED_PATHS = _allowed_paths()
++#: Exactly the files the checks below read, per host -- nothing else under /opt, /var/lib or anywhere is readable.  A1's list is
++#: also what ``observation_export.py`` sends: a check that needs another A1 file must add it here.
++A1_PATHS = frozenset({"/var/lib/ops-notify/state.json", HEALTH_PUBLISH_STATE, DUST_ATTEMPT_PATH, ETH_REBALANCE["a1"][1],
++                      *(audit("btc-competition", name) for name in ("ledger_status.json", "google_reconcile_status.json",
++                                                                    "trading_ledger.jsonl", "fleet_event_log.jsonl")),
++                      *(f"{folder}/{name}" for _, _, folder, _ in EXTRA_EVENT_LOGS for name in ("fleet_event_log.jsonl", "ledger_status.json"))})
++DEV_PATHS = frozenset({HEALTH_PUBLISH_STATE, V11_STATE, V11_HEARTBEAT, V11_LEDGER_STATUS, V11_LEDGER, ETH_REBALANCE["dev"][1]})
++HOST_PATHS = {"a1": A1_PATHS, "dev": DEV_PATHS}
++ALLOWED_PATHS = A1_PATHS | DEV_PATHS
+ #: A1 deploys by pulling ``operations`` in these clones and running the repo's installer, so a clone's HEAD is the
+-#: commit that was deployed.  Exactly these directories, and only ``rev-parse HEAD``, may be asked.
++#: commit that was deployed.  Exactly these directories are sent: the commit and the list of its files.
+ #: Registry projects whose files the registry checks compare with A1: ``REPOS`` plus 競賽策略・流星版 (``trend-meteor``), which lives in the
+ #: same repo -- and the same A1 deploy clone -- as the retired 舊趨勢策略.  ``REPOS`` itself stays the strategies whose A1 audit/state
+ #: files other checks read.
+@@ -132,6 +163,7 @@ REGISTRY_REPOS = {**REPOS, "trend-meteor": REPOS["seykota"], "eth-dual-ema": REP
+ A1_CLONES = {key: f"/home/ubuntu/src/{name}" for key, name in REGISTRY_REPOS.items()}
+ _SHA40 = re.compile(r"[0-9a-f]{40}")
+ _SAFE_PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*")
++_SUBMODULE_LINE = re.compile(r"^160000 commit [0-9a-f]{40}\t.+$")
+ _LS_TREE_LINE = re.compile(r"^\d{6} blob ([0-9a-f]{40})\t(.+)$")
+ 
+ 
+@@ -144,37 +176,55 @@ def _parse_ls_tree(text: str, source: str = "git ls-tree") -> dict[str, str]:
+             continue
+         match = _LS_TREE_LINE.match(line)
+         if not match:
++            if _SUBMODULE_LINE.match(line):    # a submodule is not a file; nothing here cites one
++                continue
+             raise RemoteError(f"{source}: unrecognised output line {line[:80]!r}")
+         found[match.group(2)] = match.group(1)
+     return found
+ 
+ 
+-ALLOWED_UNITS = frozenset({"ops-notify.service"})
+-_SINCE_RE = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
++#: f-41 / f-39 deployed to A1: the two starting points the journal checks count from (UTC)
++_A1_STATUS_BASELINE = "2026-10-13 04:28:00"   # f-41, 台北 12:28
++_A1_REMINDER_BASELINE = "2026-10-13 02:54:00"  # f-39
++A1_JOURNALS = frozenset({("ops-notify.service", _A1_STATUS_BASELINE), ("ops-notify.service", _A1_REMINDER_BASELINE)})
++_NOTICE_LINE = re.compile(r"notices=(\d+) attempted=(\d+) sent=(\d+) consecutive_send_failures=(\d+)")
++_NOTIFY_FAILURES = re.compile(r"status_ai_send_failed|status_ai_dropped|status_ai_render_failed|reminder_send_failed|reminders_unavailable")
++
++
++def journal_key(unit: str, since_utc: str) -> str:
++    return f"{unit} since {since_utc} UTC"
++
++
++def journal_line_matters(line: str) -> bool:
++    """Whether a journal check does anything with this line: a poll with a notice or an undelivered one, or a named failure.
++    A quiet poll (nothing to tell, nothing undelivered) changes no result, so A1 does not send it."""
++    if _NOTIFY_FAILURES.search(line):          # on its own: check_reminders looks for these on any line, polls included
++        return True
++    match = _NOTICE_LINE.search(line)
++    if not match:
++        return False
++    notices, attempted, delivered, consecutive = map(int, match.groups())
++    return notices > 0 or delivered < attempted or consecutive > 0
+ 
+ 
+ class Remote:
+-    """Reads files and journals on ``a1`` (over ssh) or ``dev`` (this machine, through ``sudo -n``).
++    """Reads ``a1`` from the snapshot A1 pushed, and files on ``dev`` (this machine) through ``sudo -n cat``.
+ 
+-    Only whitelisted arguments ever reach a shell: a path must be one of ``ALLOWED_PATHS`` (exact strings), a unit one of
+-    ``ALLOWED_UNITS``, a time must ``fullmatch`` ``_SINCE_RE``; the remote command is built with ``shlex.quote``.
+-    (What the unprivileged ssh user may ``sudo`` is a separate, wider permission on the hosts; this class is what keeps
+-    this tool inside the list above.)"""
++    ``a1`` is never contacted.  A snapshot that is absent, unreadable, too old or without the entry asked for is a
++    ``RemoteError``; only an entry A1 itself marked ``missing`` is a ``RemoteFileMissing``.  On ``dev`` a path must be one of
++    ``DEV_PATHS`` (exact strings) before it reaches a command."""
+ 
+-    def __init__(self, ssh_key: str | None = None, timeout: int = 60):
+-        self.ssh_key = ssh_key or os.environ.get("OBSERVATION_WATCH_SSH_KEY") or str(Path.home() / ".ssh" / "oci_a1_key")
++    def __init__(self, snapshot: str | os.PathLike[str] | None = None, timeout: int = 60):
++        self.snapshot = Path(snapshot or os.environ.get("OBSERVATION_WATCH_A1_SNAPSHOT") or DEFAULT_SNAPSHOT)
+         self.timeout = timeout
++        self._loaded: Mapping[str, Any] | None = None
++        self._arrived = datetime.min.replace(tzinfo=timezone.utc)
+ 
+     def _run(self, host: str, words: list[str]) -> str:
+-        if host == "a1":
+-            argv = ["ssh", "-i", self.ssh_key, "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
+-                    "-o", "StrictHostKeyChecking=yes", A1_SSH_TARGET, "sudo " + " ".join(shlex.quote(w) for w in words)]
+-        elif host == "dev":
+-            argv = ["sudo", "-n", *words]
+-        else:
+-            raise RemoteError(f"unknown host {host!r}")
++        if host != "dev":
++            raise RemoteError(f"no command runs on host {host!r}")
+         try:
+-            done = subprocess.run(argv, capture_output=True, text=True, timeout=self.timeout)
++            done = subprocess.run(["sudo", "-n", *words], capture_output=True, text=True, timeout=self.timeout)
+         except (OSError, subprocess.TimeoutExpired) as exc:
+             raise RemoteError(f"{host}: {type(exc).__name__}: {exc}") from exc
+         if done.returncode != 0:
+@@ -185,41 +235,72 @@ class Remote:
+             raise RemoteError(message)
+         return done.stdout
+ 
++    def _a1(self, section: str, name: str) -> Mapping[str, Any]:
++        """One entry of the snapshot.  The file is read once per run, so all checks of a run judge the same moment."""
++        if self._loaded is None:
++            try:
++                with open(self.snapshot, encoding="utf-8") as handle:        # text and mtime of the same file
++                    arrived = datetime.fromtimestamp(os.fstat(handle.fileno()).st_mtime, timezone.utc)
++                    data = json.loads(handle.read())
++            except (OSError, ValueError) as exc:
++                raise RemoteError(f"A1 送來的資料讀不到（{type(exc).__name__}）：A1 的 observation-export 可能沒送到") from exc
++            if not isinstance(data, Mapping) or data.get("schema") != SNAPSHOT_SCHEMA:
++                raise RemoteError("A1 送來的資料格式不對")
++            self._loaded, self._arrived = data, arrived
++        sent = parse_time(self._loaded.get("generated_at"))
++        if sent is None:
++            raise RemoteError("A1 送來的資料沒有產生時間")
++        problem = snapshot_problem(sent, self._arrived, datetime.now(timezone.utc))
++        if problem:
++            raise RemoteError(f"A1 送來的資料不能用：{problem}（{taipei(self._arrived)} 台北收到）；看 A1 的 observation-export")
++        entries = self._loaded.get(section)
++        entry = entries.get(name) if isinstance(entries, Mapping) else None
++        if not isinstance(entry, Mapping):
++            raise RemoteError(f"A1 沒有送這一項：{name}")
++        if entry.get("state") == "missing" and section == "files":
++            raise RemoteFileMissing(f"a1: {name}: No such file or directory")
++        if entry.get("state") != "ok" or not isinstance(entry.get("text"), str):
++            raise RemoteError(f"a1: {str(entry.get('error') or 'unusable entry ' + name)[:160]}")
++        return entry
++
+     def read(self, host: str, path: str) -> str:
+-        if path not in ALLOWED_PATHS:
+-            raise RemoteError(f"path not on the read whitelist: {path!r}")
+-        return self._run(host, ["cat", path])
++        if path not in HOST_PATHS.get(host, ()):
++            raise RemoteError(f"path not on the read whitelist of {host!r}: {path!r}")
++        return self._a1("files", path)["text"] if host == "a1" else self._run(host, ["cat", path])
++
++    def _clone(self, key: str) -> tuple[str, dict[str, str]]:
++        """``(head, {path: blob})`` of one clone; an unusable half makes the whole entry unusable."""
++        entry = self._a1("clones", A1_CLONES[key])
++        sha = entry.get("head")
++        if not isinstance(sha, str) or not _SHA40.fullmatch(sha):
++            raise RemoteError(f"a1: {key}: unexpected head {str(sha)[:60]!r}")
++        tree = _parse_ls_tree(entry["text"], "A1 " + key)
++        if not tree:                           # an empty list would turn every cited file into "not on A1"
++            raise RemoteError(f"A1 {key}: the clone's file list is empty")
++        return sha, tree
+ 
+     def git_head(self, host: str, key: str) -> str:
+         """The commit the deploy clone of strategy ``key`` is at (A1 only)."""
+         if host != "a1" or key not in A1_CLONES:
+             raise RemoteError(f"git head not allowed: {host!r} {key!r}")
+-        directory = A1_CLONES[key]
+-        sha = self._run(host, ["git", "-c", f"safe.directory={directory}", "-C", directory, "rev-parse", "HEAD"]).strip()
+-        if not _SHA40.fullmatch(sha):
+-            raise RemoteError(f"{host}: {key}: unexpected rev-parse output {sha[:60]!r}")
+-        return sha
++        return self._clone(key)[0]
+ 
+     def git_blobs(self, host: str, key: str, paths: list[str]) -> dict[str, str]:
+         """``{path: blob sha}`` of ``paths`` in the HEAD of strategy ``key``'s deploy clone on A1; a path the clone does not
+-        have is simply absent.  Only ``git ls-tree -r HEAD -- <paths>``; every path must look like a repo-relative path."""
++        have is simply absent."""
+         if host != "a1" or key not in A1_CLONES:
+             raise RemoteError(f"git blobs not allowed: {host!r} {key!r}")
+         bad = [p for p in paths if not _SAFE_PATH.fullmatch(p) or ".." in p.split("/")]
+         if bad:
+             raise RemoteError(f"git blobs: refusing paths {bad[:3]!r}")
+-        directory, found = A1_CLONES[key], {}
+-        for start in range(0, len(paths), 80):
+-            chunk = paths[start:start + 80]
+-            if chunk:
+-                out = self._run(host, ["git", "-c", f"safe.directory={directory}", "-C", directory, "ls-tree", "-r", "HEAD", "--", *chunk])
+-                found.update(_parse_ls_tree(out, "A1 " + key))
+-        return found
++        tree = self._clone(key)[1]
++        return {path: tree[path] for path in paths if path in tree}
+ 
+     def journal(self, host: str, unit: str, since_utc: str) -> str:
+-        if unit not in ALLOWED_UNITS or not _SINCE_RE.fullmatch(since_utc):
+-            raise RemoteError(f"journal arguments not allowed: {unit!r} {since_utc!r}")
+-        return self._run(host, ["journalctl", "-u", unit, "--since", since_utc + " UTC", "--utc", "--no-pager", "-q"])
++        """The lines of the unit's journal since then that ``journal_line_matters`` (A1 only, exactly ``A1_JOURNALS``)."""
++        if host != "a1" or (unit, since_utc) not in A1_JOURNALS:
++            raise RemoteError(f"journal not on the read whitelist: {host!r} {unit!r} {since_utc!r}")
++        return self._a1("journals", journal_key(unit, since_utc))["text"]
+ 
+ 
+ # --- helpers -----------------------------------------------------------------------------------------------------
+@@ -249,9 +330,10 @@ def taipei_text(value: Any) -> str:
+ 
+ 
+ def a1_journal_time(prefix: str, year: int) -> str:
+-    """The ``Oct 13 06:00:04`` prefix of an A1 journal line (the host runs on Tokyo time, UTC+9) as Taipei time."""
++    """The ``Oct 13 06:00:04`` prefix of an A1 journal line as Taipei time.  The lines come from ``journalctl --utc``: the host's
++    own time zone (Tokyo) is not in them (it was subtracted until 2026-12-27, so notices showed a time 9 hours early)."""
+     try:
+-        moment = datetime.strptime(f"{year} {prefix.strip()}", "%Y %b %d %H:%M:%S").replace(tzinfo=timezone(timedelta(hours=9)))
++        moment = datetime.strptime(f"{year} {prefix.strip()}", "%Y %b %d %H:%M:%S").replace(tzinfo=timezone.utc)
+     except ValueError:
+         return prefix
+     return taipei(moment) + "（台北）"
+@@ -500,7 +582,6 @@ def check_dev_v11_cycle(ctx: Context) -> Result:
+                   needs_human=True, key="cycle-ok")   # 固定值：成交列再增加（演練、真實訊號）不該讓已結案的里程碑重新通知；沿用 f-71：ack 過的同一結果從 WAITING 回來也不再通知（這個里程碑整個生命週期只通知到 ack 為止）
+ 
+ 
+-_NOTICE_LINE = re.compile(r"notices=(\d+) attempted=(\d+) sent=(\d+) consecutive_send_failures=(\d+)")
+ # --- f-70: "AI check" items turned into automatic checks (batch 1) -----------------------------------------------
+ 
+ #: A streak must be this long before "stable for days" is announced.  72 hours (2026-10-24, default; adjustable here).
+@@ -733,8 +814,6 @@ def _proven_extra(proven: Mapping[str, str]) -> dict[str, Any]:
+     return {"proven": keep}
+ 
+ 
+-_NOTIFY_FAILURES = re.compile(r"status_ai_send_failed|status_ai_dropped|status_ai_render_failed|reminder_send_failed|reminders_unavailable")
+-_A1_STATUS_BASELINE = "2026-10-13 04:28:00"   # f-41 deployed to A1 at 台北 12:28
+ 
+ 
+ def check_status_alerts(ctx: Context) -> Result:
+@@ -835,7 +914,7 @@ def check_reminders(ctx: Context) -> Result:
+                 old["stopped"] = True
+         elif key not in reminders:
+             old["ended"] = True
+-    text = ctx.remote.journal("a1", "ops-notify.service", "2026-10-13 02:54:00")
++    text = ctx.remote.journal("a1", "ops-notify.service", _A1_REMINDER_BASELINE)
+     failures = [l.strip()[:160] for l in text.splitlines() if _NOTIFY_FAILURES.search(l)]
+     extra = {"seen": seen}
+     if failures:
+diff --git a/tests/test_observation_snapshot.py b/tests/test_observation_snapshot.py
+new file mode 100644
+index 0000000..52fe0c4
+--- /dev/null
++++ b/tests/test_observation_snapshot.py
+@@ -0,0 +1,510 @@
++"""The snapshot A1 pushes to the observation watcher: collected on A1, checked on arrival, read by ``Remote``.
++
++Nothing here uses ssh or a host: the collector reads files under ``tmp_path``, the receiver reads bytes.
++"""
++from __future__ import annotations
++
++import hashlib
++import importlib.util
++import io
++import json
++import os
++import subprocess
++import sys
++from datetime import datetime, timedelta, timezone
++from pathlib import Path
++
++import pytest
++
++_ROOT = Path(__file__).resolve().parents[1]
++
++
++def _load(name):
++    if name in sys.modules:
++        return sys.modules[name]
++    spec = importlib.util.spec_from_file_location(name, _ROOT / "scripts" / f"{name}.py")
++    module = importlib.util.module_from_spec(spec)
++    sys.modules[name] = module
++    spec.loader.exec_module(module)
++    return module
++
++
++ow = _load("observation_watch")
++oe = _load("observation_export")
++rc = _load("observation_receive")
++
++UNIT, SINCE = "ops-notify.service", "2026-10-13 04:28:00"
++STATE = "/var/lib/ops-notify/state.json"
++CLONE = ow.A1_CLONES["mycrypto"]
++SHA = "a" * 40
++
++
++def now():
++    return datetime.now(timezone.utc)
++
++
++def snapshot(at=None, **sections):
++    return {"schema": ow.SNAPSHOT_SCHEMA, "generated_at": (at or now()).isoformat(timespec="seconds"),
++            "files": {}, "journals": {}, "clones": {}, **sections}
++
++
++def remote(tmp_path, data):
++    path = tmp_path / "a1-snapshot.json"
++    path.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
++    return ow.Remote(path)
++
++
++# --- reading it -----------------------------------------------------------------------------------------------------
++
++def test_the_reader_answers_from_the_snapshot(tmp_path):
++    r = remote(tmp_path, snapshot(files={STATE: {"state": "ok", "text": '{"a": 1}'}},
++                                  journals={ow.journal_key(UNIT, SINCE): {"state": "ok", "text": "line"}},
++                                  clones={CLONE: {"state": "ok", "head": SHA, "text": f"100644 blob {'b' * 40}\tsrc/a.py\n160000 commit {SHA}\tvendor/x\n"}}))
++    assert r.read("a1", STATE) == '{"a": 1}' and r.journal("a1", UNIT, SINCE) == "line"
++    assert r.git_head("a1", "mycrypto") == r.git_head("a1", "eth-dual-ema") == SHA          # two projects, one clone
++    assert r.git_blobs("a1", "mycrypto", ["src/a.py", "src/zzz.py"]) == {"src/a.py": "b" * 40}
++
++
++def test_missing_is_only_what_a1_called_missing(tmp_path):
++    r = remote(tmp_path, snapshot(files={STATE: {"state": "missing"}, ow.DUST_ATTEMPT_PATH: {"state": "error", "error": "Permission denied"}}))
++    with pytest.raises(ow.RemoteFileMissing):
++        r.read("a1", STATE)
++    for path in (ow.DUST_ATTEMPT_PATH, ow.HEALTH_PUBLISH_STATE):                     # an error; an entry that was not sent
++        with pytest.raises(ow.RemoteError) as caught:
++            r.read("a1", path)
++        assert type(caught.value) is ow.RemoteError
++
++
++def at(text):
++    return datetime.fromisoformat(f"2026-12-27T{text}+00:00")
++
++
++@pytest.mark.parametrize("generated, arrived, read, usable", [
++    ("15:27:00", "15:27:20", "15:30:00", True), ("15:27:00", "15:27:20", "15:31:00", True),
++    ("14:57:00", "14:57:20", "15:29:00", True),                     # by hand, before the next push is due
++    ("15:27:00", "15:27:20", "15:59:00", True), ("14:57:00", "14:57:20", "15:30:00", False),     # 15:27 missed
++    ("14:59:00", "14:57:20", "15:30:00", False),                    # ... and A1's clock 2 minutes fast: 31 minutes "old"
++    ("15:06:00", "14:57:20", "15:30:00", False), ("14:57:00", "15:02:00", "15:30:00", False),    # 9 fast; slow transfer
++    ("15:27:00", "15:18:00", "15:30:00", True), ("15:27:00", "15:36:00", "16:00:00", False),     # A1 9 minutes fast / slow
++    ("15:27:00", "15:38:00", "15:40:00", False), ("15:27:00", "15:35:00", "15:30:00", False),
++    ("23:57:00", "23:57:20", "23:59:59", True)])
++def test_the_push_that_was_due_must_be_the_one_that_is_here(generated, arrived, read, usable):
++    assert (ow.snapshot_problem(at(generated), at(arrived), at(read)) is None) is usable
++
++
++def test_one_missed_push_is_always_an_error_at_the_next_run():
++    """Every skew the receiver lets through, every delay up to the unit's time limit, both runs, late start included."""
++    for skew in range(-10, 11):
++        for delay in (0, 60, 160):
++            for run in ("15:30:00", "15:31:00"):
++                due = at("14:57:00") - timedelta(minutes=skew)       # when A1 really pushes, by this host's clock
++                arrived = due + timedelta(seconds=delay)
++                assert ow.snapshot_problem(at("14:57:00"), arrived, at(run)), (skew, delay, run)
++    assert ow.snapshot_due(datetime(2026, 12, 27, 0, 10, tzinfo=timezone.utc)) == datetime(2026, 12, 26, 23, 57, tzinfo=timezone.utc)
++
++
++def test_every_normal_delivery_is_accepted_at_every_moment():
++    """The contract: clocks at most 10 s apart, at most 160 s from the timer to stored.  Whatever moment the watcher (or a
++    person) reads, the last push that arrived is usable, and the receiver took it."""
++    slots = [at("13:57:00") + timedelta(minutes=30) * n for n in range(5)]
++    for skew in (-10, -5, 0, 5, 10):                                                 # A1's clock minus this host's
++        for took in (0, 1, 60, 159, 160):
++            arrivals = [(slot, slot - timedelta(seconds=skew) + timedelta(seconds=took)) for slot in slots]
++            assert all(abs(arrived - generated) <= rc.MAX_GAP for generated, arrived in arrivals)
++            for second in range(0, 3600, 5):
++                read = at("14:45:00") + timedelta(seconds=second)
++                generated, arrived = max((pair for pair in arrivals if pair[1] <= read), key=lambda pair: pair[1])
++                assert ow.snapshot_problem(generated, arrived, read) is None, (skew, took, read)
++            for run in ("15:00:00", "15:30:00"):                                     # and it is the push just before the run
++                assert max(a for _, a in arrivals if a <= at(run)) >= at(run) - timedelta(minutes=3, seconds=10)
++
++
++@pytest.mark.parametrize("skew, took", [(-540, 160), (-600, 0), (-600, 60)])
++def test_a_clock_minutes_off_is_an_error_not_an_old_answer(skew, took):
++    """A1 9-10 minutes slow: its :27 push starts here at :36, after the :30 run.  That run must say so, not use the :57 one."""
++    def arrival(slot):
++        return at(slot) - timedelta(seconds=skew) + timedelta(seconds=took)
++    assert arrival("15:27:00") > at("15:30:00")
++    assert ow.snapshot_problem(at("14:57:00"), arrival("14:57:00"), at("15:30:00"))
++
++
++def test_an_old_file_is_an_error_even_for_a_missing_entry(tmp_path):
++    r = remote(tmp_path, snapshot(files={STATE: {"state": "missing"}}))
++    old = now().timestamp() - 3600
++    os.utime(tmp_path / "a1-snapshot.json", (old, old))
++    with pytest.raises(ow.RemoteError) as caught:
++        r.read("a1", STATE)
++    assert type(caught.value) is ow.RemoteError and "沒有送到" in str(caught.value)
++
++
++@pytest.mark.parametrize("data", ["", "not json", "[]", '{"schema": "other/v1"}', json.dumps({"schema": ow.SNAPSHOT_SCHEMA}),
++                                  json.dumps({"schema": ow.SNAPSHOT_SCHEMA, "generated_at": "yesterday"}),
++                                  json.dumps(snapshot(files=[])), json.dumps(snapshot(files={STATE: "text"})),
++                                  json.dumps(snapshot(files={STATE: {"state": "ok"}})), json.dumps(snapshot(files={STATE: {"state": "new", "text": "x"}}))])
++def test_a_broken_snapshot_is_an_error(tmp_path, data):
++    with pytest.raises(ow.RemoteError) as caught:
++        remote(tmp_path, data).read("a1", STATE)
++    assert type(caught.value) is ow.RemoteError
++
++
++def test_no_snapshot_at_all_makes_the_checks_report_broken(tmp_path):
++    items = ow.run_checks(ow.Remote(tmp_path / "none.json"), now(), {}, [c for c in ow.CHECKS if c.id == "pending-expired"])
++    assert items["pending-expired"]["state"] == ow.ERROR and "observation-export" in items["pending-expired"]["summary"]
++
++
++def test_clone_questions_stay_inside_the_listed_clones_and_plain_paths(tmp_path):
++    r = remote(tmp_path, snapshot(clones={CLONE: {"state": "ok", "head": "not a sha", "text": ""}}))
++    for host, key in (("dev", "mycrypto"), ("a1", "ops-notify"), ("a1", "../../etc"), ("a1", "my-crypto-bot")):
++        with pytest.raises(ow.RemoteError, match="not allowed"):
++            r.git_head(host, key)
++        with pytest.raises(ow.RemoteError, match="not allowed"):
++            r.git_blobs(host, key, ["src/a.py"])
++    for bad in (["../etc/passwd"], ["src/../../x"], ["-rf"], ["a b"], ["a\nb"], ["/abs/path"], [""], ["src/a.py", "--output=/x"]):
++        with pytest.raises(ow.RemoteError, match="refusing"):
++            r.git_blobs("a1", "mycrypto", bad)
++    with pytest.raises(ow.RemoteError, match="unexpected head"):
++        r.git_head("a1", "mycrypto")
++    with pytest.raises(ow.RemoteError, match="empty"):                    # not "no file is on A1"
++        remote(tmp_path, snapshot(clones={CLONE: {"state": "ok", "head": SHA, "text": ""}})).git_blobs("a1", "mycrypto", ["src/a.py"])
++    for text in ("", "junk"):                                             # half a clone is no clone, for the commit too
++        with pytest.raises(ow.RemoteError):
++            remote(tmp_path, snapshot(clones={CLONE: {"state": "ok", "head": SHA, "text": text}})).git_head("a1", "mycrypto")
++
++
++@pytest.mark.parametrize("line, matters", [
++    ("x ops-notify[1]: notices=0 attempted=0 sent=0 consecutive_send_failures=0 reminder_send_failed", True),
++    ("x ops-notify[1]: notices=0 attempted=0 sent=0 consecutive_send_failures=0", False),
++    ("x ops-notify[1]: notices=1 attempted=1 sent=1 consecutive_send_failures=0", True),
++    ("x ops-notify[1]: notices=0 attempted=1 sent=0 consecutive_send_failures=0", True),
++    ("x ops-notify[1]: notices=0 attempted=0 sent=0 consecutive_send_failures=2", True),
++    ("x ops-notify[1]: reminder_send_failed", True), ("x systemd[1]: Starting ops-notify.service", False)])
++def test_only_journal_lines_that_change_a_result_are_sent(line, matters):
++    assert ow.journal_line_matters(line) is matters
++
++
++# --- collecting it --------------------------------------------------------------------------------------------------
++
++def test_the_collector_reads_exactly_the_shared_list():
++    seen = []
++
++    def note(*args):
++        seen.append(args)
++        return {"state": "missing"}
++
++    data = oe.collect(file=note, journal=note, clone=note)
++    assert {a[0] for a in seen if len(a) == 1} == ow.A1_PATHS | set(ow.A1_CLONES.values())
++    assert {a for a in seen if len(a) == 2} == ow.A1_JOURNALS
++    assert set(data["files"]) == ow.A1_PATHS and data["schema"] == rc.SCHEMA == ow.SNAPSHOT_SCHEMA
++    assert not any(word in path for path in ow.A1_PATHS for word in (".env", "/etc/", ".ssh", "key"))
++
++
++def test_a_file_is_ok_missing_or_an_error(tmp_path):
++    good = tmp_path / "a.json"
++    good.write_text("好", encoding="utf-8")
++    assert oe.read_file(str(good)) == {"state": "ok", "text": "好"}
++    assert oe.read_file(str(tmp_path / "none")) == {"state": "missing"}
++    (tmp_path / "bad").write_bytes(b"\xff\xfe")
++    os.mkfifo(tmp_path / "pipe")
++    for name in ("bad", "pipe"):
++        assert oe.read_file(str(tmp_path / name))["state"] == "error"
++    assert oe.read_file(str(tmp_path))["state"] == "error"
++
++
++def test_a_planted_link_is_refused_not_followed(tmp_path):
++    """The strategies' accounts can write these directories and this runs as root: a link must not fetch another file."""
++    secret = tmp_path / "secret"
++    secret.mkdir()
++    (secret / "f").write_text("SECRET", encoding="utf-8")
++    (tmp_path / "file-link").symlink_to(secret / "f")
++    (tmp_path / "dir-link").symlink_to(secret)
++    for path in (tmp_path / "file-link", tmp_path / "dir-link" / "f"):
++        entry = oe.read_file(str(path))
++        assert entry["state"] == "error" and "SECRET" not in json.dumps(entry)
++
++
++def test_a_dangling_link_is_an_error_not_a_missing_file(tmp_path):
++    (tmp_path / "dir-link").symlink_to(tmp_path / "nowhere")
++    (tmp_path / "file-link").symlink_to(tmp_path / "nowhere")
++    for path in (tmp_path / "dir-link" / "f", tmp_path / "file-link"):
++        assert oe.read_file(str(path))["state"] == "error"
++    assert oe.read_file(str(tmp_path / "no-dir" / "f")) == {"state": "missing"}
++
++
++def test_a_hard_link_to_another_file_is_refused(tmp_path):
++    (tmp_path / "secret").write_text("SECRET", encoding="utf-8")
++    os.link(tmp_path / "secret", tmp_path / "listed.json")
++    entry = oe.read_file(str(tmp_path / "listed.json"))
++    assert entry["state"] == "error" and "SECRET" not in json.dumps(entry)
++
++
++@pytest.mark.parametrize("swaps, state", [(1, "ok"), (99, "error")])
++def test_a_file_replaced_while_it_is_opened_is_read_again(tmp_path, monkeypatch, swaps, state):
++    target, real, left = tmp_path / "f", os.stat, [swaps]
++    target.write_text("old", encoding="utf-8")
++
++    def swap_first(name, *args, **kw):
++        if name == "f" and left[0]:
++            left[0] -= 1
++            (tmp_path / "new").write_text("new", encoding="utf-8")
++            os.replace(tmp_path / "new", target)
++        return real(name, *args, **kw)
++
++    monkeypatch.setattr(oe.os, "stat", swap_first)
++    entry = oe.read_file(str(target))
++    assert entry["state"] == state and entry.get("text", "new") == "new"
++
++
++def test_a_hard_link_removed_right_after_opening_does_not_pass(tmp_path, monkeypatch):
++    """The planted name goes away between opening and looking, so the secret is back to one name."""
++    real = os.stat
++    (tmp_path / "secret").write_text("SECRET", encoding="utf-8")
++    os.link(tmp_path / "secret", tmp_path / "f")
++
++    def unlink_first(name, *args, **kw):
++        if name == "f" and (tmp_path / "f").exists():
++            (tmp_path / "f").unlink()
++        return real(name, *args, **kw)
++
++    monkeypatch.setattr(oe.os, "stat", unlink_first)
++    assert "SECRET" not in json.dumps(oe.read_file(str(tmp_path / "f")))
++
++
++def test_git_runs_as_the_owner_of_the_clone_and_without_other_configuration(tmp_path, monkeypatch):
++    calls = []
++    monkeypatch.setattr(oe.subprocess, "run", lambda argv, **kw: calls.append((argv, kw)) or subprocess.CompletedProcess(argv, 1, "", "x"))
++    oe.read_clone(str(tmp_path))
++    monkeypatch.setattr(oe.os, "geteuid", lambda: -5)                                # "root": not the owner
++    oe.read_clone(str(tmp_path))
++    (own, own_kw), (other, other_kw) = calls
++    assert "user" not in own_kw and (other_kw["user"], other_kw["group"], other_kw["extra_groups"]) == (tmp_path.stat().st_uid, tmp_path.stat().st_gid, [])
++    assert other_kw["env"]["GIT_CONFIG_NOSYSTEM"] == "1" and other_kw["env"]["GIT_CONFIG_GLOBAL"] == "/dev/null"
++    assert not any("safe.directory" in word for word in other)
++    (tmp_path / "link").symlink_to(tmp_path)
++    assert oe.read_clone(str(tmp_path / "link"))["state"] == "error" and len(calls) == 2
++    real = os.stat(tmp_path)
++    monkeypatch.setattr(oe.os, "stat", lambda *a, **kw: os.stat_result((real.st_mode, 1, 1, 1, 0, 0, 0, 0, 0, 0)))
++    assert "owned by root" in oe.read_clone(str(tmp_path))["error"] and len(calls) == 2
++
++
++def test_a_file_over_the_limit_is_an_error(tmp_path, monkeypatch):
++    monkeypatch.setattr(oe, "MAX_FILE_BYTES", 3)
++    (tmp_path / "f").write_text("1234", encoding="utf-8")
++    assert oe.read_file(str(tmp_path / "f"))["state"] == "error"
++
++
++def test_a_clone_gives_its_commit_and_that_commits_files(tmp_path):
++    def git(*words):
++        return subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *words],
++                              check=True, capture_output=True, text=True).stdout.strip()
++    git("init", "-q")
++    assert oe.read_clone(str(tmp_path))["state"] == "error"                          # no commit yet
++    (tmp_path / "a.py").write_text("x", encoding="utf-8")
++    git("add", "a.py")
++    git("commit", "-q", "-m", "one")
++    entry = oe.read_clone(str(tmp_path))
++    assert entry["head"] == git("rev-parse", "HEAD") and ow._parse_ls_tree(entry["text"]) == {"a.py": git("rev-parse", "HEAD:a.py")}
++    assert oe.read_clone(str(tmp_path / "none"))["state"] == "error"
++
++
++def _fake_journal(tmp_path, monkeypatch, body):
++    stub = tmp_path / "journalctl"
++    stub.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
++    stub.chmod(0o755)
++    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
++
++
++def test_the_journal_is_filtered_and_a_failure_is_an_error(tmp_path, monkeypatch):
++    _fake_journal(tmp_path, monkeypatch, "echo quiet; echo 'a reminder_send_failed'")
++    assert oe.read_journal(UNIT, SINCE) == {"state": "ok", "text": "a reminder_send_failed"}
++    monkeypatch.setattr(oe, "MAX_JOURNAL_KEPT_BYTES", 5)
++    assert oe.read_journal(UNIT, SINCE)["state"] == "error"
++    _fake_journal(tmp_path, monkeypatch, "echo 'a reminder_send_failed'; exit 1")    # half an answer is no answer
++    monkeypatch.setattr(oe, "MAX_JOURNAL_KEPT_BYTES", 500)
++    assert oe.read_journal(UNIT, SINCE)["state"] == "error"
++
++
++def test_the_summary_shows_no_contents():
++    data = oe.collect(file=lambda p: {"state": "ok", "text": "PRIVATE-LEDGER"}, journal=lambda u, s: {"state": "missing"},
++                      clone=lambda d: {"state": "error", "error": "no clone"})
++    assert "PRIVATE-LEDGER" not in oe.summary(data) and "14 chars" in oe.summary(data)
++
++
++def test_the_push_uses_only_its_own_key_and_the_pinned_host(monkeypatch):
++    calls = []
++    monkeypatch.setattr(oe.subprocess, "run", lambda argv, **kw: calls.append((argv, kw)) or subprocess.CompletedProcess(argv, 0, b"", b""))
++    for name in ("TARGET", "KEY", "KNOWN_HOSTS"):
++        monkeypatch.delenv(f"OBSERVATION_PUSH_{name}", raising=False)
++    assert oe.push(b"m") == 2 and not calls
++    monkeypatch.setenv("OBSERVATION_PUSH_TARGET", "obs-inbox@192.0.2.9")
++    monkeypatch.setenv("OBSERVATION_PUSH_KEY", "/etc/observation-export/push_key")
++    monkeypatch.setenv("OBSERVATION_PUSH_KNOWN_HOSTS", "/etc/observation-export/known_hosts")
++    assert oe.push(b"m") == 0
++    argv, kw = calls[0]
++    assert argv[-1] == "obs-inbox@192.0.2.9" and argv[argv.index("-i") + 1] == "/etc/observation-export/push_key" and kw["input"] == b"m"
++    for option in ("IdentitiesOnly=yes", "BatchMode=yes", "StrictHostKeyChecking=yes", "UserKnownHostsFile=/etc/observation-export/known_hosts"):
++        assert option in argv
++    monkeypatch.setattr(oe.subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 255, b"", b"refused"))
++    assert oe.push(b"m") == 1
++
++
++# --- receiving it ---------------------------------------------------------------------------------------------------
++
++def test_what_the_collector_packs_the_receiver_stores_and_the_reader_reads(tmp_path):
++    data = snapshot(files={STATE: {"state": "ok", "text": "好"}})
++    target = tmp_path / "a1-snapshot.json"
++    rc.receive(io.BytesIO(oe.pack(data)), target)
++    assert ow.Remote(target).read("a1", STATE) == "好" and target.stat().st_mode & 0o777 == 0o640
++    assert [p.name for p in tmp_path.iterdir()] == ["a1-snapshot.json"]
++
++
++def _message(body, digest=None, length=None):
++    return f"{rc.SCHEMA} {digest or hashlib.sha256(body).hexdigest()} {len(body) if length is None else length}\n".encode() + body
++
++
++@pytest.mark.parametrize("make", [
++    lambda good: b"", lambda good: b"id\n", lambda good: good[:-1], lambda good: good + b"x", lambda good: good.replace(b"files", b"filez"),
++    lambda good: _message(b"{}"), lambda good: _message(b"[]"), lambda good: _message(b"not json"), lambda good: _message(b"[" * 200000),
++    lambda good: _message(b"{}", length=rc.MAX_BYTES + 1),
++    lambda good: _message(json.dumps({"schema": rc.SCHEMA, "generated_at": "2026-12-27T00:00:00"}).encode()),
++    lambda good: _message(json.dumps({"schema": rc.SCHEMA, "generated_at": 5}).encode()),
++    lambda good: oe.pack(snapshot(now() + timedelta(minutes=11))), lambda good: oe.pack(snapshot(now() - timedelta(minutes=11)))])
++def test_anything_else_is_refused_and_the_stored_snapshot_stays(tmp_path, make):
++    target = tmp_path / "a1-snapshot.json"
++    good = oe.pack(snapshot())
++    rc.receive(io.BytesIO(good), target)
++    before = target.read_bytes()
++    with pytest.raises(rc.Refused):
++        rc.receive(io.BytesIO(make(good)), target)
++    assert target.read_bytes() == before and len(list(tmp_path.iterdir())) == 1
++
++
++def test_an_older_snapshot_never_replaces_a_newer_one_but_a_broken_file_is_replaced(tmp_path):
++    target = tmp_path / "a1-snapshot.json"
++    target.write_text("half a file", encoding="utf-8")
++    rc.receive(io.BytesIO(oe.pack(snapshot())), target)
++    with pytest.raises(rc.Refused, match="older"):
++        rc.receive(io.BytesIO(oe.pack(snapshot(now() - timedelta(minutes=5)))), target)
++
++
++def _receiver(target, **kw):
++    return subprocess.Popen([sys.executable, "-I", str(_ROOT / "scripts" / "observation_receive.py"), str(target)],
++                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
++
++
++def test_two_transfers_at_once_cannot_put_the_older_one_on_top(tmp_path):
++    """B (newer) arrives while A is half way in: B is turned away at once, so A can never land on top of it."""
++    target = tmp_path / "a1-snapshot.json"
++    older, newer = oe.pack(snapshot(now() - timedelta(minutes=3), files={"n": 1})), oe.pack(snapshot(files={"n": 2}))
++    seen = []
++
++    class A(io.BytesIO):
++        def read(self, *args):
++            b = _receiver(target)
++            seen.append((b.communicate(newer)[1], b.returncode, target.exists()))
++            return super().read(*args)
++
++    rc.receive(A(older), target)
++    assert len(seen) == 1 and b"another transfer" in seen[0][0] and seen[0][1:] == (1, False)
++    assert json.loads(target.read_text())["files"] == {"n": 1}
++    assert _receiver(target).communicate(newer)[0].startswith(b"stored")
++    assert b"older" in _receiver(target).communicate(older)[1] and json.loads(target.read_text())["files"] == {"n": 2}
++
++
++def test_many_transfers_at_once_leave_the_newest_that_was_stored(tmp_path):
++    target = tmp_path / "a1-snapshot.json"
++    base = now()
++    runs = [(n, _receiver(target)) for n in range(12)]
++    for n, run in runs:
++        try:
++            run.stdin.write(oe.pack(snapshot(base - timedelta(seconds=(n * 7) % 12), files={"age": (n * 7) % 12})))
++            run.stdin.flush()
++        except BrokenPipeError:               # turned away (another one holds the lock) before it was sent anything
++            assert run.wait(timeout=20) == 1
++    stored = [(n * 7) % 12 for n, run in runs if run.communicate()[0].startswith(b"stored")]
++    assert stored and json.loads(target.read_text())["files"]["age"] == min(stored)
++
++
++def test_a_stalled_transfer_ends_by_itself_and_frees_the_lock(tmp_path):
++    target = tmp_path / "a1-snapshot.json"
++    code = ("import runpy, sys; m = runpy.run_path(sys.argv[1]); g = m['main'].__globals__; g['DEADLINE'] = 1; "
++            "sys.exit(m['main']([sys.argv[2]]))")
++    for sent in (b"", oe.pack(snapshot())[:-5]):                                      # no header at all; most of the body
++        run = subprocess.Popen([sys.executable, "-c", code, str(_ROOT / "scripts" / "observation_receive.py"), str(target)],
++                               stdin=subprocess.PIPE, stderr=subprocess.PIPE)
++        run.stdin.write(sent)
++        run.stdin.flush()                                                            # ... and the connection stays open
++        assert run.wait(timeout=20) == 1 and b"not finished within" in run.stderr.read()
++        run.stdin.close()
++    assert not target.exists() and _receiver(target).communicate(oe.pack(snapshot()))[0].startswith(b"stored")
++
++
++def test_a_small_message_that_unpacks_to_a_lot_of_memory_is_refused(tmp_path):
++    body = b"[" + b"[]," * (rc.MAX_BYTES // 3 - 2) + b"[]]"
++    run = _receiver(tmp_path / "a1-snapshot.json")
++    _, said = run.communicate(_message(body))
++    assert run.returncode == 1 and b"MemoryError" in said and b"Traceback" not in said and not (tmp_path / "a1-snapshot.json").exists()
++    assert 0 < rc.DEADLINE <= 60 and rc.MAX_MEMORY <= 256 * 1024 * 1024
++
++
++def test_a_real_snapshot_of_the_largest_size_fits_in_the_memory_limit(tmp_path):
++    message = oe.pack(snapshot(files={STATE: {"state": "ok", "text": "帳" * ((rc.MAX_BYTES - 1000) // 3)}}))
++    assert rc.MAX_BYTES - 2000 < len(message) <= rc.MAX_BYTES
++    target = tmp_path / "a1-snapshot.json"
++    assert _receiver(target).communicate(message)[0].startswith(b"stored")
++    assert _receiver(target).communicate(message)[0].startswith(b"stored")            # ... with one already there
++
++
++# --- installing it --------------------------------------------------------------------------------------------------
++
++def _authorized(key, sender):
++    script = f'source "{_ROOT}/deploy/observation-watch/watch_inbox.sh"; watch_authorized_key "$1" "$2"'
++    return subprocess.run(["bash", "-c", script, "x", key, sender], capture_output=True, text=True)
++
++
++def test_the_only_key_can_do_nothing_but_run_the_receiver_from_a1():
++    run = _authorized("ssh-ed25519 AAAAC3Nz", "192.0.2.25")
++    assert run.returncode == 0 and run.stdout == (
++        'restrict,from="192.0.2.25",command="/usr/bin/python3 -I /opt/observation-watch/observation_receive.py '
++        f'{ow.DEFAULT_SNAPSHOT}" ssh-ed25519 AAAAC3Nz observation-export\n')
++
++
++@pytest.mark.parametrize("key, sender", [("", "192.0.2.25"), ("ssh-rsa AAAA", "192.0.2.25"), ('ssh-ed25519 AAAA\nssh-ed25519 BBBB', "192.0.2.25"),
++                                         ("ssh-ed25519 AAAA", ""), ("ssh-ed25519 AAAA", "*"), ("ssh-ed25519 AAAA", '192.0.2.25",command="sh')])
++def test_an_odd_key_or_sender_is_refused(key, sender):
++    run = _authorized(key, sender)
++    assert run.returncode != 0 and run.stdout == ""
++
++
++@pytest.mark.parametrize("broken", ["", "id", "useradd", "install", "chown", "chmod"])
++def test_the_inbox_setup_stops_at_the_first_step_that_fails(tmp_path, broken):
++    """It is called as ``ensure_watch_inbox ... || die``, where ``set -e`` does nothing inside the function."""
++    stubs = tmp_path / "bin"
++    stubs.mkdir()
++    bodies = {"id": '[ "$1" = -gn ] && echo staff; [ "$1" = -gn ]', "useradd": "true", "chown": "true", "chmod": "true",
++              "install": 'for d; do case $d in /*) mkdir -p "$d";; esac; done'}
++    for name, body in bodies.items():
++        (stubs / name).write_text(f"#!/bin/sh\n{'exit 1' if name == broken else body}\n", encoding="utf-8")
++        (stubs / name).chmod(0o755)
++    script = (f'set -euo pipefail; source "{_ROOT}/deploy/observation-watch/watch_inbox.sh"; INBOX_HOME="{tmp_path}/inbox"; '
++              'ensure_watch_inbox watcher "ssh-ed25519 AAAA" 192.0.2.25 || { echo STOPPED; exit 1; }; echo DONE')
++    run = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env={**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}"})
++    assert run.stdout.strip() == ("STOPPED" if broken else "DONE"), run.stderr
++
++
++def test_the_a1_unit_can_read_but_not_write_and_the_timer_leads_the_watcher():
++    folder = _ROOT / "deploy" / "observation-export"
++    unit = (folder / "observation-export.service").read_text(encoding="utf-8").splitlines()
++    for line in ("CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SETUID CAP_SETGID", "TimeoutStartSec=160", "NoNewPrivileges=true", "ProtectSystem=strict", "ProtectHome=read-only"):
++        assert line in unit
++    assert not any(line.startswith("ReadWritePaths") for line in unit)
++    assert f"OnCalendar=*:{','.join(map(str, ow.SNAPSHOT_PUSH_MINUTES))}\n" in (folder / "observation-export.timer").read_text(encoding="utf-8")
++    assert f"TimeoutStartSec={ow.SNAPSHOT_DELIVERY.seconds}" in unit and ow.SNAPSHOT_ARRIVES_WITHIN < timedelta(minutes=3) and rc.MAX_GAP == ow.SNAPSHOT_MAX_GAP
++    installer = (folder / "install.sh").read_text(encoding="utf-8")
++    assert "set -euo pipefail" in installer and "START_TIMER=${START_TIMER:-0}" in installer
++    assert 'cat "$CONF/push_key"' not in installer and "authorized_keys" not in installer
++
++
++def test_the_dev_installer_needs_no_key_to_a1():
++    for name in ("install.sh", "watch_preflight.sh", "watch_inbox.sh", "observation-watch.service"):
++        text = (_ROOT / "deploy" / "observation-watch" / name).read_text(encoding="utf-8")
++        assert "oci_a1_key" not in text and "161.33.186.220" not in text
+diff --git a/tests/test_observation_watch.py b/tests/test_observation_watch.py
+index 6607dc6..f8351a0 100644
+--- a/tests/test_observation_watch.py
++++ b/tests/test_observation_watch.py
+@@ -1,6 +1,6 @@
+ """f-43 observation watcher: each check sees its event, judges it mechanically, and tells once.
+ 
+-A fake ``Remote`` serves files and journals from dicts, so nothing here touches ssh, a host or Telegram.
++A fake ``Remote`` serves files and journals from dicts, so nothing here touches a host or Telegram.
+ """
+ from __future__ import annotations
+ 
+@@ -32,15 +32,17 @@ class FakeRemote(ow.Remote):
+         self.journals = dict(journals or {})
+ 
+     def read(self, host, path):
+-        if path not in ow.ALLOWED_PATHS:
+-            raise ow.RemoteError("whitelist: " + path)
++        if path not in ow.HOST_PATHS[host]:          # so a check that reads a file A1 does not send fails here
++            raise ow.RemoteError(f"whitelist: {host} {path}")
+         try:
+             return self.files[(host, path)]
+         except KeyError:
+             raise ow.RemoteFileMissing(f"missing {host}:{path}") from None
+ 
+     def journal(self, host, unit, since_utc):
+-        return self.journals.get((host, unit), "")
++        assert host == "a1" and (unit, since_utc) in ow.A1_JOURNALS
++        lines = self.journals.get((host, unit), "").splitlines()
++        return "\n".join(line for line in lines if ow.journal_line_matters(line))      # what A1 really sends
+ 
+ 
+ def put(remote, host, key, name, content, *, jsonl=False):
+@@ -82,20 +84,23 @@ def test_remote_refuses_odd_journal_arguments(unit, since):
+         ow.Remote("k").journal("a1", unit, since)
+ 
+ 
+-def test_the_ssh_command_is_quoted_and_read_only(monkeypatch):
++def test_only_this_hosts_files_reach_a_command_and_a1_never_does(monkeypatch):
+     calls = []
+ 
+     class Done:
+         returncode, stdout, stderr = 0, "{}", ""
+ 
+     monkeypatch.setattr(ow.subprocess, "run", lambda argv, **kw: calls.append(argv) or Done())
+-    ow.Remote("/k").read("a1", "/opt/my-crypto-bot/audit/ledger_status.json")
+-    ow.Remote("/k").journal("a1", "ops-notify.service", "2026-10-13 04:28:00")
+-    ow.Remote("/k").read("dev", "/var/lib/ops-notify/state.json")
+-    assert calls[0][-1] == "sudo cat /opt/my-crypto-bot/audit/ledger_status.json"
+-    assert calls[1][-1] == "sudo journalctl -u ops-notify.service --since '2026-10-13 04:28:00 UTC' --utc --no-pager -q"
+-    assert calls[2] == ["sudo", "-n", "cat", "/var/lib/ops-notify/state.json"]
+-    assert "-o" in calls[0] and "BatchMode=yes" in calls[0]
++    ow.Remote("/k").read("dev", ow.V11_STATE)
++    assert calls == [["sudo", "-n", "cat", ow.V11_STATE]]
++    for ask in (lambda r: r.read("a1", "/var/lib/ops-notify/state.json"), lambda r: r.git_head("a1", "mycrypto"),
++                lambda r: r.git_blobs("a1", "mycrypto", ["src/a.py"]), lambda r: r.journal("a1", *sorted(ow.A1_JOURNALS)[0]),
++                lambda r: r._run("a1", ["cat", "/etc/hostname"])):
++        with pytest.raises(ow.RemoteError):
++            ask(ow.Remote("/no/such/snapshot"))
++    assert len(calls) == 1
++    source = (_ROOT / "scripts" / "observation_watch.py").read_text(encoding="utf-8")
++    assert '"ssh"' not in source and "161.33.186.220" not in source
+ 
+ 
+ # --- sheet tab names (f-26) -----------------------------------------------------------------------------------------
+@@ -681,7 +686,8 @@ def test_f70_batch1_checks_are_registered_and_read_only_whitelisted():
+     ids = {c.id: c for c in ow.CHECKS}
+     assert ids["health-publish"].covers == ("f-45",) and ids["dust-convert"].covers == ("f-66",)
+     assert ow.HEALTH_PUBLISH_STATE in ow.ALLOWED_PATHS and ow.DUST_ATTEMPT_PATH in ow.ALLOWED_PATHS
+-    assert ow.audit("seykota", "ledger_status.json") in ow.ALLOWED_PATHS and ow.audit("btc-competition", "ledger_status.json") in ow.ALLOWED_PATHS
++    assert ow.audit("seykota", "ledger_status.json") not in ow.ALLOWED_PATHS          # retired: no check reads it any more
++    assert ow.audit("btc-competition", "ledger_status.json") in ow.ALLOWED_PATHS
+ 
+ 
+ # --- command line -----------------------------------------------------------------------------------------------------
+@@ -987,22 +993,6 @@ def test_awaiting_cells_also_counts_built_cells_with_a_commit():
+     assert "能力 b / seykota" in labels and "能力 b / momentum" not in labels
+ 
+ 
+-def test_git_head_asks_only_for_rev_parse_in_the_listed_a1_clones(monkeypatch):
+-    seen = []
+-    remote = ow.Remote("k")
+-    monkeypatch.setattr(remote, "_run", lambda host, words: seen.append((host, words)) or ("a" * 40 + "\n"))
+-    assert remote.git_head("a1", "mycrypto") == "a" * 40
+-    host, words = seen[0]
+-    assert host == "a1" and words[-2:] == ["rev-parse", "HEAD"] and words[words.index("-C") + 1] == "/home/ubuntu/src/my-crypto-bot"
+-    for bad_host, bad_key in (("dev", "mycrypto"), ("a1", "ops-notify"), ("a1", "../../etc"), ("a1", "my-crypto-bot")):
+-        with pytest.raises(ow.RemoteError):
+-            remote.git_head(bad_host, bad_key)
+-    assert len(seen) == 1                                                                   # nothing reached the shell for the refused ones
+-    monkeypatch.setattr(remote, "_run", lambda host, words: "not a sha; rm -rf /\n")
+-    with pytest.raises(ow.RemoteError, match="unexpected"):
+-        remote.git_head("a1", "mycrypto")
+-
+-
+ def test_a_failed_fetch_of_the_registry_clone_is_an_error_not_an_empty_answer(repos):
+     """Review of #193: with a stale origin/main (no awaiting cells) and the fetch failing, the check must not say
+     "nothing to compare"."""
+@@ -1260,28 +1250,6 @@ def test_a_registry_that_cannot_be_refreshed_is_an_error_here_too(repos):
+         ow.check_registry_drift(ctx(Blobs({})))
+ 
+ 
+-def test_git_blobs_asks_only_for_ls_tree_of_safe_paths_in_the_listed_clones(monkeypatch):
+-    seen = []
+-    remote = ow.Remote("k")
+-    sha = "a" * 40
+-    monkeypatch.setattr(remote, "_run", lambda host, words: seen.append((host, words)) or f"100644 blob {sha}\tsrc/a.py\n")
+-    assert remote.git_blobs("a1", "mycrypto", ["src/a.py", "src/zzz.py"]) == {"src/a.py": sha}
+-    host, words = seen[0]
+-    assert host == "a1" and words[words.index("ls-tree"):words.index("ls-tree") + 3] == ["ls-tree", "-r", "HEAD"]
+-    assert words[words.index("--") + 1:] == ["src/a.py", "src/zzz.py"] and words[words.index("-C") + 1] == "/home/ubuntu/src/my-crypto-bot"
+-    for bad in (["../etc/passwd"], ["src/../../x"], ["-rf"], ["a b"], ["a;id"], ["a\nb"], ["/abs/path"], [""], ["$(id)"], ["src/a.py", "--output=/x"]):
+-        with pytest.raises(ow.RemoteError):
+-            remote.git_blobs("a1", "mycrypto", bad)
+-    for host, key in (("dev", "mycrypto"), ("a1", "ops-notify"), ("a1", "../x")):
+-        with pytest.raises(ow.RemoteError):
+-            remote.git_blobs(host, key, ["src/a.py"])
+-    assert len(seen) == 1
+-    many = [f"src/f{i}.py" for i in range(200)]
+-    monkeypatch.setattr(remote, "_run", lambda host, words: seen.append((host, words)) or "")
+-    remote.git_blobs("a1", "mycrypto", many)
+-    assert len(seen) == 1 + 3                                                # chunks of 80
+-
+-
+ # --- review of #199: an unreadable ls-tree answer must not become "nothing drifted" -----------------------------------
+ 
+ def test_an_unparseable_ls_tree_line_is_an_error_not_a_missing_file():
+@@ -1327,8 +1295,7 @@ def test_garbage_from_a1_is_an_error_and_so_is_an_answer_about_other_files(repos
+     with pytest.raises(ow.RemoteError, match="not asked for"):
+         ow.check_registry_drift(ctx(Chatty({"src/a.py": "2" * 40})))
+     remote = ow.Remote("k")
+-    import types
+-    remote._run = types.MethodType(lambda self, host, words: "not an ls-tree line\n", remote)
++    remote._a1 = lambda section, name: {"state": "ok", "head": "a" * 40, "text": "not an ls-tree line\n"}
+     with pytest.raises(ow.RemoteError, match="unrecognised"):
+         remote.git_blobs("a1", "mycrypto", ["src/a.py"])
+ 
+@@ -1688,47 +1655,30 @@ def test_env_fill_copies_what_exists_when_the_source_lacks_only_telegram(tmp_pat
+ 
+ # --- P3: installing on a new host (fleet-standby-1, WATCH_USER=ubuntu) -------------------------------------------------
+ 
+-def _preflight(home, a1="161.33.186.220", path_prefix=None):
++def _preflight(home):
+     # same shell options as install.sh: a failure inside the preflight would end the script before CONTINUES
+     script = (f'set -euo pipefail; source "{_ROOT}/deploy/observation-watch/watch_preflight.sh"; '
+-              f'watch_preflight "{home}" {a1} oci_a1_key; echo "N=$WATCH_PREFLIGHT_WARNINGS"; echo INSTALL_CONTINUES')
+-    return subprocess.run(["bash", "-c", script], capture_output=True, text=True, env={**os.environ, "PATH": f"{path_prefix}:{os.environ['PATH']}"} if path_prefix else None)
++              f'watch_preflight "{home}"; echo "N=$WATCH_PREFLIGHT_WARNINGS"; echo INSTALL_CONTINUES')
++    return subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+ 
+ 
+ def test_preflight_on_an_empty_home_warns_about_every_missing_piece_and_still_succeeds(tmp_path):
+     run = _preflight(tmp_path)
+-    assert run.returncode == 0 and "N=6" in run.stdout                    # 5 clones + known_hosts (no key file: nothing to check)
+-    assert run.stderr.count("WARNING: no clone") == 5 and "not in known_hosts" in run.stderr
++    assert run.returncode == 0 and "N=5" in run.stdout and "INSTALL_CONTINUES" in run.stdout
++    assert run.stderr.count("WARNING: no clone") == 5
+ 
+ 
+ def test_preflight_clean_home_has_no_warnings(tmp_path):
+     for repo in ("trade-alerts", "ed-seykota-systematic-trend-following", "mexc-4h-momentum-trailing-stop", "my-crypto-bot", "btc-bull-market-competition"):
+         (tmp_path / repo / ".git").mkdir(parents=True)
+-    ssh = tmp_path / ".ssh"
+-    ssh.mkdir()
+-    key = ssh / "oci_a1_key"
+-    key.write_text("not a real key\n", encoding="utf-8")
+-    key.chmod(0o600)
+-    (ssh / "known_hosts").write_text("161.33.186.220 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeFakeFakeFakeFakeFakeFakeFakeFakeFakeFake\n", encoding="utf-8")
+     run = _preflight(tmp_path)
+     assert run.returncode == 0 and "N=0" in run.stdout and run.stderr == ""
+ 
+ 
+-def test_preflight_flags_a_key_readable_by_others_and_never_prints_the_key(tmp_path):
+-    ssh = tmp_path / ".ssh"
+-    ssh.mkdir()
+-    key = ssh / "oci_a1_key"
+-    key.write_text("SECRET-KEY-BODY\n", encoding="utf-8")
+-    key.chmod(0o644)
+-    run = _preflight(tmp_path)
+-    assert "has mode 644" in run.stderr and "SECRET-KEY-BODY" not in run.stdout + run.stderr
+-
+-
+ def test_installer_runs_the_preflight_with_the_target_users_home_and_does_not_stop_on_warnings():
+     installer = (_ROOT / "deploy" / "observation-watch" / "install.sh").read_text(encoding="utf-8")
+     assert 'source "$SRC/deploy/observation-watch/watch_preflight.sh"' in installer
+-    assert 'watch_preflight "$HOME_DIR" 161.33.186.220 oci_a1_key' in installer
+-    assert "A1_SSH_TARGET" not in installer and "161.33.186.220" in (_ROOT / "scripts" / "observation_watch.py").read_text(encoding="utf-8")
++    assert 'watch_preflight "$HOME_DIR"\n' in installer
+ 
+ 
+ def test_unit_template_has_no_hard_coded_account_so_any_watch_user_works():
+@@ -1740,23 +1690,6 @@ def test_unit_template_has_no_hard_coded_account_so_any_watch_user_works():
+         assert "@" not in rendered.replace("/home/", "")
+ 
+ 
+-@pytest.mark.parametrize("stat_body", ["exit 1", "echo garbage", "echo"])
+-def test_preflight_survives_a_failing_or_garbage_stat_under_set_e(tmp_path, stat_body):
+-    """Review #256 BLOCK-256-01: stat failing must be a warning; the install must still reach its next step."""
+-    stubs = tmp_path / "stubs"
+-    stubs.mkdir()
+-    (stubs / "stat").write_text(f"#!/bin/sh\n{stat_body}\n", encoding="utf-8")
+-    (stubs / "stat").chmod(0o755)
+-    home = tmp_path / "home"
+-    (home / ".ssh").mkdir(parents=True)
+-    key = home / ".ssh" / "oci_a1_key"
+-    key.write_text("SECRET-KEY-BODY\n", encoding="utf-8")
+-    run = _preflight(home, path_prefix=str(stubs))
+-    assert run.returncode == 0 and "INSTALL_CONTINUES" in run.stdout and "cannot read the mode" in run.stderr
+-    assert "N=7" in run.stdout                                  # 5 clones + known_hosts + unreadable mode
+-    assert "SECRET-KEY-BODY" not in run.stdout + run.stderr
+-
+-
+ def test_the_preflight_is_called_from_the_installer_before_any_install_step_and_under_set_e():
+     installer = (_ROOT / "deploy" / "observation-watch" / "install.sh").read_text(encoding="utf-8")
+     assert "set -euo pipefail" in installer
+@@ -1821,7 +1754,7 @@ def test_times_shown_to_the_operator_are_taipei_time_whatever_the_source_zone():
+     assert ow.taipei_text("2026-10-23T05:10:00Z") == "10/23 13:10（台北）"
+     assert ow.taipei_text("2026-10-23T13:10:00+08:00") == "10/23 13:10（台北）"
+     assert ow.taipei_text(None) == "（沒有）" and ow.taipei_text("not a time") == "not a time"
+-    assert ow.a1_journal_time("Oct 13 06:00:04", 2026) == "10/13 05:00（台北）"                  # the A1 journal runs on Tokyo time
++    assert ow.a1_journal_time("Oct 13 06:00:04", 2026) == "10/13 14:00（台北）"                  # journalctl --utc
+     assert ow.a1_journal_time("garbage", 2026) == "garbage"
+ 
+ 
