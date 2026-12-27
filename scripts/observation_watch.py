@@ -45,13 +45,35 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Mapping
 
 TAIPEI = timezone(timedelta(hours=8))
-#: What A1 pushed last.  The timer on A1 sends at :27 and :57, this runs at :00 and :30.  At any moment a working push is at
-#: most 30 minutes old (so a manual run always works); after one missed push it is 33 at the next run, and the checks say
-#: they are broken instead of judging by old files.
+#: What A1 pushed last.  Its age is judged by the time it ARRIVED (the file's mtime, this host's own clock): the push of the
+#: latest :27 / :57 must be the one that is here, so one missed push is an error at the next run whatever A1's clock says.
 DEFAULT_SNAPSHOT = Path("/var/lib/observation-inbox/data/a1-snapshot.json")
 SNAPSHOT_SCHEMA = "observation-snapshot/v1"
-SNAPSHOT_MAX_AGE = timedelta(minutes=32)
-SNAPSHOT_MAX_AHEAD = timedelta(minutes=5)
+SNAPSHOT_PUSH_MINUTES = (27, 57)               # observation-export.timer
+SNAPSHOT_ARRIVES_WITHIN = timedelta(minutes=2, seconds=50)   # before this has passed the previous push still counts
+SNAPSHOT_EARLY = timedelta(minutes=10)        # A1's clock may be this much ahead (or a push by hand came just before)
+SNAPSHOT_MAX_SKEW = timedelta(minutes=10)     # generated_at against the arrival, either way
+
+
+def snapshot_due(now: datetime) -> datetime:
+    """The latest time A1 should have pushed and the push should have arrived by ``now``."""
+    latest = now - SNAPSHOT_ARRIVES_WITHIN
+    hour = latest.replace(minute=0, second=0, microsecond=0)
+    return max(slot for back in (0, 1) for minute in SNAPSHOT_PUSH_MINUTES
+               if (slot := hour - timedelta(hours=back) + timedelta(minutes=minute)) <= latest)
+
+
+def snapshot_problem(generated: datetime, arrived: datetime, now: datetime) -> str | None:
+    """Why a snapshot may not be used, or None."""
+    if arrived > now + timedelta(minutes=1):
+        return "收到時間在未來"
+    if arrived < snapshot_due(now) - SNAPSHOT_EARLY:
+        return "最近一次該送的沒有送到"
+    if abs(arrived - generated) > SNAPSHOT_MAX_SKEW:
+        return "產生時間和收到時間差太多，兩台的時鐘可能不一致"
+    return None
+
+
 DEFAULT_STATE = Path.home() / ".local" / "state" / "observation-watch" / "state.json"
 
 OBSERVED, WAITING, FAILED, ERROR = "observed", "waiting", "failed", "error"
@@ -169,11 +191,13 @@ def journal_key(unit: str, since_utc: str) -> str:
 def journal_line_matters(line: str) -> bool:
     """Whether a journal check does anything with this line: a poll with a notice or an undelivered one, or a named failure.
     A quiet poll (nothing to tell, nothing undelivered) changes no result, so A1 does not send it."""
+    if _NOTIFY_FAILURES.search(line):          # on its own: check_reminders looks for these on any line, polls included
+        return True
     match = _NOTICE_LINE.search(line)
-    if match:
-        notices, attempted, delivered, consecutive = map(int, match.groups())
-        return notices > 0 or delivered < attempted or consecutive > 0
-    return bool(_NOTIFY_FAILURES.search(line))
+    if not match:
+        return False
+    notices, attempted, delivered, consecutive = map(int, match.groups())
+    return notices > 0 or delivered < attempted or consecutive > 0
 
 
 class Remote:
@@ -187,6 +211,7 @@ class Remote:
         self.snapshot = Path(snapshot or os.environ.get("OBSERVATION_WATCH_A1_SNAPSHOT") or DEFAULT_SNAPSHOT)
         self.timeout = timeout
         self._loaded: Mapping[str, Any] | None = None
+        self._arrived = datetime.min.replace(tzinfo=timezone.utc)
 
     def _run(self, host: str, words: list[str]) -> str:
         if host != "dev":
@@ -207,18 +232,20 @@ class Remote:
         """One entry of the snapshot.  The file is read once per run, so all checks of a run judge the same moment."""
         if self._loaded is None:
             try:
-                data = json.loads(self.snapshot.read_text(encoding="utf-8"))
+                with open(self.snapshot, encoding="utf-8") as handle:        # text and mtime of the same file
+                    arrived = datetime.fromtimestamp(os.fstat(handle.fileno()).st_mtime, timezone.utc)
+                    data = json.loads(handle.read())
             except (OSError, ValueError) as exc:
                 raise RemoteError(f"A1 送來的資料讀不到（{type(exc).__name__}）：A1 的 observation-export 可能沒送到") from exc
             if not isinstance(data, Mapping) or data.get("schema") != SNAPSHOT_SCHEMA:
                 raise RemoteError("A1 送來的資料格式不對")
-            self._loaded = data
+            self._loaded, self._arrived = data, arrived
         sent = parse_time(self._loaded.get("generated_at"))
         if sent is None:
             raise RemoteError("A1 送來的資料沒有產生時間")
-        age = datetime.now(timezone.utc) - sent
-        if age > SNAPSHOT_MAX_AGE or age < -SNAPSHOT_MAX_AHEAD:
-            raise RemoteError(f"A1 送來的資料不是最新的（產生於 {taipei(sent)} 台北）：A1 的 observation-export 可能停了")
+        problem = snapshot_problem(sent, self._arrived, datetime.now(timezone.utc))
+        if problem:
+            raise RemoteError(f"A1 送來的資料不能用：{problem}（{taipei(self._arrived)} 台北收到）；看 A1 的 observation-export")
         entries = self._loaded.get(section)
         entry = entries.get(name) if isinstance(entries, Mapping) else None
         if not isinstance(entry, Mapping):
@@ -234,14 +261,22 @@ class Remote:
             raise RemoteError(f"path not on the read whitelist of {host!r}: {path!r}")
         return self._a1("files", path)["text"] if host == "a1" else self._run(host, ["cat", path])
 
+    def _clone(self, key: str) -> tuple[str, dict[str, str]]:
+        """``(head, {path: blob})`` of one clone; an unusable half makes the whole entry unusable."""
+        entry = self._a1("clones", A1_CLONES[key])
+        sha = entry.get("head")
+        if not isinstance(sha, str) or not _SHA40.fullmatch(sha):
+            raise RemoteError(f"a1: {key}: unexpected head {str(sha)[:60]!r}")
+        tree = _parse_ls_tree(entry["text"], "A1 " + key)
+        if not tree:                           # an empty list would turn every cited file into "not on A1"
+            raise RemoteError(f"A1 {key}: the clone's file list is empty")
+        return sha, tree
+
     def git_head(self, host: str, key: str) -> str:
         """The commit the deploy clone of strategy ``key`` is at (A1 only)."""
         if host != "a1" or key not in A1_CLONES:
             raise RemoteError(f"git head not allowed: {host!r} {key!r}")
-        sha = self._a1("clones", A1_CLONES[key]).get("head")
-        if not isinstance(sha, str) or not _SHA40.fullmatch(sha):
-            raise RemoteError(f"{host}: {key}: unexpected head {str(sha)[:60]!r}")
-        return sha
+        return self._clone(key)[0]
 
     def git_blobs(self, host: str, key: str, paths: list[str]) -> dict[str, str]:
         """``{path: blob sha}`` of ``paths`` in the HEAD of strategy ``key``'s deploy clone on A1; a path the clone does not
@@ -251,9 +286,7 @@ class Remote:
         bad = [p for p in paths if not _SAFE_PATH.fullmatch(p) or ".." in p.split("/")]
         if bad:
             raise RemoteError(f"git blobs: refusing paths {bad[:3]!r}")
-        tree = _parse_ls_tree(self._a1("clones", A1_CLONES[key])["text"], "A1 " + key)
-        if not tree:                           # an empty list would turn every cited file into "not on A1"
-            raise RemoteError(f"A1 {key}: the clone's file list is empty")
+        tree = self._clone(key)[1]
         return {path: tree[path] for path in paths if path in tree}
 
     def journal(self, host: str, unit: str, since_utc: str) -> str:

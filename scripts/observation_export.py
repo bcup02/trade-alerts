@@ -30,9 +30,13 @@ import observation_watch as ow  # noqa: E402  (installed next to this file)
 
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_JOURNAL_KEPT_BYTES = 4 * 1024 * 1024
-JOURNAL_TIMEOUT = 120
+JOURNAL_TIMEOUT = 40
 #: every line of ``git ls-tree -r``: files and links (blob) and submodules (commit)
 _TREE_LINE = re.compile(r"^\d{6} (?:blob|commit) [0-9a-f]{40}\t.+$")
+
+
+_GIT_ENV = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "LC_ALL": "C.UTF-8", "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
 
 
 def _ok(text: str) -> dict[str, str]:
@@ -44,38 +48,46 @@ def _error(exc: object) -> dict[str, str]:
 
 
 def read_file(path: str) -> dict[str, str]:
-    """``_read_once``, again when the file was replaced between opening and looking (the strategies write a new file and
-    rename it over the old one)."""
-    for _ in range(3):
-        entry = _read_once(path)
-        if entry is not None:
-            return entry
+    """One whitelisted file.  This runs as root over directories the strategies' own accounts can write, so it reads only a
+    regular file that is AT that path: every component is opened from the one before it without following links, and a file
+    that has a second name (a hard link) is refused, because it may be another file's contents planted under this name."""
+    try:
+        for _ in range(3):                    # again when the file was replaced meanwhile (the strategies rename a new one in)
+            entry = _read_once(path)
+            if entry is not None:
+                return entry
+    except FileNotFoundError:
+        return {"state": "missing"}
+    except OSError as exc:                    # a link on the way is ELOOP / ENOTDIR, dangling or not: never "missing"
+        return _error(f"{path}: {exc.strerror}")
     return _error(f"{path}: kept being replaced while it was read")
 
 
 def _read_once(path: str) -> dict[str, str] | None:
-    """One whitelisted file.  This runs as root over directories that the strategies' own accounts can write, so the file
-    actually opened must be a regular file AT that path: a link planted anywhere along it is refused, never followed."""
+    *folders, name = path.strip("/").split("/")
+    here = os.open("/", os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC)
+    fd = -1
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
-    except FileNotFoundError:
-        return {"state": "missing"}
-    except OSError as exc:
-        return _error(f"{path}: {exc.strerror}")
-    try:
-        opened = os.readlink(f"/proc/self/fd/{fd}")
-        if opened == path + " (deleted)":
-            return None
-        if opened != path:
-            return _error(f"{path}: is reached through a link")
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        for folder in folders:
+            below = os.open(folder, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=here)
+            os.close(here)
+            here = below
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=here)
+        opened = os.fstat(fd)
+        if not stat.S_ISREG(opened.st_mode):
             return _error(f"{path}: not a regular file")
+        # the link count is taken from the NAME, after opening: a planted name that was removed again no longer matches
+        named = os.stat(name, dir_fd=here, follow_symlinks=False)
+        if (named.st_dev, named.st_ino) != (opened.st_dev, opened.st_ino):
+            return None
+        if named.st_nlink != 1:
+            return _error(f"{path}: has {named.st_nlink} names (hard link)")
         with os.fdopen(fd, "rb", closefd=False) as handle:
             raw = handle.read(MAX_FILE_BYTES + 1)
-    except OSError as exc:
-        return _error(f"{path}: {exc.strerror}")
     finally:
-        os.close(fd)
+        os.close(here)
+        if fd >= 0:
+            os.close(fd)
     if len(raw) > MAX_FILE_BYTES:
         return _error(f"{path}: larger than {MAX_FILE_BYTES} bytes")
     try:
@@ -108,21 +120,28 @@ def read_journal(unit: str, since_utc: str) -> dict[str, str]:
 
 
 def read_clone(directory: str) -> dict[str, str]:
-    """The commit a deploy clone is at and the files of THAT commit (both from one commit, so they cannot disagree)."""
+    """The commit a deploy clone is at and the files of THAT commit (both from one commit, so they cannot disagree).
+
+    git obeys the clone's own configuration, so it runs as the clone's OWNER, never as root: whatever that account wrote
+    there gets it nothing it could not do itself."""
     def git(*words: str) -> str:
-        done = subprocess.run(["git", "-c", f"safe.directory={directory}", "-C", directory, *words],
-                              capture_output=True, text=True, timeout=60)
+        done = subprocess.run(["git", "-C", directory, *words], capture_output=True, text=True, timeout=30,
+                              env=_GIT_ENV, cwd="/", stdin=subprocess.DEVNULL, **identity)
         if done.returncode != 0:
             raise RuntimeError(f"{directory}: git {words[0]} exit {done.returncode}: {done.stderr.strip()[:100]}")
         return done.stdout
     try:
+        owner = os.stat(directory, follow_symlinks=False)
+        if not stat.S_ISDIR(owner.st_mode):
+            raise RuntimeError(f"{directory}: not a directory")
+        identity = {} if owner.st_uid == os.geteuid() else {"user": owner.st_uid, "group": owner.st_gid, "extra_groups": []}
         head = git("rev-parse", "HEAD").strip()
         if not re.fullmatch(r"[0-9a-f]{40}", head):
             raise RuntimeError(f"{directory}: unexpected rev-parse output")
         tree = git("ls-tree", "-r", head)
         if not tree.strip() or any(not _TREE_LINE.match(line) for line in tree.splitlines()):
             raise RuntimeError(f"{directory}: unexpected ls-tree output")
-    except (OSError, UnicodeDecodeError, subprocess.TimeoutExpired, RuntimeError) as exc:
+    except (OSError, UnicodeDecodeError, subprocess.SubprocessError, RuntimeError) as exc:
         return _error(exc)
     return {"state": "ok", "head": head, "text": tree}
 
@@ -153,7 +172,7 @@ def push(message: bytes) -> int:
     argv = ["ssh", "-F", "/dev/null", "-i", key, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
             "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={known}", "-T", target]
     try:
-        done = subprocess.run(argv, input=message, capture_output=True, timeout=90)
+        done = subprocess.run(argv, input=message, capture_output=True, timeout=70)
     except (OSError, subprocess.TimeoutExpired) as exc:
         print(f"push failed: {type(exc).__name__}", file=sys.stderr)
         return 1

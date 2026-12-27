@@ -18,11 +18,12 @@ watch_authorized_key() {
 }
 
 ensure_watch_inbox() {
-  local watch_user=$1 key=$2 from=$3 line
+  local watch_user=$1 key=$2 from=$3 line group
+  group=$(id -gn "$watch_user") && [[ -n $group ]] || return 1
   id obs-inbox >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir "$INBOX_HOME" --shell /bin/sh obs-inbox || return 1
   install -d -o root -g root -m 755 "$INBOX_HOME" "$INBOX_HOME/.ssh" || return 1
   # setgid: what obs-inbox stores belongs to the watcher's group, and nobody else can read it
-  install -d -o obs-inbox -g "$(id -gn "$watch_user")" -m 2750 "$INBOX_HOME/data" || return 1
+  install -d -o obs-inbox -g "$group" -m 2750 "$INBOX_HOME/data" || return 1
   if [[ -n $key ]]; then
     line=$(watch_authorized_key "$key" "$from") || return 1
     printf '%s\n' "$line" > "$INBOX_HOME/.ssh/authorized_keys" || return 1

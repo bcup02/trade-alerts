@@ -75,12 +75,41 @@ def test_missing_is_only_what_a1_called_missing(tmp_path):
         assert type(caught.value) is ow.RemoteError
 
 
-@pytest.mark.parametrize("minutes, fresh", [(0, True), (3, True), (31, True), (33, False), (60 * 24, False), (-4, True), (-6, False)])
-def test_an_old_or_future_snapshot_is_an_error_never_an_answer(tmp_path, minutes, fresh):
-    r = remote(tmp_path, snapshot(now() - timedelta(minutes=minutes), files={STATE: {"state": "missing"}}))
+def at(text):
+    return datetime.fromisoformat(f"2026-12-27T{text}+00:00")
+
+
+@pytest.mark.parametrize("generated, arrived, read, usable", [
+    ("15:27:00", "15:27:20", "15:30:00", True), ("15:27:00", "15:27:20", "15:31:00", True),
+    ("14:57:00", "14:57:20", "15:29:00", True),                     # by hand, before the next push is due
+    ("15:27:00", "15:27:20", "15:59:00", True), ("14:57:00", "14:57:20", "15:30:00", False),     # 15:27 missed
+    ("14:59:00", "14:57:20", "15:30:00", False),                    # ... and A1's clock 2 minutes fast: 31 minutes "old"
+    ("15:06:00", "14:57:20", "15:30:00", False), ("14:57:00", "15:02:00", "15:30:00", False),    # 9 fast; slow transfer
+    ("15:27:00", "15:18:00", "15:30:00", True), ("15:27:00", "15:36:00", "16:00:00", False),     # A1 9 minutes fast / slow
+    ("15:27:00", "15:38:00", "15:40:00", False), ("15:27:00", "15:35:00", "15:30:00", False),
+    ("23:57:00", "23:57:20", "23:59:59", True)])
+def test_the_push_that_was_due_must_be_the_one_that_is_here(generated, arrived, read, usable):
+    assert (ow.snapshot_problem(at(generated), at(arrived), at(read)) is None) is usable
+
+
+def test_one_missed_push_is_always_an_error_at_the_next_run():
+    """Every skew the receiver lets through, every delay up to the unit's time limit, both runs, late start included."""
+    for skew in range(-10, 11):
+        for delay in (0, 60, 160):
+            for run in ("15:30:00", "15:31:00"):
+                due = at("14:57:00") - timedelta(minutes=skew)       # when A1 really pushes, by this host's clock
+                arrived = due + timedelta(seconds=delay)
+                assert ow.snapshot_problem(at("14:57:00"), arrived, at(run)), (skew, delay, run)
+    assert ow.snapshot_due(datetime(2026, 12, 27, 0, 10, tzinfo=timezone.utc)) == datetime(2026, 12, 26, 23, 57, tzinfo=timezone.utc)
+
+
+def test_an_old_file_is_an_error_even_for_a_missing_entry(tmp_path):
+    r = remote(tmp_path, snapshot(files={STATE: {"state": "missing"}}))
+    old = now().timestamp() - 3600
+    os.utime(tmp_path / "a1-snapshot.json", (old, old))
     with pytest.raises(ow.RemoteError) as caught:
         r.read("a1", STATE)
-    assert (type(caught.value) is ow.RemoteFileMissing) is fresh          # too old: not even "missing" may be believed
+    assert type(caught.value) is ow.RemoteError and "沒有送到" in str(caught.value)
 
 
 @pytest.mark.parametrize("data", ["", "not json", "[]", '{"schema": "other/v1"}', json.dumps({"schema": ow.SNAPSHOT_SCHEMA}),
@@ -111,10 +140,14 @@ def test_clone_questions_stay_inside_the_listed_clones_and_plain_paths(tmp_path)
     with pytest.raises(ow.RemoteError, match="unexpected head"):
         r.git_head("a1", "mycrypto")
     with pytest.raises(ow.RemoteError, match="empty"):                    # not "no file is on A1"
-        r.git_blobs("a1", "mycrypto", ["src/a.py"])
+        remote(tmp_path, snapshot(clones={CLONE: {"state": "ok", "head": SHA, "text": ""}})).git_blobs("a1", "mycrypto", ["src/a.py"])
+    for text in ("", "junk"):                                             # half a clone is no clone, for the commit too
+        with pytest.raises(ow.RemoteError):
+            remote(tmp_path, snapshot(clones={CLONE: {"state": "ok", "head": SHA, "text": text}})).git_head("a1", "mycrypto")
 
 
 @pytest.mark.parametrize("line, matters", [
+    ("x ops-notify[1]: notices=0 attempted=0 sent=0 consecutive_send_failures=0 reminder_send_failed", True),
     ("x ops-notify[1]: notices=0 attempted=0 sent=0 consecutive_send_failures=0", False),
     ("x ops-notify[1]: notices=1 attempted=1 sent=1 consecutive_send_failures=0", True),
     ("x ops-notify[1]: notices=0 attempted=1 sent=0 consecutive_send_failures=0", True),
@@ -162,6 +195,67 @@ def test_a_planted_link_is_refused_not_followed(tmp_path):
     for path in (tmp_path / "file-link", tmp_path / "dir-link" / "f"):
         entry = oe.read_file(str(path))
         assert entry["state"] == "error" and "SECRET" not in json.dumps(entry)
+
+
+def test_a_dangling_link_is_an_error_not_a_missing_file(tmp_path):
+    (tmp_path / "dir-link").symlink_to(tmp_path / "nowhere")
+    (tmp_path / "file-link").symlink_to(tmp_path / "nowhere")
+    for path in (tmp_path / "dir-link" / "f", tmp_path / "file-link"):
+        assert oe.read_file(str(path))["state"] == "error"
+    assert oe.read_file(str(tmp_path / "no-dir" / "f")) == {"state": "missing"}
+
+
+def test_a_hard_link_to_another_file_is_refused(tmp_path):
+    (tmp_path / "secret").write_text("SECRET", encoding="utf-8")
+    os.link(tmp_path / "secret", tmp_path / "listed.json")
+    entry = oe.read_file(str(tmp_path / "listed.json"))
+    assert entry["state"] == "error" and "SECRET" not in json.dumps(entry)
+
+
+@pytest.mark.parametrize("swaps, state", [(1, "ok"), (99, "error")])
+def test_a_file_replaced_while_it_is_opened_is_read_again(tmp_path, monkeypatch, swaps, state):
+    target, real, left = tmp_path / "f", os.stat, [swaps]
+    target.write_text("old", encoding="utf-8")
+
+    def swap_first(name, *args, **kw):
+        if name == "f" and left[0]:
+            left[0] -= 1
+            (tmp_path / "new").write_text("new", encoding="utf-8")
+            os.replace(tmp_path / "new", target)
+        return real(name, *args, **kw)
+
+    monkeypatch.setattr(oe.os, "stat", swap_first)
+    entry = oe.read_file(str(target))
+    assert entry["state"] == state and entry.get("text", "new") == "new"
+
+
+def test_a_hard_link_removed_right_after_opening_does_not_pass(tmp_path, monkeypatch):
+    """The planted name goes away between opening and looking, so the secret is back to one name."""
+    real = os.stat
+    (tmp_path / "secret").write_text("SECRET", encoding="utf-8")
+    os.link(tmp_path / "secret", tmp_path / "f")
+
+    def unlink_first(name, *args, **kw):
+        if name == "f" and (tmp_path / "f").exists():
+            (tmp_path / "f").unlink()
+        return real(name, *args, **kw)
+
+    monkeypatch.setattr(oe.os, "stat", unlink_first)
+    assert "SECRET" not in json.dumps(oe.read_file(str(tmp_path / "f")))
+
+
+def test_git_runs_as_the_owner_of_the_clone_and_without_other_configuration(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(oe.subprocess, "run", lambda argv, **kw: calls.append((argv, kw)) or subprocess.CompletedProcess(argv, 1, "", "x"))
+    oe.read_clone(str(tmp_path))
+    monkeypatch.setattr(oe.os, "geteuid", lambda: -5)                                # "root": not the owner
+    oe.read_clone(str(tmp_path))
+    (own, own_kw), (other, other_kw) = calls
+    assert "user" not in own_kw and (other_kw["user"], other_kw["group"], other_kw["extra_groups"]) == (tmp_path.stat().st_uid, tmp_path.stat().st_gid, [])
+    assert other_kw["env"]["GIT_CONFIG_NOSYSTEM"] == "1" and other_kw["env"]["GIT_CONFIG_GLOBAL"] == "/dev/null"
+    assert not any("safe.directory" in word for word in other)
+    (tmp_path / "link").symlink_to(tmp_path)
+    assert oe.read_clone(str(tmp_path / "link"))["state"] == "error" and len(calls) == 2
 
 
 def test_a_file_over_the_limit_is_an_error(tmp_path, monkeypatch):
@@ -245,7 +339,7 @@ def _message(body, digest=None, length=None):
     lambda good: _message(b"{}", length=rc.MAX_BYTES + 1),
     lambda good: _message(json.dumps({"schema": rc.SCHEMA, "generated_at": "2026-12-27T00:00:00"}).encode()),
     lambda good: _message(json.dumps({"schema": rc.SCHEMA, "generated_at": 5}).encode()),
-    lambda good: oe.pack(snapshot(now() + timedelta(minutes=6)))])
+    lambda good: oe.pack(snapshot(now() + timedelta(minutes=11))), lambda good: oe.pack(snapshot(now() - timedelta(minutes=11)))])
 def test_anything_else_is_refused_and_the_stored_snapshot_stays(tmp_path, make):
     target = tmp_path / "a1-snapshot.json"
     good = oe.pack(snapshot())
@@ -261,7 +355,64 @@ def test_an_older_snapshot_never_replaces_a_newer_one_but_a_broken_file_is_repla
     target.write_text("half a file", encoding="utf-8")
     rc.receive(io.BytesIO(oe.pack(snapshot())), target)
     with pytest.raises(rc.Refused, match="older"):
-        rc.receive(io.BytesIO(oe.pack(snapshot(now() - timedelta(minutes=30)))), target)
+        rc.receive(io.BytesIO(oe.pack(snapshot(now() - timedelta(minutes=5)))), target)
+
+
+def _receiver(target, **kw):
+    return subprocess.Popen([sys.executable, "-I", str(_ROOT / "scripts" / "observation_receive.py"), str(target)],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
+
+
+def test_two_transfers_at_once_cannot_put_the_older_one_on_top(tmp_path):
+    """B (newer) arrives while A is half way in: B is turned away at once, so A can never land on top of it."""
+    target = tmp_path / "a1-snapshot.json"
+    older, newer = oe.pack(snapshot(now() - timedelta(minutes=3), files={"n": 1})), oe.pack(snapshot(files={"n": 2}))
+    seen = []
+
+    class A(io.BytesIO):
+        def read(self, *args):
+            b = _receiver(target)
+            seen.append((b.communicate(newer)[1], b.returncode, target.exists()))
+            return super().read(*args)
+
+    rc.receive(A(older), target)
+    assert len(seen) == 1 and b"another transfer" in seen[0][0] and seen[0][1:] == (1, False)
+    assert json.loads(target.read_text())["files"] == {"n": 1}
+    assert _receiver(target).communicate(newer)[0].startswith(b"stored")
+    assert b"older" in _receiver(target).communicate(older)[1] and json.loads(target.read_text())["files"] == {"n": 2}
+
+
+def test_many_transfers_at_once_leave_the_newest_that_was_stored(tmp_path):
+    target = tmp_path / "a1-snapshot.json"
+    base = now()
+    runs = [(n, _receiver(target)) for n in range(12)]
+    for n, run in runs:
+        run.stdin.write(oe.pack(snapshot(base - timedelta(seconds=(n * 7) % 12), files={"age": (n * 7) % 12})))
+        run.stdin.flush()
+    stored = [(n * 7) % 12 for n, run in runs if run.communicate()[0].startswith(b"stored")]
+    assert stored and json.loads(target.read_text())["files"]["age"] == min(stored)
+
+
+def test_a_stalled_transfer_ends_by_itself_and_frees_the_lock(tmp_path):
+    target = tmp_path / "a1-snapshot.json"
+    code = ("import runpy, sys; m = runpy.run_path(sys.argv[1]); g = m['main'].__globals__; g['DEADLINE'] = 1; "
+            "sys.exit(m['main']([sys.argv[2]]))")
+    for sent in (b"", oe.pack(snapshot())[:-5]):                                      # no header at all; most of the body
+        run = subprocess.Popen([sys.executable, "-c", code, str(_ROOT / "scripts" / "observation_receive.py"), str(target)],
+                               stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+        run.stdin.write(sent)
+        run.stdin.flush()                                                            # ... and the connection stays open
+        assert run.wait(timeout=20) == 1 and b"not finished within" in run.stderr.read()
+        run.stdin.close()
+    assert not target.exists() and _receiver(target).communicate(oe.pack(snapshot()))[0].startswith(b"stored")
+
+
+def test_a_small_message_that_unpacks_to_a_lot_of_memory_is_refused(tmp_path):
+    body = b"[" + b"[]," * (rc.MAX_BYTES // 3 - 2) + b"[]]"
+    run = _receiver(tmp_path / "a1-snapshot.json")
+    _, said = run.communicate(_message(body))
+    assert run.returncode == 1 and b"Traceback" not in said and not (tmp_path / "a1-snapshot.json").exists()
+    assert 0 < rc.DEADLINE <= 60 and rc.MAX_MEMORY <= 512 * 1024 * 1024
 
 
 # --- installing it --------------------------------------------------------------------------------------------------
@@ -285,14 +436,30 @@ def test_an_odd_key_or_sender_is_refused(key, sender):
     assert run.returncode != 0 and run.stdout == ""
 
 
+@pytest.mark.parametrize("broken", ["", "id", "useradd", "install", "chown", "chmod"])
+def test_the_inbox_setup_stops_at_the_first_step_that_fails(tmp_path, broken):
+    """It is called as ``ensure_watch_inbox ... || die``, where ``set -e`` does nothing inside the function."""
+    stubs = tmp_path / "bin"
+    stubs.mkdir()
+    bodies = {"id": '[ "$1" = -gn ] && echo staff; [ "$1" = -gn ]', "useradd": "true", "chown": "true", "chmod": "true",
+              "install": 'for d; do case $d in /*) mkdir -p "$d";; esac; done'}
+    for name, body in bodies.items():
+        (stubs / name).write_text(f"#!/bin/sh\n{'exit 1' if name == broken else body}\n", encoding="utf-8")
+        (stubs / name).chmod(0o755)
+    script = (f'set -euo pipefail; source "{_ROOT}/deploy/observation-watch/watch_inbox.sh"; INBOX_HOME="{tmp_path}/inbox"; '
+              'ensure_watch_inbox watcher "ssh-ed25519 AAAA" 192.0.2.25 || { echo STOPPED; exit 1; }; echo DONE')
+    run = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env={**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}"})
+    assert run.stdout.strip() == ("STOPPED" if broken else "DONE"), run.stderr
+
+
 def test_the_a1_unit_can_read_but_not_write_and_the_timer_leads_the_watcher():
     folder = _ROOT / "deploy" / "observation-export"
     unit = (folder / "observation-export.service").read_text(encoding="utf-8").splitlines()
-    for line in ("CapabilityBoundingSet=CAP_DAC_READ_SEARCH", "NoNewPrivileges=true", "ProtectSystem=strict", "ProtectHome=read-only"):
+    for line in ("CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SETUID CAP_SETGID", "TimeoutStartSec=160", "NoNewPrivileges=true", "ProtectSystem=strict", "ProtectHome=read-only"):
         assert line in unit
     assert not any(line.startswith("ReadWritePaths") for line in unit)
-    assert "OnCalendar=*:27,57" in (folder / "observation-export.timer").read_text(encoding="utf-8")
-    assert timedelta(minutes=30) < ow.SNAPSHOT_MAX_AGE < timedelta(minutes=33)       # a manual run always works, one missed push never passes
+    assert f"OnCalendar=*:{','.join(map(str, ow.SNAPSHOT_PUSH_MINUTES))}\n" in (folder / "observation-export.timer").read_text(encoding="utf-8")
+    assert timedelta(seconds=160) < ow.SNAPSHOT_ARRIVES_WITHIN < timedelta(minutes=3) and rc.MAX_SKEW == ow.SNAPSHOT_MAX_SKEW
     installer = (folder / "install.sh").read_text(encoding="utf-8")
     assert "set -euo pipefail" in installer and "START_TIMER=${START_TIMER:-0}" in installer
     assert 'cat "$CONF/push_key"' not in installer and "authorized_keys" not in installer

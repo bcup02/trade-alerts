@@ -7,10 +7,12 @@ Wants=network-online.target
 Type=oneshot
 EnvironmentFile=/etc/observation-export/export.env
 ExecStart=/usr/bin/python3 -I /opt/observation-export/observation_export.py push
-TimeoutStartSec=300
+# late is as good as missed: the watcher reads at :00 and :30, 3 minutes after the timer
+TimeoutStartSec=160
 Nice=10
-# root only to READ files of several service accounts: every other capability is dropped and the file system is read-only.
-CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+# root only to READ files of several service accounts, and to run git as the clones' owner instead of as root (SETUID and
+# SETGID): every other capability is dropped and the file system is read-only.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SETUID CAP_SETGID
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only

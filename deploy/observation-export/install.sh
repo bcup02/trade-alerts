@@ -41,7 +41,8 @@ systemctl daemon-reload
 if [[ $START_TIMER == 1 ]]; then
   systemctl enable --now observation-export.timer
 else
-  echo "Timer not started (START_TIMER=1 starts it)."
+  # a re-run without START_TIMER=1 replaces the files but neither starts nor stops a timer
+  echo "Timer left as it was: $(systemctl is-active observation-export.timer || true) (START_TIMER=1 starts it)."
 fi
 echo "Public key for the dev host's install.sh (A1_PUSH_KEY):"
 cut -d' ' -f1,2 "$CONF/push_key.pub"

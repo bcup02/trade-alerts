@@ -1295,7 +1295,7 @@ def test_garbage_from_a1_is_an_error_and_so_is_an_answer_about_other_files(repos
     with pytest.raises(ow.RemoteError, match="not asked for"):
         ow.check_registry_drift(ctx(Chatty({"src/a.py": "2" * 40})))
     remote = ow.Remote("k")
-    remote._a1 = lambda section, name: {"state": "ok", "text": "not an ls-tree line\n"}
+    remote._a1 = lambda section, name: {"state": "ok", "head": "a" * 40, "text": "not an ls-tree line\n"}
     with pytest.raises(ow.RemoteError, match="unrecognised"):
         remote.git_blobs("a1", "mycrypto", ["src/a.py"])
 
