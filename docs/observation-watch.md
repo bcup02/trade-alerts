@@ -72,7 +72,7 @@ python3 /opt/observation-watch/observation_watch.py ack <check-id>  # 這一項�
 ## 登記冊引用的檔案在 A1 上變了（`registry-drift`，phase-sync4）
 一致性登記冊每個「已做」格子的證據引用 `檔案:行號`，那是 `sources` 提交上的位置。A1 之後部署了別的版本，檔案可能改過、行號位移、說法不再成立，而格子還寫著當初的樣子。
 
-- 每 30 分鐘：讀 `origin/main` 的登記冊，收集所有已做格子引用的檔案；對每支策略，比較「`sources` 提交上那個檔案的 blob」與「A1 部署複本（`/home/ubuntu/src/<repo>`）HEAD 上的 blob」（A1 端只准 `git ls-tree -r HEAD -- <路徑>`，路徑要長得像 repo 內相對路徑）。
+- 每 30 分鐘：讀 `origin/main` 的登記冊，收集所有已做格子引用的檔案；對每支策略，比較「`sources` 提交上那個檔案的 blob」與「A1 部署複本（`/home/ubuntu/src/<repo>`）HEAD 上的 blob」（A1 送來 HEAD 那個提交的完整檔案清單，開發機再挑出引用到的路徑；路徑要長得像 repo 內相對路徑）。
 - 有不同 → `observed`＋`needs_human`，Telegram 點名是哪幾個檔案、影響哪幾格；key 含 A1 上的 blob，A1 又改了會再通知一次。全部相同 → `waiting`。`sources` 提交在本機找不到、登記冊 repo 抓不到最新（fetch 失敗）→ `error`。
 - 處理：看那個檔案從 `sources` 到 A1 現行版改了什麼；行號位移就照 f-27／f-18 的流程把該策略的 `sources` 換到 A1 現行版（`verify_registry_evidence.py --relocate`，逐筆比對舊新行文字），並重新確認受影響格子的說法；換完偵測自己恢復 `waiting`。
 - 限制：只比對「引用到的檔案」，不看檔案改了什麼，所以改了無關的行也會點名（寧可多報）；A1 部署複本的 HEAD 是部署的代理（見上一節）；只讀「已做」格子的 `evidence` 欄，未做格子的 `reason` 不算。
