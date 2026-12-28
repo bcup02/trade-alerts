@@ -1340,20 +1340,70 @@ def _eth(catalog, code):
     return next(e for e in catalog["entries"] if e["code"] == f"ETH.{code}")
 
 
-def test_eth_only_missing_trades_end_by_themselves_and_the_notice_says_when_not(catalog):
-    """my-crypto-bot #223：只有 FILL_UNKNOWN 會自動解除。通知要講清楚會自己繼續交易，以及哪些情況仍要人解除；其他暫停不能寫成會自動解除。"""
-    entry = _eth(catalog, "FILL_UNKNOWN")
-    message = entry["operator_message"]
+_BY_ITSELF = re.compile(r"(?<!你)自[動己行][^，。；、（）]{0,8}?(?:解除|恢復|繼續|resume)")
+_NOT = re.compile(r"(?:不會|不能|不可|不得|不再|無法|沒有|尚未)再?$")
+
+
+def _ends_by_itself(text):
+    """文字有沒有說暫停會自己結束。逐處看緊接在前面的否定詞，所以「不會自動解除」不算。只認這個專案用過的說法，不是通用語意判斷。"""
+    return any(not _NOT.search(text[:hit.start()]) for hit in _BY_ITSELF.finditer(text))
+
+
+def _fill_unknown_gaps(entry):
+    """ERR-116 的通知少講了什麼（空的代表都有講）。"""
+    message, gaps = entry["operator_message"], []
     steps = "".join(message["steps"])
-    assert "就會自己解除" in message["direction"] and "可能平倉或開倉" in message["direction"]
-    assert "未滿 10 分鐘" in entry["auto_action"] and "和 resume 相同的現場檢查" in entry["auto_action"]
-    for text in (entry["auto_action"], steps):
-        assert "settle、release" in text and "不會自動解除" in text
-    assert "resume --account live" in steps
-    for other in catalog["entries"]:
-        if other["project"] == "eth-dual-ema" and other["current"]["latch"] and other["code"] != "ETH.FILL_UNKNOWN":
-            assert "自動解除" not in json.dumps(other, ensure_ascii=False), other["code"]
+    if not ("其他檢查也都通過" in message["direction"] and _ends_by_itself(message["direction"]) and "可能平倉或開倉" in message["direction"]):
+        gaps.append("direction：會自己解除、條件、會繼續交易")
+    if "其他檢查也都通過" not in message["steps"][0]:
+        gaps.append("第一步：明細讀齊還不夠")
+    for name, text, other_reason in (("auto_action", entry["auto_action"], "別的原因"), ("steps", steps, "別的問題")):
+        needs_person = [part for part in text.split("。") if "不會自動解除" in part]
+        if not any("settle、release" in part for part in needs_person):
+            gaps.append(f"{name}：人用過 settle、release")
+        if not any(other_reason in part for part in needs_person):
+            gaps.append(f"{name}：出現別的暫停原因")
+    if not all(part in entry["auto_action"] for part in ("建立未滿 10 分鐘、還沒結清的市價單", "市價單還是停損單的明細都一樣", "和 resume 相同的現場檢查")):
+        gaps.append("auto_action：10 分鐘等待看的是未結市價單，不是缺哪一種明細")
+    if "resume --account live" not in steps:
+        gaps.append("steps：resume 指令")
+    return gaps
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("原因消失後會自動解除", True), ("原因消失後會自己解除", True), ("下一輪會自行恢復交易", True), ("不會漏單，之後自動恢復", True),
+    ("這次不會自動解除，下次會自行解除", True), ("檢查通過才會自動 resume", True),
+    ("此暫停不會自動解除", False), ("必須人工 resume，不會自動解除", False), ("程式不會自己把解除過的市價單入帳", False),
+    ("入帳後仍要你自己解除", False), ("之後的每一輪仍會自己查", False),
+])
+def test_the_wording_check_tells_a_promise_from_a_denial(text, expected):
+    assert _ends_by_itself(text) is expected
+
+
+def test_eth_only_missing_trades_end_by_themselves_and_the_notice_says_when_not(catalog):
+    """my-crypto-bot #223：只有 FILL_UNKNOWN 會自動解除。通知要講清楚會自己繼續交易，以及哪些情況仍要人解除；其他安全暫停不能寫成會自己結束。"""
+    assert _fill_unknown_gaps(_eth(catalog, "FILL_UNKNOWN")) == []
+    others = [e for e in catalog["entries"] if e["project"] == "eth-dual-ema" and e["current"]["latch"]
+              and e["code"] not in ("ETH.FILL_UNKNOWN", "ETH.REBALANCE_HALTED")]     # 年度再平衡停住不是線的安全暫停，本來就會自己接著查
+    assert len(others) == 15
+    for other in others:
+        assert not _ends_by_itself(json.dumps(other, ensure_ascii=False)), other["code"]
     assert "入帳後仍要你解除" in "".join(_eth(catalog, "STOP_OUTCOME_UNCLEAR")["operator_message"]["steps"])
+
+
+@pytest.mark.parametrize("old, new, gap", [
+    ("，或程式另外發現別的問題（例如部位和紀錄對不上）", "", "steps：出現別的暫停原因"),
+    ("你用過 settle、release，或程式", "程式", "steps：人用過 settle、release"),
+    ("暫停期間出現過別的原因（會改用那個原因暫停），或人用過", "人用過", "auto_action：出現別的暫停原因"),
+    ("，或人用過 settle、release，就不會", "，就不會", "auto_action：人用過 settle、release"),
+    ("明細讀齊就入帳，其他檢查也都通過才會自動解除", "讀齊就入帳並自動解除", "第一步：明細讀齊還不夠"),
+    ("（缺的是市價單還是停損單的明細都一樣）", "（停損單的成交明細沒有這段等待）", "auto_action：10 分鐘等待看的是未結市價單，不是缺哪一種明細"),
+    ("就會自己解除，並", "就會", "direction：會自己解除、條件、會繼續交易"),
+])
+def test_a_missing_condition_in_the_fill_unknown_notice_is_caught(catalog, old, new, gap):
+    text = json.dumps(_eth(catalog, "FILL_UNKNOWN"), ensure_ascii=False)
+    assert text.count(old) == 1
+    assert _fill_unknown_gaps(json.loads(text.replace(old, new))) == [gap]
 
 
 def test_eth_state_lost_is_not_recovered_until_the_ledger_agrees(catalog):

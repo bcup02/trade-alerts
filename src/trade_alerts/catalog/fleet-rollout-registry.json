@@ -228,9 +228,9 @@
         },
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "平倉失敗累計 4 次才暫停（eth_dual_ema/executor.py:46），抓不到日線累計 3 個日期才暫停（eth_dual_ema/executor.py:49）；其他不明狀況一次就停。",
-          "verified_at": "2026-12-20",
-          "limit": "A1 2026-12-19 起真倉運行，沒有發生過需要累計的失敗。"
+          "evidence": "平倉失敗累計 4 次才暫停（eth_dual_ema/executor.py:46），抓不到日線累計 3 個日期才暫停（eth_dual_ema/executor.py:49）。另有兩種只等下一輪、不累計次數：市價單建立未滿 60 秒還查不到（eth_dual_ema/executor.py:420）；成交明細讀不齊，而且還有建立未滿 10 分鐘的未結市價單（eth_dual_ema/executor.py:248）。其他暫停原因沒有跨輪累計，當輪判定成立就暫停。",
+          "verified_at": "2026-12-28",
+          "limit": "A1 2026-12-19 起真倉運行，沒有發生過需要累計的失敗；成交明細先等下一輪是 2026-12-28 才裝上，還沒有實際觸發過。"
         }
       }
     },
@@ -3019,7 +3019,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:474 等四處偵測；市價單送出未滿 10 分鐘先等下一輪（eth_dual_ema/executor.py:248），之後仍讀不齊才以 FILL_UNKNOWN 暫停這條線。補齊入帳後由 eth_dual_ema/executor.py:254 用和 resume 相同的檢查自動解除；期間出現過別的原因，或人用過 settle、release，就要人用 eth_dual_ema/exits.py:96 的 resume 解除。",
+          "evidence": "eth_dual_ema/executor.py:474 等四處偵測；還有建立未滿 10 分鐘的未結市價單時先等下一輪，缺的是市價單或停損單的明細都一樣（eth_dual_ema/executor.py:248），否則以 FILL_UNKNOWN 暫停這條線。補齊入帳後由 eth_dual_ema/executor.py:254 用和 resume 相同的檢查自動解除；期間出現過別的原因，或人用過 settle、release，就要人用 eth_dual_ema/exits.py:96 的 resume 解除。",
           "verified_at": "2026-12-28",
           "limit": "A1 真倉 2026-12-28 台北 08:00 發生過一次，當時是舊版（立刻暫停、人工解除）；等下一輪與自動解除同日裝上 A1，還沒有實際觸發過。"
         }
@@ -3772,11 +3772,18 @@
       "note": "成交明細補齊的暫停可自動解除；更正「在 A1 沒有用過」"
     },
     {
+      "kind": "cap",
+      "id": "latch.consecutive_failure_counter",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "更正「其他不明狀況一次就停」：有兩種情形會先等下一輪"
+    },
+    {
       "kind": "rule",
       "id": "ETH.FILL_UNKNOWN",
       "type": "updated",
       "project": "eth-dual-ema",
-      "note": "成交明細晚到先等一輪，補齊入帳後自動解除（2026-12-28 裝上正式機）",
+      "note": "市價單剛送出時，成交明細晚到先等下一輪；補齊入帳、檢查通過就自動解除（2026-12-28 裝上正式機）",
       "aspect": "behaviour"
     },
     {
