@@ -1,7 +1,7 @@
 {
   "registry_version": "fleet-rollout-registry/v1",
   "catalog_version": "fleet-error-catalog/v2",
-  "updated_at": "2026-12-21",
+  "updated_at": "2026-12-29",
   "note": "Which fleet capability each strategy actually has. A capability or catalog behaviour that a strategy does not have yet must be listed here as pending (with the phase it lands in and why) or n/a (with why) -- CI fails otherwise. Seeded 2026-09-18 from a read of all four repos. 'done' means present on the branch the live host deploys from (sources: operations), not merely merged to development or running on the dev host; file:line evidence refers to the commit recorded in sources. The human page docs/guides/fleet-rollout-register.html is generated from this file. A pending cell that waits for a deployment names the commit it waits for (awaits_commit); the observation watch flags it once A1 runs that commit (docs/observation-watch.md). A done cell's evidence is what the code does with its file:line citations (max 700 characters); verified_at is the date of the last check against A1, limit is one sentence on what the claim does not show; the long A1 verification text lives in docs/registry-a1-checks.json. Retired projects (trade_alerts.rollout_registry.RETIRED_PROJECTS: 舊趨勢策略, 動能策略 and 舊加密策略) keep their existing cells and own rows as evidence but get no column on the rollout register page, and a new capability or FLEET.* row need not fill their cell.",
   "projects": {
     "momentum": "動能策略（已停用）",
@@ -98,7 +98,7 @@
     {
       "id": "latch.unified_model",
       "title": "統一格式的安全暫停",
-      "description": "出事時用同一套欄位（原因碼＋證據＋確認碼）讓策略安全暫停，四支才能用同一套解除與通知流程。",
+      "description": "出事時用同一套欄位（原因碼＋證據＋確認碼）讓策略安全暫停，各策略才能用同一套解除與通知流程。",
       "status": {
         "momentum": {
           "state": "done",
@@ -713,7 +713,7 @@
     {
       "id": "docs.glossary_adopted",
       "title": "文件與訊息已改用統一名詞",
-      "description": "這支策略 repo 裡給人看的文字（README、docs、通知與 LINE 訊息）已照中英對照表改用統一名詞，不再出現「不要再用」的舊叫法。對照表見本頁下方「名詞對照表」。四支策略全部完成後，三個維運小工具（維運通知 bcup02/ops-notify#19、Telegram 遙控 bcup02/ops-control#11、LINE 查詢 bcup02/portfolio-query#22）也已同步做完，其中 portfolio-query 的 config.py/render.py 是 LINE 選單與執行方式顯示字（真倉/模擬倉/紙上模擬）的實際權威來源，改完後四支策略 repo 程式註解引用的行為才真正對上真實輸出。n2→n6 全系列到此結案。",
+      "description": "這支策略 repo 裡給人看的文字（README、docs、通知與 LINE 訊息）已照中英對照表改用統一名詞，不再出現「不要再用」的舊叫法。對照表見本頁下方「名詞對照表」。維運小工具也已改用（維運通知 bcup02/ops-notify#19、LINE 查詢 bcup02/portfolio-query#22）；LINE 選單與執行方式（真倉／模擬倉／紙上模擬）的顯示字，以 portfolio-query 的 config.py、render.py 為準。",
       "status": {
         "momentum": {
           "state": "done",
@@ -3759,105 +3759,15 @@
   "recent_changes": [
     {
       "kind": "cap",
-      "id": "runtime.status_snapshot",
+      "id": "latch.unified_model",
       "type": "updated",
-      "project": "eth-dual-ema",
-      "note": "A1 已出現過安全暫停並正確告警；更正「沒有出現過」"
+      "note": "說明改成不寫策略支數"
     },
     {
       "kind": "cap",
-      "id": "reconcile.google_status",
+      "id": "docs.glossary_adopted",
       "type": "updated",
-      "project": "eth-dual-ema",
-      "note": "真倉已有第一筆平倉，仍讀到一致；補上 12/13 讀不到結果那次"
-    },
-    {
-      "kind": "cap",
-      "id": "ops_export.writer",
-      "type": "updated",
-      "project": "eth-dual-ema",
-      "note": "真倉第一則事件已匯出"
-    },
-    {
-      "kind": "cap",
-      "id": "ops_notify.export_relay_enabled",
-      "type": "updated",
-      "project": "eth-dual-ema",
-      "note": "正式機第一則真倉事件已送到手機"
-    },
-    {
-      "kind": "cap",
-      "id": "notify.line_first_notice",
-      "type": "updated",
-      "project": "eth-dual-ema",
-      "note": "真倉第一則事件通知，手機已收到"
-    },
-    {
-      "kind": "cap",
-      "id": "reconcile.google_projection_grace",
-      "type": "updated",
-      "project": "eth-dual-ema",
-      "note": "更正「只有兩筆開倉列」"
-    },
-    {
-      "kind": "cap",
-      "id": "orders.single_send",
-      "type": "updated",
-      "project": "eth-dual-ema",
-      "note": "更正「兩筆開倉」：加上 12/28 的平倉與新開倉"
-    },
-    {
-      "kind": "cap",
-      "id": "notify.error_id",
-      "type": "updated",
-      "project": "eth-dual-ema",
-      "note": "手機收到的 ERR-116 有編號與標題"
-    },
-    {
-      "kind": "cap",
-      "id": "google.close_whole_trade_entry",
-      "type": "updated",
-      "project": "eth-dual-ema",
-      "note": "真倉第一次平倉已寫回同一列"
-    },
-    {
-      "kind": "cap",
-      "id": "orders.step_rounding_decimal",
-      "type": "updated",
-      "project": "eth-dual-ema",
-      "note": "更正引用行號；真倉已走過一次平倉"
-    },
-    {
-      "kind": "rule",
-      "id": "FLEET.OPS_GOOGLE_DIVERGED",
-      "type": "updated",
-      "project": "eth-dual-ema",
-      "note": "更正「沒有觸發過」：12/13 告警過一次",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "FLEET.OPS_RUNTIME_ALERT",
-      "type": "updated",
-      "project": "eth-dual-ema",
-      "note": "安全暫停的告警已在 A1 觸發過一次",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.ROUND_FAILED",
-      "type": "updated",
-      "project": "eth-dual-ema",
-      "note": "補上維運通知的送出紀錄",
-      "aspect": "behaviour"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.ROUND_FAILED",
-      "type": "updated",
-      "project": "eth-dual-ema",
-      "note": "補上維運通知的送出紀錄",
-      "aspect": "emits_event"
+      "note": "說明改短：拿掉已封存的工具與施工過程"
     }
   ]
 }

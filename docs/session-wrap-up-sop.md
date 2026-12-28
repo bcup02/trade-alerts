@@ -9,8 +9,8 @@
 ## 1. 程式碼與分支（每個這次動過的 repo 都要做）
 
 ```bash
-for r in trade-alerts mexc-4h-momentum-trailing-stop ed-seykota-systematic-trend-following my-crypto-bot \
-         btc-bull-market-competition ops-notify ops-control portfolio-query; do
+for r in trade-alerts ed-seykota-systematic-trend-following my-crypto-bot btc-bull-market-competition \
+         ops-notify portfolio-query fleet-backtest; do
   cd ~/$r || continue; git fetch -q --prune origin
   echo "== $r dirty=$(git status --porcelain | wc -l) openPRs=$(gh pr list --state open --json number --jq length)"
   git branch --format='%(refname:short) %(upstream:track)'
@@ -27,7 +27,7 @@ done
 
 ## 2. 審閱歸檔
 
-- [ ] 這次每一個經過審閱 AI 審閱的 PR，都在該 repo `archive/reviews/` 有 `YYYYMMDD-<名稱>.md`（PR、head、base、
+- [ ] 這次每一個經過審閱 AI 審閱的 PR，都在該 repo `archive/reviews/` 有 `YYYYMMDD-<名稱>.report.md`（PR、head、base、
       squash commit、審閱結論與輪數、CI run、重點、隔離聲明）＋同名 `.patch`（`git show --format= <squash commit>`）。
 - [ ] 純文件豁免的 PR 不用歸檔，但要能在 PR 說明裡看出它是純文件。
 
@@ -48,7 +48,7 @@ cd ~/trade-alerts
 - [ ] 寫或改一個「已做」格子：`evidence` 只寫程式做了什麼＋`檔案:行號` 引用（≤700 字）；`verified_at`（YYYY-MM-DD）填最後一次對 A1 查證的日期；`limit` 一句話寫這個說法沒證明什麼（≤300 字，例如「A1 沒有觸發過」）；A1 唯讀查證的長文（檔案雜湊、部署時間）放 `docs/registry-a1-checks.json`（key＝`cap:<能力>|<策略>` 或 `rule:<代碼>:<面向>|<策略>`）。未做／不適用格子的 `reason` ≤450 字。CI 會擋超長與放錯格子的欄位。
 - [ ] 開工與收尾先看觀察區偵測（`observation_watch.py report`）的 `registry-awaits`：有格子在等的提交已上 A1，就先改已做再做別的。寫新的未做格子、而它在等部署時，一定填 `awaits_commit`（見 `docs/observation-watch.md`）。
 - [ ] `recent_changes` 反映**最後一次**登記冊編輯真正改的東西（不能放著上一輪的舊內容）：格子變成已做用 `completed`、新增一列用 `added`、既有列內容改了但狀態沒變用 `updated`。只有這次完全沒碰任何現存列才設成 `[]`，並在回覆講明（2026-09-30：清空會讓頁面的「最新變動」框消失）。
-- [ ] 一致性登記冊、風險登記冊兩個 Artifact 已用 `main` 上的檔案重新發布到原網址。頁面在第 2 行與頁尾帶「頁面版本碼」，**不必讀完整份**：先 `read` 一次（平台要求；它會把存檔寫到檔案），再 `python scripts/render_guides.py --check-published risk <存檔> rollout <存檔>`——`CURRENT` 不用發；`STALE` 直接發布 `docs/guides/` 裡的新頁面（頁面是產生的，沒有手改可丟）；`ALTERED`（發布後被改過、或舊版沒有版本碼）才要先讀再覆蓋。
+- [ ] 一致性登記冊、風險登記冊兩個 Artifact 已用 `main` 上的檔案重新發布到原網址。頁面在第 2 行與頁尾帶「頁面版本碼」，**不必讀完整份**：先 `read` 一次（平台要求；它會把存檔寫到檔案），再 `python scripts/render_guides.py --check-published risk <存檔> --check-published rollout <存檔>`——`CURRENT` 不用發；`STALE` 直接發布 `docs/guides/` 裡的新頁面（頁面是產生的，沒有手改可丟）；`ALTERED`（發布後被改過、或舊版沒有版本碼）才要先讀再覆蓋。
 - [ ] 新增給人看的文字沒有舊叫法（`tests/test_fleet_glossary.py` 會擋 trade-alerts 內的；其他 repo 要人工留意）。
 
 ## 4. 機隊工程進度頁

@@ -699,7 +699,7 @@ def check_competition_paxg(ctx: Context) -> Result:
     fills = [e for e in _trades_after(events, PAXG_DEPLOYED, ("spot_fill",))
              if e.get("symbol") == "PAXGUSDT" and e.get("execution_mode") == "LIVE" and not is_test_event(e)]
     if not fills:
-        return Result(WAITING, "競賽策略（A1）還沒有 PAXG 成交（R033 開關還沒啟用，或 PAXG 指標還沒開）。")
+        return Result(WAITING, "競賽策略（A1）還沒有 PAXG 成交（要 BTC 熊市，而且 PAXG 自己的多頭指標打開才會買）。")
     status = load_json(ctx.remote, "a1", audit("btc-competition", "google_reconcile_status.json"))
     times = [parse_time(f["event_time"]) for f in fills]
     first, last = min(times), max(times)
@@ -1529,7 +1529,7 @@ CHECKS: tuple[Check, ...] = (
     Check("yearly-rebalance", "競賽策略與競賽策略・流星版每年各半調回的提醒", ("f-103",), check_yearly_rebalance),
     Check("eth-rebalance-a1", "ETH雙均線組合年度再平衡：正式機真倉", ("f-111",), check_eth_rebalance_a1),
     Check("eth-rebalance-dev", "ETH雙均線組合年度再平衡：開發機測試網", ("f-111",), check_eth_rebalance_dev),
-    Check("competition-paxg", "A1 競賽策略第一批 PAXG 成交：帳本、Google 表對帳，請人工看表與幣安 App", ("phase-r033-p4",), check_competition_paxg),
+    Check("competition-paxg", "A1 競賽策略第一批 PAXG 成交：帳本、Google 表對帳，請人工看表與幣安 App", ("phase-r033-p5",), check_competition_paxg),
     Check("a1-stable", "A1 運作中的策略與主機讀數連續正常（x8、f-63、x5 的穩定天數）", ("phase-x8", "f-63", "phase-x5"), check_a1_stable),
     Check("status-alerts", "A1 第一則真實狀態告警", ("f-23", "f-40", "f-41"), check_status_alerts),
     Check("reminders", "A1 持續提醒", ("f-39",), check_reminders),
