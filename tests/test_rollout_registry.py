@@ -1340,6 +1340,104 @@ def _eth(catalog, code):
     return next(e for e in catalog["entries"] if e["code"] == f"ETH.{code}")
 
 
+_BY_ITSELF = re.compile(r"自[動己行][^，。；、（）]{0,8}?(?:解除|恢復|繼續|resume)")
+#: 緊接在前面、代表「不會」或「由人做」的字
+_DENIED = re.compile(r"(?:(?:不會|不能|不可|不得|不再|不|無法|沒有|尚未)(?:再|直接|馬上|立刻|立即|就|被)*|你|人|人工|使用者|手動)$")
+
+
+def _ends_by_itself(text):
+    """文字有沒有說暫停會自己結束。逐處看緊接在前面的字，所以「不會自動解除」「要你自己解除」不算。只認這個專案用過的說法，不是通用語意判斷。"""
+    return any(not _DENIED.search(text[:hit.start()]) for hit in _BY_ITSELF.finditer(text))
+
+
+#: ERR-116 決定使用者要不要動手的四段文字，逐字對照 my-crypto-bot fcb1980（executor.py 172-184、242-264，exits.py 96-157）寫成。
+#: 整段鎖定，不找關鍵片語：片語都在、意思卻相反的句子也要擋下。策略行為改了，才對照新程式一起改這裡。
+_FILL_UNKNOWN_WORDING = {
+    "auto_action": (
+        "成交明細讀不齊時，這條線若還有建立未滿 10 分鐘、還沒結清的市價單，就保留那張單、等下一輪再查，不因此暫停（缺的是市價單還是停損單的明細都一樣）；"
+        "沒有這種市價單（例如只有停損單成交），或已滿 10 分鐘，才暫停。"
+        "只暫停這一條線（另一條照跑）。"
+        "暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；"
+        "不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。"
+        "暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。"
+        "明細讀齊並入帳後，沒有未結的單、這一輪都讀得到，而且通過和 resume 相同的現場檢查，就自動解除，同一輪照當天訊號繼續（可能平倉或開倉）。"
+        "暫停期間出現過別的原因（會改用那個原因暫停），或人用過 settle、release，就不會自動解除，要人下 resume 指令。"
+    ),
+    "direction": (
+        "暫停中這條線不會開新倉或翻面，另一條線不受影響。"
+        "明細讀齊入帳、其他檢查也都通過，就會自己解除，並照當天訊號繼續（可能平倉或開倉）。"
+    ),
+    "steps[0]": (
+        "先等下一輪（每 15 分鐘一次），不要自己下單；"
+        "程式會繼續查，明細讀齊就入帳，其他檢查也都通過才會自動解除。"
+    ),
+    "steps[1]": (
+        "約 30 分鐘後仍暫停，再到幣安看那張單的成交明細。"
+        "其他檢查沒通過時會維持暫停，下一輪再檢查。"
+        "你用過 settle、release，或程式另外發現別的問題（例如部位和紀錄對不上），就不會自動解除，要做下一步。"
+    ),
+}
+
+
+def _fill_unknown_changes(entry):
+    """ERR-116 哪幾段和對照過程式的文字不同。"""
+    message = entry["operator_message"]
+    now = {"auto_action": entry["auto_action"], "direction": message["direction"], "steps[0]": message["steps"][0], "steps[1]": message["steps"][1]}
+    return [name for name, text in _FILL_UNKNOWN_WORDING.items() if now[name] != text]
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("原因消失後會自動解除", True), ("原因消失後會自己解除", True), ("下一輪會自行恢復交易", True), ("不會漏單，之後自動恢復", True),
+    ("這次不會自動解除，下次會自行解除", True), ("檢查通過才會自動 resume", True),
+    ("此暫停不會自動解除", False), ("必須人工 resume，不會自動解除", False), ("程式不會自己把解除過的市價單入帳", False),
+    ("入帳後仍要你自己解除", False), ("之後的每一輪仍會自己查", False),
+    ("不會再自動解除", False), ("不會自行解除", False), ("不會自己解除", False), ("不會直接自動解除", False), ("不會馬上自動恢復", False),
+    ("仍要由你自行解除", False), ("仍要使用者自行解除", False), ("要由人自己解除", False),
+    ("不必等其他檢查就會自動解除", True), ("不用人處理就會自動解除", True), ("不久後自動解除", True),
+])
+def test_the_wording_check_tells_a_promise_from_a_denial(text, expected):
+    assert _ends_by_itself(text) is expected
+
+
+def test_eth_only_missing_trades_end_by_themselves_and_the_notice_says_when_not(catalog):
+    """my-crypto-bot #223：只有 FILL_UNKNOWN 會自動解除。通知要講清楚會自己繼續交易，以及哪些情況仍要人解除；其他安全暫停不能寫成會自己結束。"""
+    entry = _eth(catalog, "FILL_UNKNOWN")
+    assert _fill_unknown_changes(entry) == []
+    assert "resume --account live" in entry["operator_message"]["steps"][2]
+    others = [e for e in catalog["entries"] if e["project"] == "eth-dual-ema" and e["current"]["latch"]
+              and e["code"] not in ("ETH.FILL_UNKNOWN", "ETH.REBALANCE_HALTED")]     # 年度再平衡停住不是線的安全暫停，本來就會自己接著查
+    assert len(others) == 15
+    for other in others:
+        assert not _ends_by_itself(json.dumps(other, ensure_ascii=False)), other["code"]
+        if other["code"] != "ETH.STATE_LOST":                 # 沒有狀態可以 resume，要重新初始化
+            assert "解除要人下 resume 指令" in other["auto_action"], other["code"]
+    assert "入帳後仍要你解除" in "".join(_eth(catalog, "STOP_OUTCOME_UNCLEAR")["operator_message"]["steps"])
+
+
+@pytest.mark.parametrize("old, new, changed", [
+    # 少講一個條件
+    ("，或程式另外發現別的問題（例如部位和紀錄對不上）", "", "steps[1]"),
+    ("你用過 settle、release，或程式", "程式", "steps[1]"),
+    ("暫停期間出現過別的原因（會改用那個原因暫停），或人用過", "人用過", "auto_action"),
+    ("，或人用過 settle、release，就不會", "，就不會", "auto_action"),
+    ("明細讀齊就入帳，其他檢查也都通過才會自動解除", "讀齊就入帳並自動解除", "steps[0]"),
+    ("（缺的是市價單還是停損單的明細都一樣）", "（停損單的成交明細沒有這段等待）", "auto_action"),
+    ("就會自己解除，並", "就會", "direction"),
+    # 片語都還在，意思相反
+    ("其他檢查也都通過才會自動解除", "不必等其他檢查也都通過就會自動解除", "steps[0]"),
+    ("其他檢查也都通過，就會自己解除", "不管其他檢查也都通過了沒有，就會自己解除", "direction"),
+    ("就保留那張單、等下一輪再查，不因此暫停", "就立刻暫停，不等下一輪", "auto_action"),
+    ("或已滿 10 分鐘，才暫停", "或已滿 10 分鐘，也不暫停", "auto_action"),
+    ("而且通過和 resume 相同的現場檢查，就自動解除", "不必通過和 resume 相同的現場檢查，就自動解除", "auto_action"),
+    ("release，就不會自動解除，要人下", "release，就不會自動解除的說法不成立，不用人下", "auto_action"),
+    ("對不上），就不會自動解除，要做下一步", "對不上），也不用擔心就不會自動解除，不要做下一步", "steps[1]"),
+])
+def test_a_missing_or_reversed_condition_in_the_fill_unknown_notice_is_caught(catalog, old, new, changed):
+    text = json.dumps(_eth(catalog, "FILL_UNKNOWN"), ensure_ascii=False)
+    assert text.count(old) == 1
+    assert _fill_unknown_changes(json.loads(text.replace(old, new))) == [changed]
+
+
 def test_eth_state_lost_is_not_recovered_until_the_ledger_agrees(catalog):
     """#427 BLOCK-01：init 只要子帳戶空手就成功，下一輪就照訊號進場；步驟要先下線、對帳一致才切回上線。"""
     steps = _eth(catalog, "STATE_LOST")["operator_message"]["steps"]

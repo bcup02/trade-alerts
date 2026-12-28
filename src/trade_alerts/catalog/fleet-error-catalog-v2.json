@@ -2010,7 +2010,7 @@
       "title": "線的狀態檔不見或不能採信",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:136"
+        "eth_dual_ema/executor.py:148"
       ],
       "current": {
         "latch": "STATE_LOST",
@@ -2044,7 +2044,7 @@
       "title": "子帳戶是雙向持倉模式",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:179"
+        "eth_dual_ema/executor.py:197"
       ],
       "current": {
         "latch": "HEDGE_MODE",
@@ -2075,15 +2075,15 @@
       "title": "交易所回應看不懂",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:183",
-        "eth_dual_ema/executor.py:233",
-        "eth_dual_ema/executor.py:277",
-        "eth_dual_ema/executor.py:354",
-        "eth_dual_ema/executor.py:807",
-        "eth_dual_ema/executor.py:920",
-        "eth_dual_ema/executor.py:940",
-        "eth_dual_ema/executor.py:1020",
-        "eth_dual_ema/executor.py:1025",
+        "eth_dual_ema/executor.py:201",
+        "eth_dual_ema/executor.py:275",
+        "eth_dual_ema/executor.py:319",
+        "eth_dual_ema/executor.py:395",
+        "eth_dual_ema/executor.py:848",
+        "eth_dual_ema/executor.py:961",
+        "eth_dual_ema/executor.py:981",
+        "eth_dual_ema/executor.py:1061",
+        "eth_dual_ema/executor.py:1066",
         "eth_dual_ema/resize.py:119"
       ],
       "current": {
@@ -2114,7 +2114,7 @@
       "title": "子帳戶有 ETHUSDT 以外的持倉",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:191"
+        "eth_dual_ema/executor.py:209"
       ],
       "current": {
         "latch": "FOREIGN_POSITION",
@@ -2144,7 +2144,7 @@
       "title": "ETHUSDT 有策略不認得的掛單",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:193"
+        "eth_dual_ema/executor.py:211"
       ],
       "current": {
         "latch": "FOREIGN_ORDER",
@@ -2175,7 +2175,7 @@
       "title": "送出的市價單查不到結果",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:381"
+        "eth_dual_ema/executor.py:422"
       ],
       "current": {
         "latch": "ORDER_OUTCOME_UNKNOWN",
@@ -2206,7 +2206,7 @@
       "title": "市價單遲遲沒有結束",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:385"
+        "eth_dual_ema/executor.py:426"
       ],
       "current": {
         "latch": "ORDER_NOT_TERMINAL",
@@ -2233,12 +2233,13 @@
     {
       "error_id": "ERR-116",
       "code": "ETH.FILL_UNKNOWN",
-      "title": "市價單的成交明細不完整",
+      "title": "成交明細不完整",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:433",
-        "eth_dual_ema/executor.py:479",
-        "eth_dual_ema/executor.py:516"
+        "eth_dual_ema/executor.py:474",
+        "eth_dual_ema/executor.py:520",
+        "eth_dual_ema/executor.py:557",
+        "eth_dual_ema/executor.py:571"
       ],
       "current": {
         "latch": "FILL_UNKNOWN",
@@ -2247,16 +2248,17 @@
       },
       "verdict": "JUDGEMENT",
       "risk_tier": "R3",
-      "auto_action": "只暫停這一條線（另一條照跑），第一個原因保留。暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。解除要人下 resume 指令，每一項現場重驗。",
-      "human_action": "確認幣安的成交明細；通常等下一輪就會補齊。",
+      "auto_action": "成交明細讀不齊時，這條線若還有建立未滿 10 分鐘、還沒結清的市價單，就保留那張單、等下一輪再查，不因此暫停（缺的是市價單還是停損單的明細都一樣）；沒有這種市價單（例如只有停損單成交），或已滿 10 分鐘，才暫停。只暫停這一條線（另一條照跑）。暫停中仍讀帳戶、結清已送出的單、把成交入帳、補掛與換停損單、撤自己的殘單；不開新倉、不翻面、不改保證金與槓桿，唯一允許的市價單是價格已越過停損價時的保護性買回。暫停中不做每日判斷：停損價不再跟著行情下移，手上的多單沒有停損、訊號轉向也不會平。明細讀齊並入帳後，沒有未結的單、這一輪都讀得到，而且通過和 resume 相同的現場檢查，就自動解除，同一輪照當天訊號繼續（可能平倉或開倉）。暫停期間出現過別的原因（會改用那個原因暫停），或人用過 settle、release，就不會自動解除，要人下 resume 指令。",
+      "human_action": "多半不用動手，等下一輪；約 30 分鐘後仍暫停，再確認幣安的成交明細。",
       "resume": "two_stage_fingerprint",
       "lands_in_phase": 8,
       "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
       "operator_message": {
-        "what": "ETH雙均線組合有一條線安全暫停（FILL_UNKNOWN）：市價單已結束，但成交明細讀不齊，無法入帳。",
-        "direction": "這條線不會開新倉或翻面，另一條線不受影響。交易所上的實際狀況是標準答案：先看清楚，再解除。",
+        "what": "ETH雙均線組合有一條線安全暫停（FILL_UNKNOWN）：訂單已結束，但成交明細讀不齊，無法入帳。",
+        "direction": "暫停中這條線不會開新倉或翻面，另一條線不受影響。明細讀齊入帳、其他檢查也都通過，就會自己解除，並照當天訊號繼續（可能平倉或開倉）。",
         "steps": [
-          "到幣安看那張單的成交明細；之後的每一輪仍會自己查，讀齊就入帳。",
+          "先等下一輪（每 15 分鐘一次），不要自己下單；程式會繼續查，明細讀齊就入帳，其他檢查也都通過才會自動解除。",
+          "約 30 分鐘後仍暫停，再到幣安看那張單的成交明細。其他檢查沒通過時會維持暫停，下一輪再檢查。你用過 settle、release，或程式另外發現別的問題（例如部位和紀錄對不上），就不會自動解除，要做下一步。",
           "原因排除後下 resume 指令（會先顯示現況、要你照樣輸入確認字樣，任何一項不符就拒絕並列出原因）。 在跑這支策略的主機貼上：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env resume --account live --line 28/55`（真倉、28/55 這條線的寫法；測試網把 live 換成 demo，另一條線把 28/55 換成 12/20）。"
         ],
         "ai_prompt": "請在 my-crypto-bot（ETH雙均線組合，程式在 eth_dual_ema/，設計文件 docs/eth_dual_ema_executor.md）唯讀追查安全暫停 FILL_UNKNOWN：看那條線（28/55 或 12/20）目錄的 status.json、events.jsonl、state.json、ledger.jsonl，用 query 指令對照交易所現況，比對訂單成交量與成交明細的合計。只查不改：不要下單、不要撤單、不要改任何狀態檔或帳本、不要執行 resume／release／settle／init 等指令，查完先把結論與建議做法告訴我。"
@@ -2268,11 +2270,11 @@
       "title": "帳面持倉和交易所不一致",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:320",
-        "eth_dual_ema/executor.py:383",
-        "eth_dual_ema/executor.py:437",
-        "eth_dual_ema/executor.py:713",
-        "eth_dual_ema/executor.py:1161"
+        "eth_dual_ema/executor.py:362",
+        "eth_dual_ema/executor.py:424",
+        "eth_dual_ema/executor.py:478",
+        "eth_dual_ema/executor.py:754",
+        "eth_dual_ema/executor.py:1202"
       ],
       "current": {
         "latch": "POSITION_MISMATCH",
@@ -2306,8 +2308,8 @@
       "title": "不是全倉 1 倍",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:715",
-        "eth_dual_ema/executor.py:1192"
+        "eth_dual_ema/executor.py:756",
+        "eth_dual_ema/executor.py:1233"
       ],
       "current": {
         "latch": "WRONG_MARGIN",
@@ -2338,7 +2340,7 @@
       "title": "空單沒有可以依賴的停損單",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:950"
+        "eth_dual_ema/executor.py:991"
       ],
       "current": {
         "latch": "STOP_MISSING",
@@ -2372,11 +2374,10 @@
       "title": "停損觸發後的結果還不清楚",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:415",
-        "eth_dual_ema/executor.py:470",
-        "eth_dual_ema/executor.py:524",
-        "eth_dual_ema/executor.py:530",
-        "eth_dual_ema/executor.py:553"
+        "eth_dual_ema/executor.py:456",
+        "eth_dual_ema/executor.py:511",
+        "eth_dual_ema/executor.py:565",
+        "eth_dual_ema/executor.py:594"
       ],
       "current": {
         "latch": "STOP_OUTCOME_UNCLEAR",
@@ -2391,10 +2392,10 @@
       "lands_in_phase": 8,
       "rationale": "這代表策略對交易所上的部位、掛單或自己的紀錄沒有把握；繼續開倉或翻面可能讓曝險加倍或沒有保護，所以停下來等人看交易所現況。",
       "operator_message": {
-        "what": "ETH雙均線組合有一條線安全暫停（STOP_OUTCOME_UNCLEAR）：停損單觸發了，但衍生的訂單或成交還讀不完整。",
+        "what": "ETH雙均線組合有一條線安全暫停（STOP_OUTCOME_UNCLEAR）：停損單觸發了，但衍生的訂單還沒出現，或還沒結束。",
         "direction": "這條線不會開新倉或翻面，另一條線不受影響。交易所上的實際狀況是標準答案：先看清楚，再解除。",
         "steps": [
-          "到幣安確認空單是否已被停損買回；之後的每一輪仍會自己查，讀齊就入帳。",
+          "到幣安確認空單是否已被停損買回；之後的每一輪仍會自己查，訂單結束、成交讀齊就入帳（入帳後仍要你解除）。",
           "停損單沒有任何實際訂單、要不再等它時用 release 指令；有訂單編號的只能用 settle 指令結清。release 指令要全部成立才接受：這條線安全暫停中；那張單超過 1 小時；不在掛單與條件單清單上；市價單要完全查不到；停損單要查不到有效中的狀態、也沒有任何實際訂單，而且沒觸發過的要完全查不到；之後沒有未入帳成交；交易所部位等於紀錄。被拒絕就維持安全暫停，照原因處理，不要改狀態檔。解除不代表那張單不存在，之後仍可能出現或成交。 release 在主機上貼：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env release --account live --line 28/55 --client-id CLIENT_ID`（真倉、28/55 這條線的寫法；測試網把 live 換成 demo，另一條線把 28/55 換成 12/20）；CLIENT_ID 換成通知或 query 列出的那張單的自訂編號。 settle 在主機上貼：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env settle --account live --line 28/55 --orders ORDER_ID`（真倉、28/55 這條線的寫法；測試網把 live 換成 demo，另一條線把 28/55 換成 12/20）；ORDER_ID 換成訂單編號，多張用空白隔開。",
           "空單還在而且沒有停損時：要自己平時一定用幣安的「平倉」功能（只減倉），不要下一般買單：程式同時買回或舊停損觸發時，一般買單會讓你反手變成多單。",
           "要用 settle 時：settle 指令只接受兩種現況：交易所部位是 0，或和紀錄同方向且數量不超過紀錄。比紀錄多：用幣安的「平倉」功能（只減倉）平掉多出來的部分，平到 0 也可以；方向相反、或紀錄是空手但交易所有部位：平到 0。部位在上述範圍內不代表 settle 一定成功。它還要求：在途的市價單、觸發過的停損單和清單上的訂單都已經結束，成交明細讀得齊；查不到的單要超過 1 小時而且不在掛單清單上；清單訂單的成交加起來剛好解釋交易所現在的部位。被拒絕就維持安全暫停，照它列出的原因處理（多半是等單結束再試），不要改狀態檔或帳本。只有拒絕原因點名、而且確認可以安全撤掉的單才撤；還有空單時，仍有效的停損單不要撤。分不清楚先請 Claude 唯讀查。settle 成功後仍要 resume。",
@@ -2409,7 +2410,7 @@
       "title": "舊的停損單撤不掉，不開新倉",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:1155"
+        "eth_dual_ema/executor.py:1196"
       ],
       "current": {
         "latch": "STOP_UNRESOLVED",
@@ -2441,10 +2442,10 @@
       "title": "放棄等待的單又出現了",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:314",
-        "eth_dual_ema/executor.py:329",
-        "eth_dual_ema/executor.py:341",
-        "eth_dual_ema/executor.py:701"
+        "eth_dual_ema/executor.py:356",
+        "eth_dual_ema/executor.py:371",
+        "eth_dual_ema/executor.py:382",
+        "eth_dual_ema/executor.py:742"
       ],
       "current": {
         "latch": "LATE_ORDER",
@@ -2477,8 +2478,8 @@
       "title": "翻面時平倉連續失敗",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:1096",
-        "eth_dual_ema/executor.py:1137"
+        "eth_dual_ema/executor.py:1137",
+        "eth_dual_ema/executor.py:1178"
       ],
       "current": {
         "latch": "CLOSE_FAILED",
@@ -2509,7 +2510,7 @@
       "title": "連續多天抓不到完整日線",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:1039"
+        "eth_dual_ema/executor.py:1080"
       ],
       "current": {
         "latch": "DATA_MISSING",
@@ -2539,7 +2540,7 @@
       "title": "一張成交訂單的歸屬有爭議（要查帳）",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:645",
+        "eth_dual_ema/executor.py:686",
         "eth_dual_ema/notices.py:32"
       ],
       "current": {
@@ -2570,8 +2571,8 @@
       "title": "交易所上有沒受停損保護的空單",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:799",
-        "eth_dual_ema/executor.py:949"
+        "eth_dual_ema/executor.py:840",
+        "eth_dual_ema/executor.py:990"
       ],
       "current": {
         "latch": null,
@@ -2590,7 +2591,7 @@
         "direction": "這是真實曝險，請立刻到幣安看。",
         "steps": [
           "先看幣安「現在」的部位與條件單清單，不要照通知當時的狀況下單：通知之後程式可能已經掛上停損，或已經買回。",
-          "不要用暫停代碼判斷這個空單程式認不認得：安全暫停只保留第一個原因，別的代碼下程式仍可能在保護它；是 STOP_MISSING 也不代表補掛或買回一定成功。",
+          "不要用暫停代碼判斷這個空單程式認不認得：安全暫停只記一個原因，別的代碼下程式仍可能在保護它；是 STOP_MISSING 也不代表補掛或買回一定成功。",
           "要知道程式認不認得，用 query 指令核對紀錄的持倉數量、有沒有在途的單、交易所部位與停損（沒有在途的單且數量相同＝認得；有在途的單請 Claude 查）。不要為了判斷而延後處理空單。 query 在主機上貼：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env query --account live --line 28/55`（真倉、28/55 這條線的寫法；測試網把 live 換成 demo，另一條線把 28/55 換成 12/20）；只看某一張單時在最後加 `--order` 和訂單編號。",
           "現在仍沒有停損單：要自己平時一定用幣安的「平倉」功能（只減倉），不要下一般買單：程式同時買回或舊停損觸發時，一般買單會讓你反手變成多單。不要自己另外掛停損單：程式不認得，會當成不認得的掛單。",
           "自己平掉之後：再用 settle 指令列出交易所有、帳本沒有的全部訂單（包括你手動平倉那張），少一個多一個都會拒絕。settle 只能在這條線安全暫停時用；還沒暫停就等下一輪出現安全暫停。 settle 在主機上貼：`cd /opt/eth-dual-ema && sudo -u eth-dual-ema .venv/bin/python -m eth_dual_ema --host-env settle --account live --line 28/55 --orders ORDER_ID`（真倉、28/55 這條線的寫法；測試網把 live 換成 demo，另一條線把 28/55 換成 12/20）；ORDER_ID 換成訂單編號，多張用空白隔開。",
@@ -2695,8 +2696,8 @@
       "title": "開倉被交易所拒絕",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:429",
-        "eth_dual_ema/executor.py:1204"
+        "eth_dual_ema/executor.py:470",
+        "eth_dual_ema/executor.py:1245"
       ],
       "current": {
         "latch": null,
@@ -2725,7 +2726,7 @@
       "title": "資金不足最小下單量，沒有開倉",
       "project": "eth-dual-ema",
       "sources": [
-        "eth_dual_ema/executor.py:1171"
+        "eth_dual_ema/executor.py:1212"
       ],
       "current": {
         "latch": null,
