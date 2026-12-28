@@ -1,7 +1,7 @@
 {
   "glossary_version": "fleet-glossary/v1",
-  "updated_at": "2026-12-23",
-  "note": "機隊全專案中文用詞對照表。給人看的文字一律用 zh；retired 是不要再用的舊叫法，tests/test_fleet_glossary.py 會掃描 trade-alerts 內給人看的文字，出現就擋。英文代號只如實列出，不在這裡改。",
+  "updated_at": "2026-12-29",
+  "note": "機隊全專案中文用詞對照表。給人看的文字一律用 zh；retired 是不要再用的舊叫法，tests/test_fleet_glossary.py 會掃描 trade-alerts 內給人看的文字，出現就擋。英文代號只如實列出，不在這裡改。只寫詞的意思與辨認舊文字需要的資訊；會變動的狀態（開關、是否在跑、有沒有發生過、主機規格）不寫在這裡（2026-12-29 使用者定）。",
   "entries": [
     {
       "id": "strategy.seykota",
@@ -12,7 +12,7 @@
         "ed-seykota-systematic-trend-following",
         "SEY."
       ],
-      "definition": "原本的趨勢策略（V1.1，用 4 小時 K 線做 BTC 趨勢跟隨）。2026-10-29 起兩台主機都已停用，等正式機下線、repo 封存；2026-11-10 起「趨勢策略」曾短暫改給全合約新版本，2026-11-15 該版本已改叫「競賽策略・流星版」，舊文字裡的「趨勢策略」一律指這支舊趨勢。",
+      "definition": "原本的趨勢策略（V1.1，用 4 小時 K 線做 BTC 趨勢跟隨）。2026-11-10 起「趨勢策略」曾短暫改給全合約新版本，2026-11-15 該版本已改叫「競賽策略・流星版」，舊文字裡的「趨勢策略」一律指這支舊趨勢。",
       "retired": [
         "長線策略",
         "4 小時趨勢追蹤"
@@ -28,12 +28,12 @@
         "mexc-4h-momentum-trailing-stop",
         "MOM."
       ],
-      "definition": "抓短線急漲幣種、用移動停損出場的策略。2026-11-06 起兩台主機停用，2026-11-22 優化研究結案；2026-12-03 起進入封存（機隊回測報告網站隱藏動能策略，見 fleet-backtest 的 PR #225）。",
+      "definition": "抓短線急漲幣種、用移動停損出場的策略。",
       "retired": [
         "MEXC 4H 動能追蹤停損",
         "MEXC 動能"
       ],
-      "note": "專案代號目前有 mexc-4h-momentum 與 mexc-4h-momentum-trailing-stop 兩個。 2026-12-03 使用者定：動能策略封存、新的加密策略上線（進度頁主線『加密策略改版上線、動能策略封存』）；2026-12-04 已封存（tag momentum-v2-final）。"
+      "note": "專案代號有 mexc-4h-momentum 與 mexc-4h-momentum-trailing-stop 兩個。"
     },
     {
       "id": "strategy.mycrypto",
@@ -44,7 +44,7 @@
         "my-crypto-bot",
         "MYC."
       ],
-      "definition": "原本的加密策略（在 Binance 做 BTC 永續合約）。2026-11-21 兩台主機停主服務，2026-12-11 兩個子帳戶由 ETH雙均線組合接手，2026-12-13 使用者確定不再上線並封存（tag btc-strategy-final）。",
+      "definition": "原本的加密策略（在 Binance 做 BTC 永續合約），後來由 ETH雙均線組合接手。",
       "retired": [],
       "note": "中文句子裡提到它時用「舊加密策略」，不要直接寫 my-crypto。my-crypto-bot 這個 repo 仍在用（裡面是 ETH雙均線組合）。「加密策略」這個名稱自 2026-12-19 起指 ETH雙均線組合；更早的舊文字裡「加密策略」指這支舊版。"
     },
@@ -57,7 +57,7 @@
         "eth_dual_ema",
         "ETH."
       ],
-      "definition": "在 Binance 做 ETHUSDT 永續合約的加密策略：兩條線（28／55、12／20）各用一個子帳戶，全倉 1 倍，每年可能做一次兩邊資金再平衡。程式在 my-crypto-bot 的 eth_dual_ema/。2026-12-19 台北 22:50 起在正式機 A1 以真倉運行。",
+      "definition": "在 Binance 做 ETHUSDT 永續合約的加密策略：兩條線（28／55、12／20）各用一個子帳戶，全倉 1 倍，每年可能做一次兩邊資金再平衡。程式在 my-crypto-bot 的 eth_dual_ema/。",
       "retired": [],
       "note": "2026-12-03 使用者定：上線時由它接手「加密策略」這個名稱；2026-12-19 開始下單後，「加密策略」指這一支。開始下單前的舊文字也叫它「新加密策略」。"
     },
@@ -115,7 +115,7 @@
         "161.33.186.220",
         "trading-main"
       ],
-      "definition": "跑正式交易的主機這個角色，部署來源是正式機分支（operations）。實際的正式機是 Oracle 東京 A1（fleet-prod-tokyo，ARM，2 核心／12GB），2026-09-29 起使用、2026-10-04 起接手全部真倉交易，也是唯一的正式機；GCP 上的舊正式機 trading-main 已於 2026-10-24 刪除（VM、磁碟、保留 IP 都清掉了）。",
+      "definition": "跑正式交易的主機這個角色，部署來源是正式機分支（operations）。實際的正式機是 Oracle 東京 A1（fleet-prod-tokyo），也是唯一的正式機；GCP 上的舊正式機 trading-main 已於 2026-10-24 刪除。",
       "retired": [
         "策略主機",
         "seykota 主機",
@@ -135,7 +135,7 @@
         "fleet-dev-tokyo",
         "131.186.56.80"
       ],
-      "definition": "給開發測試用的那台主機，部署來源是開發機分支（testing）。口語叫 A1-dev。2026-12-19 台北起是 Oracle 東京的 fleet-dev-tokyo（ARM，2 核心／12GB，跑現役三支策略的測試網模擬倉、維運通知、查詢與隧道、自動監看）。",
+      "definition": "給開發測試用的那台主機，部署來源是開發機分支（testing）。口語叫 A1-dev，實際是 Oracle 東京的 fleet-dev-tokyo（跑現役策略的測試網模擬倉、維運通知、查詢與隧道、自動監看）。",
       "retired": [
         "測試機",
         "WSL 開發機隊",
@@ -279,7 +279,7 @@
         "scripts/repair_bot_shadow.py",
         "*-repair-shadow.service"
       ],
-      "definition": "定時檢查「交易所已經平倉、本地帳本卻漏記」的情況，並提出或直接補寫修復。ETH雙均線組合與競賽策略・流星版各有一支（已在正式機 A1 上跑）；競賽策略（現貨再平衡）不適用。舊動能、舊加密、舊趨勢的版本隨策略停用。",
+      "definition": "定時檢查「交易所已經平倉、本地帳本卻漏記」的情況，並提出或直接補寫修復。ETH雙均線組合與競賽策略・流星版各有一支；競賽策略（現貨再平衡）不適用。",
       "retired": [
         "修復 bot",
         "影子版",
@@ -338,7 +338,7 @@
         "trade_alerts.verified_close_backfill",
         "v2-W2"
       ],
-      "definition": "各策略共用的同一份修復程式（trade_alerts.repair_runner）；各策略自己的修復機器人只負責接上自己的帳本與交易所。競賽策略・流星版已在正式機 A1 上跑，ETH雙均線組合的修復機器人用共用庫的函式；舊動能與舊加密的修復機器人隨策略停用。",
+      "definition": "各策略共用的同一份修復程式（trade_alerts.repair_runner）；各策略自己的修復機器人只負責接上自己的帳本與交易所。ETH雙均線組合的修復機器人用共用庫的函式。",
       "retired": [
         "共用執行器"
       ]
@@ -585,7 +585,7 @@
         "PAXG",
         "PAXGUSDT"
       ],
-      "definition": "價格跟黃金掛鉤的代幣。競賽策略（R033，預設關閉）在 BTC 熊市、而且 PAXG 自己通過多頭指標時，持有 50%，其餘放 USDT。只能和 USDT 交易，沒有和 BTC、ETH、BNB、SOL 的深度市場。",
+      "definition": "價格跟黃金掛鉤的代幣。競賽策略（R033）在 BTC 熊市、而且 PAXG 自己通過多頭指標時，持有 50%，其餘放 USDT。只能和 USDT 交易，沒有和 BTC、ETH、BNB、SOL 的深度市場。",
       "retired": [],
       "note": "提到持有它時寫『PAXG』；『黃金』只在解釋它是什麼時用。"
     },
@@ -838,7 +838,7 @@
       "en": [
         "reconcile_apply"
       ],
-      "definition": "用對帳工具人工套用的更正（動能策略；帳本還沒出現過）。",
+      "definition": "用對帳工具人工套用的更正（動能策略）。",
       "note": "",
       "retired": []
     },
@@ -849,7 +849,7 @@
       "en": [
         "emergency_close_after_protection_failure"
       ],
-      "definition": "開倉後停損單掛不上，機器人緊急平倉（動能策略；帳本還沒出現過）。",
+      "definition": "開倉後停損單掛不上，機器人緊急平倉（動能策略）。",
       "note": "",
       "retired": []
     },
@@ -926,7 +926,7 @@
       "en": [
         "interrupted_order_recovery"
       ],
-      "definition": "下單到一半被中斷，重啟後補記（競賽策略；帳本還沒出現過）。",
+      "definition": "下單到一半被中斷，重啟後補記（競賽策略）。",
       "note": "",
       "retired": []
     },
