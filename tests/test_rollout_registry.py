@@ -1340,6 +1340,22 @@ def _eth(catalog, code):
     return next(e for e in catalog["entries"] if e["code"] == f"ETH.{code}")
 
 
+def test_eth_only_missing_trades_end_by_themselves_and_the_notice_says_when_not(catalog):
+    """my-crypto-bot #223：只有 FILL_UNKNOWN 會自動解除。通知要講清楚會自己繼續交易，以及哪些情況仍要人解除；其他暫停不能寫成會自動解除。"""
+    entry = _eth(catalog, "FILL_UNKNOWN")
+    message = entry["operator_message"]
+    steps = "".join(message["steps"])
+    assert "就會自己解除" in message["direction"] and "可能平倉或開倉" in message["direction"]
+    assert "未滿 10 分鐘" in entry["auto_action"] and "和 resume 相同的現場檢查" in entry["auto_action"]
+    for text in (entry["auto_action"], steps):
+        assert "settle、release" in text and "不會自動解除" in text
+    assert "resume --account live" in steps
+    for other in catalog["entries"]:
+        if other["project"] == "eth-dual-ema" and other["current"]["latch"] and other["code"] != "ETH.FILL_UNKNOWN":
+            assert "自動解除" not in json.dumps(other, ensure_ascii=False), other["code"]
+    assert "入帳後仍要你解除" in "".join(_eth(catalog, "STOP_OUTCOME_UNCLEAR")["operator_message"]["steps"])
+
+
 def test_eth_state_lost_is_not_recovered_until_the_ledger_agrees(catalog):
     """#427 BLOCK-01：init 只要子帳戶空手就成功，下一輪就照訊號進場；步驟要先下線、對帳一致才切回上線。"""
     steps = _eth(catalog, "STATE_LOST")["operator_message"]["steps"]

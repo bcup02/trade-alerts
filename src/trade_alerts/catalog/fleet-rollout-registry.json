@@ -91,7 +91,7 @@
     "eth-dual-ema": {
       "repo": "AI-for-column5/my-crypto-bot",
       "branch": "operations",
-      "commit": "5fe0722b1802bc8ef06abd0d5961eb7f518523b1"
+      "commit": "fcb1980c97b1ae7672174abbb67e4e5436c75017"
     }
   },
   "capabilities": [
@@ -124,9 +124,9 @@
         },
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/state.py:266 Halted.latch 用共用庫 build_safe_halt 組出共用欄位（原因碼、證據含線名與起始毫秒、確認碼），狀態檔存的就是這個格式（eth_dual_ema/state.py:431）；解除時 eth_dual_ema/exits.py:99 用 check_confirmation 比對確認碼，清除記錄 eth_dual_ema/store.py:182 寫共用的 safe_halt_cleared 欄位。",
-          "verified_at": "2026-12-20",
-          "limit": "A1 2026-12-19 起真倉運行，沒有發生過暫停。"
+          "evidence": "eth_dual_ema/state.py:266 Halted.latch 用共用庫 build_safe_halt 組出共用欄位（原因碼、證據含線名與起始毫秒、確認碼），狀態檔存的就是這個格式（eth_dual_ema/state.py:431）；解除時 eth_dual_ema/exits.py:113 用 check_confirmation 比對確認碼，清除記錄 eth_dual_ema/store.py:183 寫共用的 safe_halt_cleared 欄位，method 分人工（operator_resume）與自動（automatic_fill_settled）。",
+          "verified_at": "2026-12-28",
+          "limit": "A1 真倉只發生過一次暫停：2026-12-28 台北 08:00 的 12/20 線 FILL_UNKNOWN，當時是舊版（5fe0722）。"
         }
       }
     },
@@ -159,9 +159,9 @@
         },
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/exits.py:94 resume：只能在終端機由人執行，先顯示現況、輸入確認字樣，拿到鎖後狀態有變就拒絕，每一項現場重驗。",
-          "verified_at": "2026-12-20",
-          "limit": "A1 2026-12-19 起真倉運行，沒有發生過暫停，解除工具在 A1 沒有用過。"
+          "evidence": "eth_dual_ema/exits.py:96 resume：只能在終端機由人執行，先顯示現況、輸入確認字樣，拿到鎖後狀態有變就拒絕，每一項現場重驗。只有 FILL_UNKNOWN 另有自動解除（eth_dual_ema/exits.py:100），用同一套檢查；其他暫停一律要人解除。",
+          "verified_at": "2026-12-28",
+          "limit": "A1 真倉用過一次：2026-12-28 台北 12:36 解除 12/20 線的 FILL_UNKNOWN，當時是舊版（5fe0722）。"
         }
       }
     },
@@ -228,7 +228,7 @@
         },
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "平倉失敗累計 4 次才暫停（eth_dual_ema/executor.py:36），抓不到日線累計 3 個日期才暫停（eth_dual_ema/executor.py:39）；其他不明狀況一次就停。",
+          "evidence": "平倉失敗累計 4 次才暫停（eth_dual_ema/executor.py:46），抓不到日線累計 3 個日期才暫停（eth_dual_ema/executor.py:49）；其他不明狀況一次就停。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，沒有發生過需要累計的失敗。"
         }
@@ -773,7 +773,7 @@
         },
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:971 先存意圖再送一次；結果不明留著查，不重送。",
+          "evidence": "eth_dual_ema/executor.py:1012 先存意圖再送一次；結果不明留著查，不重送。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，兩筆開倉一次成交；下單結果不明沒有發生過。"
         }
@@ -1002,7 +1002,7 @@
         },
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:983 送單前存意圖；eth_dual_ema/executor.py:377 下一輪用同一個自訂編號向交易所查詢，查不到超過寬限時間就安全暫停、不重送（eth_dual_ema/executor.py:381）。",
+          "evidence": "eth_dual_ema/executor.py:1024 送單前存意圖；eth_dual_ema/executor.py:418 下一輪用同一個自訂編號向交易所查詢，查不到超過寬限時間就安全暫停、不重送（eth_dual_ema/executor.py:422）。",
           "verified_at": "2026-12-20",
           "limit": "沒有發生過送單中斷。"
         }
@@ -1041,7 +1041,7 @@
         },
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "停損觸發的成交以停損出場入帳（eth_dual_ema/executor.py:606），對帳逐張訂單比（eth_dual_ema/reconcile.py）；這支沒有接手別人倉位的功能。",
+          "evidence": "停損觸發的成交以停損出場入帳（eth_dual_ema/executor.py:647），對帳逐張訂單比（eth_dual_ema/reconcile.py）；這支沒有接手別人倉位的功能。",
           "verified_at": "2026-12-20",
           "limit": "停損還沒有觸發過。"
         }
@@ -2886,7 +2886,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:136 讀不出狀態就回報 STATE_LOST 並結束本輪，不碰交易所；eth_dual_ema/runner.py:215 只在子帳戶完全空手時重新初始化。",
+          "evidence": "eth_dual_ema/executor.py:148 讀不出狀態就回報 STATE_LOST 並結束本輪，不碰交易所；eth_dual_ema/runner.py:215 只在子帳戶完全空手時重新初始化。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -2905,7 +2905,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:179 偵測到就以 HEDGE_MODE 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "evidence": "eth_dual_ema/executor.py:197 偵測到就以 HEDGE_MODE 暫停這條線；eth_dual_ema/exits.py:96 的 resume 現場重驗後才解除。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -2924,7 +2924,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:183 偵測到就以 BAD_EXCHANGE_DATA 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "evidence": "eth_dual_ema/executor.py:201 偵測到就以 BAD_EXCHANGE_DATA 暫停這條線；eth_dual_ema/exits.py:96 的 resume 現場重驗後才解除。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -2943,7 +2943,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:191 偵測到就以 FOREIGN_POSITION 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "evidence": "eth_dual_ema/executor.py:209 偵測到就以 FOREIGN_POSITION 暫停這條線；eth_dual_ema/exits.py:96 的 resume 現場重驗後才解除。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -2962,7 +2962,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:193 偵測到就以 FOREIGN_ORDER 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "evidence": "eth_dual_ema/executor.py:211 偵測到就以 FOREIGN_ORDER 暫停這條線；eth_dual_ema/exits.py:96 的 resume 現場重驗後才解除。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -2981,7 +2981,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:381 偵測到就以 ORDER_OUTCOME_UNKNOWN 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "evidence": "eth_dual_ema/executor.py:422 偵測到就以 ORDER_OUTCOME_UNKNOWN 暫停這條線；eth_dual_ema/exits.py:96 的 resume 現場重驗後才解除。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -3000,7 +3000,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:385 偵測到就以 ORDER_NOT_TERMINAL 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "evidence": "eth_dual_ema/executor.py:426 偵測到就以 ORDER_NOT_TERMINAL 暫停這條線；eth_dual_ema/exits.py:96 的 resume 現場重驗後才解除。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -3019,17 +3019,17 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:433 偵測到就以 FILL_UNKNOWN 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
-          "verified_at": "2026-12-20",
-          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
+          "evidence": "eth_dual_ema/executor.py:474 等四處偵測；市價單送出未滿 10 分鐘先等下一輪（eth_dual_ema/executor.py:248），之後仍讀不齊才以 FILL_UNKNOWN 暫停這條線。補齊入帳後由 eth_dual_ema/executor.py:254 用和 resume 相同的檢查自動解除；期間出現過別的原因，或人用過 settle、release，就要人用 eth_dual_ema/exits.py:96 的 resume 解除。",
+          "verified_at": "2026-12-28",
+          "limit": "A1 真倉 2026-12-28 台北 08:00 發生過一次，當時是舊版（立刻暫停、人工解除）；等下一輪與自動解除同日裝上 A1，還沒有實際觸發過。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
           "state": "done",
           "evidence": "eth_dual_ema/alerts.py:117 以暫停代碼回報（暫停中另外發現的在 eth_dual_ema/alerts.py:121），第一次見到就寫事件；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
-          "verified_at": "2026-12-20",
-          "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
+          "verified_at": "2026-12-28",
+          "limit": "A1 真倉 2026-12-28 發生過一次，事件已寫入，維運通知台北 08:10 送出第一則。"
         }
       }
     },
@@ -3038,7 +3038,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:320 偵測到就以 POSITION_MISMATCH 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "evidence": "eth_dual_ema/executor.py:362 偵測到就以 POSITION_MISMATCH 暫停這條線；eth_dual_ema/exits.py:96 的 resume 現場重驗後才解除。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -3057,7 +3057,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:715 偵測到就以 WRONG_MARGIN 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "evidence": "eth_dual_ema/executor.py:756 偵測到就以 WRONG_MARGIN 暫停這條線；eth_dual_ema/exits.py:96 的 resume 現場重驗後才解除。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -3076,7 +3076,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:950 偵測到就以 STOP_MISSING 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "evidence": "eth_dual_ema/executor.py:991 偵測到就以 STOP_MISSING 暫停這條線；eth_dual_ema/exits.py:96 的 resume 現場重驗後才解除。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -3095,8 +3095,8 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:415 偵測到就以 STOP_OUTCOME_UNCLEAR 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
-          "verified_at": "2026-12-20",
+          "evidence": "停損單觸發後還沒有實際訂單（eth_dual_ema/executor.py:456）、或訂單還沒結束（eth_dual_ema/executor.py:565），就以 STOP_OUTCOME_UNCLEAR 暫停這條線；eth_dual_ema/exits.py:96 的 resume 現場重驗後才解除。訂單已結束、只差成交明細的改記 FILL_UNKNOWN。",
+          "verified_at": "2026-12-28",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
       },
@@ -3114,7 +3114,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:1155 偵測到就以 STOP_UNRESOLVED 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "evidence": "eth_dual_ema/executor.py:1196 偵測到就以 STOP_UNRESOLVED 暫停這條線；eth_dual_ema/exits.py:96 的 resume 現場重驗後才解除。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -3133,7 +3133,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:314 偵測到就以 LATE_ORDER 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "evidence": "eth_dual_ema/executor.py:356 偵測到就以 LATE_ORDER 暫停這條線；eth_dual_ema/exits.py:96 的 resume 現場重驗後才解除。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -3152,7 +3152,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:1096 偵測到就以 CLOSE_FAILED 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "evidence": "eth_dual_ema/executor.py:1137 偵測到就以 CLOSE_FAILED 暫停這條線；eth_dual_ema/exits.py:96 的 resume 現場重驗後才解除。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -3171,7 +3171,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:1039 偵測到就以 DATA_MISSING 暫停這條線；eth_dual_ema/exits.py:94 的 resume 現場重驗後才解除。",
+          "evidence": "eth_dual_ema/executor.py:1080 偵測到就以 DATA_MISSING 暫停這條線；eth_dual_ema/exits.py:96 的 resume 現場重驗後才解除。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -3190,7 +3190,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:645 記下爭議；eth_dual_ema/notices.py:32 產生查帳文字；eth_dual_ema/exits.py:468 的 reviewed 移出清單。",
+          "evidence": "eth_dual_ema/executor.py:686 記下爭議；eth_dual_ema/notices.py:32 產生查帳文字；eth_dual_ema/exits.py:491 的 reviewed 移出清單。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -3209,7 +3209,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:799（不認得）、eth_dual_ema/executor.py:949（認得但掛不上）回報 unprotected_position。",
+          "evidence": "eth_dual_ema/executor.py:840（不認得）、eth_dual_ema/executor.py:990（認得但掛不上）回報 unprotected_position。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -3285,7 +3285,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:429（零成交）與 eth_dual_ema/executor.py:1204（被拒）回報 open_failed。",
+          "evidence": "eth_dual_ema/executor.py:470（零成交）與 eth_dual_ema/executor.py:1245（被拒）回報 open_failed。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -3304,7 +3304,7 @@
       "behaviour": {
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "eth_dual_ema/executor.py:1171 回報 flat_insufficient 並結束當天。",
+          "evidence": "eth_dual_ema/executor.py:1212 回報 flat_insufficient 並結束當天。",
           "verified_at": "2026-12-20",
           "limit": "A1 2026-12-19 起真倉運行，上線後沒有發生過這個情形，沒有實際觸發過。"
         }
@@ -3758,20 +3758,42 @@
   ],
   "recent_changes": [
     {
-      "kind": "rule",
-      "id": "MET.PERP_DELIST_EXIT",
+      "kind": "cap",
+      "id": "latch.unified_model",
       "type": "updated",
-      "project": "trend-meteor",
-      "note": "正式機每日執行單元 2026-12-21 跑過下架偵測版本，拿掉「還沒跑過」的限制",
+      "project": "eth-dual-ema",
+      "note": "解除紀錄新增自動解除一種；更正「沒有發生過暫停」"
+    },
+    {
+      "kind": "cap",
+      "id": "latch.resume_tool",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "成交明細補齊的暫停可自動解除；更正「在 A1 沒有用過」"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.FILL_UNKNOWN",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "成交明細晚到先等一輪，補齊入帳後自動解除（2026-12-28 裝上正式機）",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "MET.PERP_DELIST_EXIT",
+      "id": "ETH.FILL_UNKNOWN",
       "type": "updated",
-      "project": "trend-meteor",
-      "note": "正式機每日執行單元 2026-12-21 跑過下架偵測版本，拿掉「還沒跑過」的限制",
+      "project": "eth-dual-ema",
+      "note": "正式機 2026-12-28 發生過一次，通知有送出",
       "aspect": "emits_event"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.STOP_OUTCOME_UNCLEAR",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "只差成交明細的改記 FILL_UNKNOWN",
+      "aspect": "behaviour"
     }
   ]
 }

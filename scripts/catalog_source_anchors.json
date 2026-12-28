@@ -3,7 +3,7 @@
  "commits": {
   "btc-competition": "c883c185e1b6c379eb16891c2317deac39e4d64e",
   "trend-meteor": "67766cfc79589409b2bc585c14df0c5c3a7ee58c",
-  "eth-dual-ema": "5fe0722b1802bc8ef06abd0d5961eb7f518523b1",
+  "eth-dual-ema": "fcb1980c97b1ae7672174abbb67e4e5436c75017",
   "ops-notify": "9b0a2dbf435ce44e406dee936b89c8215170949c"
  },
  "anchors": {
@@ -731,7 +731,7 @@
    }
   },
   "ERR-109": {
-   "eth_dual_ema/executor.py:136": {
+   "eth_dual_ema/executor.py:148": {
     "function": "Executor.run_round",
     "line": "self._say(\"STATE_LOST\", errors.say(exc))",
     "nth": 1,
@@ -739,7 +739,7 @@
    }
   },
   "ERR-110": {
-   "eth_dual_ema/executor.py:179": {
+   "eth_dual_ema/executor.py:197": {
     "function": "Executor._look",
     "line": "self._halt(\"HEDGE_MODE\", \"the sub-account is in two-way position mode\")",
     "nth": 1,
@@ -747,55 +747,55 @@
    }
   },
   "ERR-111": {
-   "eth_dual_ema/executor.py:183": {
+   "eth_dual_ema/executor.py:201": {
     "function": "Executor._look",
     "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:233": {
+   "eth_dual_ema/executor.py:275": {
     "function": "Executor._refresh_stops",
     "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:277": {
+   "eth_dual_ema/executor.py:319": {
     "function": "Executor._watch_released_stop",
     "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:354": {
+   "eth_dual_ema/executor.py:395": {
     "function": "Executor._order",
     "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:807": {
+   "eth_dual_ema/executor.py:848": {
     "function": "Executor._protect",
     "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:920": {
+   "eth_dual_ema/executor.py:961": {
     "function": "Executor._watch_for",
     "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:940": {
+   "eth_dual_ema/executor.py:981": {
     "function": "Executor._exposed",
     "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:1020": {
+   "eth_dual_ema/executor.py:1061": {
     "function": "Executor._daily",
     "line": "self._halt(\"BAD_EXCHANGE_DATA\", f\"the daily bars make no sense: {type(exc).__name__}\")",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:1025": {
+   "eth_dual_ema/executor.py:1066": {
     "function": "Executor._daily",
     "line": "self._halt(\"BAD_EXCHANGE_DATA\", errors.say(exc))",
     "nth": 1,
@@ -809,7 +809,7 @@
    }
   },
   "ERR-112": {
-   "eth_dual_ema/executor.py:191": {
+   "eth_dual_ema/executor.py:209": {
     "function": "Executor._look",
     "line": "self._halt(\"FOREIGN_POSITION\", \"a position outside ETHUSDT shares the margin\")",
     "nth": 1,
@@ -817,7 +817,7 @@
    }
   },
   "ERR-113": {
-   "eth_dual_ema/executor.py:193": {
+   "eth_dual_ema/executor.py:211": {
     "function": "Executor._look",
     "line": "self._halt(\"FOREIGN_ORDER\", \"an order on ETHUSDT that this line has no record of\")",
     "nth": 1,
@@ -825,7 +825,7 @@
    }
   },
   "ERR-114": {
-   "eth_dual_ema/executor.py:381": {
+   "eth_dual_ema/executor.py:422": {
     "function": "Executor._pending_order",
     "line": "return None, (\"ORDER_OUTCOME_UNKNOWN\", f\"no evidence about {intent.client_id}; it is neither dropped nor resent\")",
     "nth": 1,
@@ -833,59 +833,39 @@
    }
   },
   "ERR-115": {
-   "eth_dual_ema/executor.py:385": {
+   "eth_dual_ema/executor.py:426": {
     "function": "Executor._pending_order",
     "line": "return None, (\"ORDER_NOT_TERMINAL\", intent.client_id)",
     "nth": 1,
     "of": 1
    }
   },
-  "ERR-116": {
-   "eth_dual_ema/executor.py:433": {
-    "function": "Executor._settle_open",
-    "line": "return \"FILL_UNKNOWN\", intent.client_id",
-    "nth": 1,
-    "of": 1
-   },
-   "eth_dual_ema/executor.py:479": {
-    "function": "Executor._settle_grow",
-    "line": "return \"FILL_UNKNOWN\", intent.client_id",
-    "nth": 1,
-    "of": 1
-   },
-   "eth_dual_ema/executor.py:516": {
-    "function": "Executor._collect",
-    "line": "return [], (\"FILL_UNKNOWN\", intent_order.client_id)",
-    "nth": 1,
-    "of": 1
-   }
-  },
   "ERR-117": {
-   "eth_dual_ema/executor.py:320": {
+   "eth_dual_ema/executor.py:362": {
     "function": "Executor._watch_released_order",
     "line": "self._halt(\"POSITION_MISMATCH\", f\"{record.client_id} is not the order that was released\")",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:383": {
+   "eth_dual_ema/executor.py:424": {
     "function": "Executor._pending_order",
     "line": "return None, (\"POSITION_MISMATCH\", f\"{intent.client_id} is not the order that was intended\")",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:437": {
+   "eth_dual_ema/executor.py:478": {
     "function": "Executor._settle_open",
     "line": "return \"POSITION_MISMATCH\", \"the position is not what the open filled less what its stops took back\"",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:713": {
+   "eth_dual_ema/executor.py:754": {
     "function": "Executor._compare",
     "line": "self._halt(\"POSITION_MISMATCH\", \"the book and the exchange disagree\")",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:1161": {
+   "eth_dual_ema/executor.py:1202": {
     "function": "Executor._open",
     "line": "self._halt(\"POSITION_MISMATCH\", \"the account is not empty before an open\")",
     "nth": 1,
@@ -893,13 +873,13 @@
    }
   },
   "ERR-118": {
-   "eth_dual_ema/executor.py:715": {
+   "eth_dual_ema/executor.py:756": {
     "function": "Executor._compare",
     "line": "self._halt(\"WRONG_MARGIN\", \"the position is not cross 1x\")",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:1192": {
+   "eth_dual_ema/executor.py:1233": {
     "function": "Executor._open",
     "line": "self._halt(\"WRONG_MARGIN\", \"cross 1x could not be confirmed\")",
     "nth": 1,
@@ -907,47 +887,15 @@
    }
   },
   "ERR-119": {
-   "eth_dual_ema/executor.py:950": {
+   "eth_dual_ema/executor.py:991": {
     "function": "Executor._exposed",
     "line": "self._halt(\"STOP_MISSING\", why)",
     "nth": 1,
     "of": 1
    }
   },
-  "ERR-120": {
-   "eth_dual_ema/executor.py:415": {
-    "function": "Executor._settle_open",
-    "line": "return \"STOP_OUTCOME_UNCLEAR\", \"a stop fired and has no order yet\"",
-    "nth": 1,
-    "of": 1
-   },
-   "eth_dual_ema/executor.py:470": {
-    "function": "Executor._settle_grow",
-    "line": "return \"STOP_OUTCOME_UNCLEAR\", \"a stop fired and has no order yet\"",
-    "nth": 1,
-    "of": 1
-   },
-   "eth_dual_ema/executor.py:524": {
-    "function": "Executor._collect",
-    "line": "return [], (\"STOP_OUTCOME_UNCLEAR\", f\"the order of stop {stop.client_id} is not finished\")",
-    "nth": 1,
-    "of": 1
-   },
-   "eth_dual_ema/executor.py:530": {
-    "function": "Executor._collect",
-    "line": "return [], (\"STOP_OUTCOME_UNCLEAR\", f\"fills of stop {stop.client_id} are incomplete\")",
-    "nth": 1,
-    "of": 1
-   },
-   "eth_dual_ema/executor.py:553": {
-    "function": "Executor._settle_reduction",
-    "line": "return \"STOP_OUTCOME_UNCLEAR\", \"a stop fired and has no order yet\"",
-    "nth": 1,
-    "of": 1
-   }
-  },
   "ERR-121": {
-   "eth_dual_ema/executor.py:1155": {
+   "eth_dual_ema/executor.py:1196": {
     "function": "Executor._open",
     "line": "self._halt(\"STOP_UNRESOLVED\", \"stops of an earlier position are not finished; nothing is opened\")",
     "nth": 1,
@@ -955,25 +903,25 @@
    }
   },
   "ERR-122": {
-   "eth_dual_ema/executor.py:314": {
+   "eth_dual_ema/executor.py:356": {
     "function": "Executor._watch_released_order",
     "line": "self._halt(\"LATE_ORDER\", f\"released order {record.client_id} is resting on the exchange\")",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:329": {
+   "eth_dual_ema/executor.py:371": {
     "function": "Executor._watch_released_order",
     "line": "self._halt(\"LATE_ORDER\", f\"released order {record.client_id} appeared; nothing is booked by itself\")",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:341": {
+   "eth_dual_ema/executor.py:382": {
     "function": "Executor._take_back",
     "line": "self._halt(\"LATE_ORDER\", f\"released stop {record.client_id}: {why}\")",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:701": {
+   "eth_dual_ema/executor.py:742": {
     "function": "Executor._settle_stale_stops",
     "line": "self._halt(\"LATE_ORDER\", f\"stop {client_id} of an earlier position has fills\")",
     "nth": 1,
@@ -981,13 +929,13 @@
    }
   },
   "ERR-123": {
-   "eth_dual_ema/executor.py:1096": {
+   "eth_dual_ema/executor.py:1137": {
     "function": "Executor._close",
     "line": "self._halt(\"CLOSE_FAILED\", f\"{book.flip_attempts} attempts on the signal of {day}\")",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:1137": {
+   "eth_dual_ema/executor.py:1178": {
     "function": "Executor._close_failed",
     "line": "self._halt(\"CLOSE_FAILED\", f\"{self.book.flip_attempts} attempts on the signal of {day}\")",
     "nth": 1,
@@ -995,7 +943,7 @@
    }
   },
   "ERR-124": {
-   "eth_dual_ema/executor.py:1039": {
+   "eth_dual_ema/executor.py:1080": {
     "function": "Executor._bars_missing",
     "line": "self._halt(\"DATA_MISSING\", f\"no complete daily bars on {self.book.bars_failed_days} days; last on {today}\")",
     "nth": 1,
@@ -1003,7 +951,7 @@
    }
   },
   "ERR-125": {
-   "eth_dual_ema/executor.py:645": {
+   "eth_dual_ema/executor.py:686": {
     "function": "Executor._note_dispute",
     "line": "def _note_dispute(self, order_id: int, claimants: dict) -> bool:",
     "nth": 1,
@@ -1017,13 +965,13 @@
    }
   },
   "ERR-126": {
-   "eth_dual_ema/executor.py:799": {
+   "eth_dual_ema/executor.py:840": {
     "function": "Executor._unprotected",
     "line": "self._say(\"unprotected_position\", \"a short without a stop that can be relied on: act by hand now\")",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:949": {
+   "eth_dual_ema/executor.py:990": {
     "function": "Executor._exposed",
     "line": "self._say(\"unprotected_position\", why)",
     "nth": 1,
@@ -1061,13 +1009,13 @@
    }
   },
   "ERR-130": {
-   "eth_dual_ema/executor.py:429": {
+   "eth_dual_ema/executor.py:470": {
     "function": "Executor._settle_open",
     "line": "self._say(\"open_failed\", \"the open order ended without a fill\")",
     "nth": 1,
     "of": 1
    },
-   "eth_dual_ema/executor.py:1204": {
+   "eth_dual_ema/executor.py:1245": {
     "function": "Executor._open",
     "line": "self._say(\"open_failed\", \"refused\")",
     "nth": 1,
@@ -1075,7 +1023,7 @@
    }
   },
   "ERR-131": {
-   "eth_dual_ema/executor.py:1171": {
+   "eth_dual_ema/executor.py:1212": {
     "function": "Executor._open",
     "line": "self._say(\"flat_insufficient\", \"not enough money for the smallest order\")",
     "nth": 1,
@@ -1357,6 +1305,58 @@
    "src/trend_meteor/market.py:349": {
     "function": "MarketData.open_ok",
     "line": "sym = data.perp_symbol_for(coin, self._order_perps)",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-116": {
+   "eth_dual_ema/executor.py:474": {
+    "function": "Executor._settle_open",
+    "line": "return FILL_UNKNOWN, intent.client_id",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:520": {
+    "function": "Executor._settle_grow",
+    "line": "return FILL_UNKNOWN, intent.client_id",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:557": {
+    "function": "Executor._collect",
+    "line": "return [], (FILL_UNKNOWN, intent_order.client_id)",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:571": {
+    "function": "Executor._collect",
+    "line": "return [], (FILL_UNKNOWN, f\"fills of stop {stop.client_id} are incomplete\")",
+    "nth": 1,
+    "of": 1
+   }
+  },
+  "ERR-120": {
+   "eth_dual_ema/executor.py:456": {
+    "function": "Executor._settle_open",
+    "line": "return \"STOP_OUTCOME_UNCLEAR\", \"a stop fired and has no order yet\"",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:511": {
+    "function": "Executor._settle_grow",
+    "line": "return \"STOP_OUTCOME_UNCLEAR\", \"a stop fired and has no order yet\"",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:565": {
+    "function": "Executor._collect",
+    "line": "return [], (\"STOP_OUTCOME_UNCLEAR\", f\"the order of stop {stop.client_id} is not finished\")",
+    "nth": 1,
+    "of": 1
+   },
+   "eth_dual_ema/executor.py:594": {
+    "function": "Executor._settle_reduction",
+    "line": "return \"STOP_OUTCOME_UNCLEAR\", \"a stop fired and has no order yet\"",
     "nth": 1,
     "of": 1
    }
