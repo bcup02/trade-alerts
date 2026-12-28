@@ -91,7 +91,7 @@
     "eth-dual-ema": {
       "repo": "AI-for-column5/my-crypto-bot",
       "branch": "operations",
-      "commit": "fcb1980c97b1ae7672174abbb67e4e5436c75017"
+      "commit": "543c0fbc5c9285b8bd5c2ea434f1c470ba9aeb88"
     }
   },
   "capabilities": [
@@ -264,8 +264,8 @@
         "eth-dual-ema": {
           "state": "done",
           "evidence": "eth_dual_ema/snapshot.py:474 投資人快照寫兩條線合併的 strategy.runtime_status，publish-snapshot 每 5 分鐘寫一次（deploy/eth-dual-ema-publish-snapshot.timer）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84）的運行狀態軸讀它。",
-          "verified_at": "2026-12-20",
-          "limit": "維運通知讀到運行狀態正常；暫停與異常的狀態在 A1 沒有出現過。"
+          "verified_at": "2026-12-28",
+          "limit": "維運通知讀到過正常、安全暫停（2026-12-28 台北 08:10，ERR-045 已送達）、無法確認，以及三次只出現一輪的降級（沒有達到告警條件，原因沒有追查）；出錯與過期沒有出現過。"
         }
       }
     },
@@ -334,8 +334,8 @@
         "eth-dual-ema": {
           "state": "done",
           "evidence": "check-sheet 把兩條線帳本和同一分頁比，寫帳戶層級的 google_reconcile_status.json（eth_dual_ema/sheet_check.py）；再依固定格式驗證後放進通知目錄（eth_dual_ema/status_merge.py:194，指令端 eth_dual_ema/cli.py:646）。排程是 deploy/eth-dual-ema-check-sheet.timer。",
-          "verified_at": "2026-12-20",
-          "limit": "目前只讀到一致，且還沒有平倉列；不一致的情形沒有發生過。"
+          "verified_at": "2026-12-28",
+          "limit": "上線後都讀到一致（2026-12-28 起含一筆平倉）；上線前 2026-12-13 曾讀不到結果（UNKNOWN）約兩個半小時；真的對不上沒有發生過。"
         }
       }
     },
@@ -485,8 +485,8 @@
         "eth-dual-ema": {
           "state": "done",
           "evidence": "eth_dual_ema/alerts.py:541 把事件日誌轉成 ops_export.json（共用庫 write_ops_export）；每個指令與每輪結束時呼叫，由維運通知讀。",
-          "verified_at": "2026-12-20",
-          "limit": "A1 上只匯出過啟用前的啟動失敗事件。"
+          "verified_at": "2026-12-28",
+          "limit": "A1 只匯出過三則事件：啟用前的啟動失敗兩則（2026-12-19）與真倉的 FILL_UNKNOWN 一則（2026-12-28）。"
         }
       }
     },
@@ -521,8 +521,8 @@
         "eth-dual-ema": {
           "state": "done",
           "evidence": "eth_dual_ema/alerts.py:559 重建匯出檔；A1 的維運通知已設這支的匯出目錄並打開匯出轉送（設定寫法見 bcup02/ops-notify PR #84），匯出檔軸讀到正常。",
-          "verified_at": "2026-12-20",
-          "limit": "匯出轉送打開後，真倉還沒有事件實際轉送到手機。"
+          "verified_at": "2026-12-28",
+          "limit": "A1 送達紀錄共三則：2026-12-19 台北 19:10 啟用前的啟動失敗兩則、2026-12-28 台北 08:10 的 ERR-116；其他事件沒有轉送過。"
         }
       }
     },
@@ -559,8 +559,8 @@
         "eth-dual-ema": {
           "state": "done",
           "evidence": "事件寫進 fleet_event_log.jsonl，每個指令與每輪結束時轉成 ops_export.json（eth_dual_ema/alerts.py:559 write_ops_export）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84）讀匯出檔轉送。",
-          "verified_at": "2026-12-20",
-          "limit": "匯出檔轉送已打開；真倉上線後沒有發出過事件通知，手機上沒有驗過。"
+          "verified_at": "2026-12-28",
+          "limit": "真倉事件只發出過 ERR-116 一則（2026-12-28 台北 08:10），使用者在手機收到；其他事件沒有在手機上驗過。"
         }
       }
     },
@@ -705,8 +705,8 @@
         "eth-dual-ema": {
           "state": "done",
           "evidence": "帳本對 Google 表用共用庫比對，一小時內的新成交算還沒上表（eth_dual_ema/sheet_check.py）。",
-          "verified_at": "2026-12-20",
-          "limit": "上線後只有兩筆開倉列，沒有遇過寬限時間內的不一致。"
+          "verified_at": "2026-12-28",
+          "limit": "上線後只有三筆交易（其中一筆已平倉），沒有遇過寬限時間內的不一致。"
         }
       }
     },
@@ -774,8 +774,8 @@
         "eth-dual-ema": {
           "state": "done",
           "evidence": "eth_dual_ema/executor.py:1012 先存意圖再送一次；結果不明留著查，不重送。",
-          "verified_at": "2026-12-20",
-          "limit": "A1 2026-12-19 起真倉運行，兩筆開倉一次成交；下單結果不明沒有發生過。"
+          "verified_at": "2026-12-28",
+          "limit": "A1 2026-12-19 起真倉運行，帳本記了三筆開倉、一筆平倉，各一個訂單編號；沒有出現下單結果不明的事件，所以「結果不明不重送」沒有在正式機遇過。"
         }
       }
     },
@@ -930,8 +930,8 @@
         "eth-dual-ema": {
           "state": "done",
           "evidence": "事件帶完整錯誤代碼（ETH.*），匯出檔由共用庫 build_ops_export／write_ops_export 產生（eth_dual_ema/alerts.py:559），通知第一行的【ERR-編號】＋標題由共用庫依錯誤清單組出；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84）讀匯出檔。",
-          "verified_at": "2026-12-20",
-          "limit": "真倉上線後沒有送出過事件通知，手機上沒有驗過。"
+          "verified_at": "2026-12-28",
+          "limit": "真倉事件只驗過 ERR-116 一則：手機收到的第一行有編號與標題（2026-12-28）；其他編號沒有在手機上驗過。"
         }
       }
     },
@@ -1159,8 +1159,8 @@
         "eth-dual-ema": {
           "state": "done",
           "evidence": "一筆交易一列，整筆出清後進出場價依量加權、數量與損益加總（eth_dual_ema/sheets.py）。",
-          "verified_at": "2026-12-20",
-          "limit": "還沒有平倉過。"
+          "verified_at": "2026-12-28",
+          "limit": "A1 真倉只平倉過一次（2026-12-28），那筆交易進場、出場各一筆成交；由多筆成交組成的交易還沒平倉過，加權沒有在正式機驗過。"
         }
       }
     },
@@ -1266,9 +1266,9 @@
         },
         "eth-dual-ema": {
           "state": "done",
-          "evidence": "下單量用十進位往下取到最小單位（eth_dual_ema/core.py:230）；工具庫在 pyproject.toml:12 釘 0.4.1。",
-          "verified_at": "2026-12-20",
-          "limit": "只涵蓋下單量取整；A1 真倉只走過開倉，平倉與停損的取整沒有在正式機實際發生過。"
+          "evidence": "下單量用十進位往下取到最小單位（eth_dual_ema/core.py:230）；工具庫在 pyproject.toml:10 釘 0.4.1。",
+          "verified_at": "2026-12-28",
+          "limit": "只涵蓋下單量取整；A1 真倉走過開倉與一次平倉，停損的取整沒有在正式機實際發生過。"
         }
       }
     },
@@ -1611,8 +1611,8 @@
         "eth-dual-ema": {
           "state": "done",
           "evidence": "check-sheet 每 30 分鐘把帳戶的 Google 表核對結果驗證後放進 audit/google_reconcile_status.json（eth_dual_ema/status_merge.py，deploy/eth-dual-ema-check-sheet.timer）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84）的 Google 表軸讀它。",
-          "verified_at": "2026-12-20",
-          "limit": "維運通知讀到這支的讀數都正常；異常時的告警在 A1 沒有實際觸發過。"
+          "verified_at": "2026-12-28",
+          "limit": "上線前 2026-12-13 台北 00:30 因讀不到結果（UNKNOWN）告警過一次，02:20 通知恢復；真的對不上的告警沒有觸發過。"
         }
       },
       "emits_event": {
@@ -1670,8 +1670,8 @@
         "eth-dual-ema": {
           "state": "done",
           "evidence": "eth_dual_ema/snapshot.py:474 寫 strategy.runtime_status（publish-snapshot 每 5 分鐘）；維運通知的 eth-dual-ema 目標（bcup02/ops-notify PR #84）的運行狀態軸讀它，要刻意暫停時停用 eth-dual-ema-run.timer 讀成 PAUSED（ops-notify 的設定範例，bcup02/ops-notify PR #84）。",
-          "verified_at": "2026-12-20",
-          "limit": "維運通知讀到這支的讀數都正常；異常時的告警在 A1 沒有實際觸發過。"
+          "verified_at": "2026-12-28",
+          "limit": "安全暫停的告警 2026-12-28 台北 08:10 觸發過一次（ERR-045），之後提醒 6 次，恢復後停止；出錯（ERROR）的告警沒有觸發過。"
         }
       },
       "emits_event": {
@@ -3248,16 +3248,16 @@
         "eth-dual-ema": {
           "state": "done",
           "evidence": "eth_dual_ema/runner.py:157 與 :160 把例外收成 failed。",
-          "verified_at": "2026-12-20",
-          "limit": "上線當天台北 19:00 啟用前有一次啟動失敗寫過事件（手機是否收到沒有核對）；22:50 開始運行後沒有再發生。"
+          "verified_at": "2026-12-28",
+          "limit": "上線當天台北 19:00 啟用前有一次啟動失敗，兩條線各寫一則事件，19:10 維運通知記錄已送出（手機是否收到沒有核對）；22:50 開始運行後沒有再發生。"
         }
       },
       "emits_event": {
         "eth-dual-ema": {
           "state": "done",
           "evidence": "eth_dual_ema/alerts.py:134 整輪沒跑完時回報（有空單或未結單的立刻，其餘連續多次）；事件寫進 fleet_event_log.jsonl 與 ops_export.json（eth_dual_ema/alerts.py:356）",
-          "verified_at": "2026-12-20",
-          "limit": "上線當天台北 19:00 啟用前有一次啟動失敗寫過事件（手機是否收到沒有核對）；22:50 開始運行後沒有再發生。"
+          "verified_at": "2026-12-28",
+          "limit": "上線當天台北 19:00 啟用前有一次啟動失敗，兩條線各寫一則事件，19:10 維運通知記錄已送出（手機是否收到沒有核對）；22:50 開始運行後沒有再發生。"
         }
       }
     },
@@ -3759,48 +3759,105 @@
   "recent_changes": [
     {
       "kind": "cap",
-      "id": "latch.unified_model",
+      "id": "runtime.status_snapshot",
       "type": "updated",
       "project": "eth-dual-ema",
-      "note": "解除紀錄新增自動解除一種；更正「沒有發生過暫停」"
+      "note": "A1 已出現過安全暫停並正確告警；更正「沒有出現過」"
     },
     {
       "kind": "cap",
-      "id": "latch.resume_tool",
+      "id": "reconcile.google_status",
       "type": "updated",
       "project": "eth-dual-ema",
-      "note": "成交明細補齊的暫停可自動解除；更正「在 A1 沒有用過」"
+      "note": "真倉已有第一筆平倉，仍讀到一致；補上 12/13 讀不到結果那次"
     },
     {
       "kind": "cap",
-      "id": "latch.consecutive_failure_counter",
+      "id": "ops_export.writer",
       "type": "updated",
       "project": "eth-dual-ema",
-      "note": "更正「其他不明狀況一次就停」：有兩種情形會先等下一輪"
+      "note": "真倉第一則事件已匯出"
+    },
+    {
+      "kind": "cap",
+      "id": "ops_notify.export_relay_enabled",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "正式機第一則真倉事件已送到手機"
+    },
+    {
+      "kind": "cap",
+      "id": "notify.line_first_notice",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "真倉第一則事件通知，手機已收到"
+    },
+    {
+      "kind": "cap",
+      "id": "reconcile.google_projection_grace",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "更正「只有兩筆開倉列」"
+    },
+    {
+      "kind": "cap",
+      "id": "orders.single_send",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "更正「兩筆開倉」：加上 12/28 的平倉與新開倉"
+    },
+    {
+      "kind": "cap",
+      "id": "notify.error_id",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "手機收到的 ERR-116 有編號與標題"
+    },
+    {
+      "kind": "cap",
+      "id": "google.close_whole_trade_entry",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "真倉第一次平倉已寫回同一列"
+    },
+    {
+      "kind": "cap",
+      "id": "orders.step_rounding_decimal",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "更正引用行號；真倉已走過一次平倉"
     },
     {
       "kind": "rule",
-      "id": "ETH.FILL_UNKNOWN",
+      "id": "FLEET.OPS_GOOGLE_DIVERGED",
       "type": "updated",
       "project": "eth-dual-ema",
-      "note": "市價單剛送出時，成交明細晚到先等下一輪；補齊入帳、檢查通過就自動解除（2026-12-28 裝上正式機）",
+      "note": "更正「沒有觸發過」：12/13 告警過一次",
       "aspect": "behaviour"
     },
     {
       "kind": "rule",
-      "id": "ETH.FILL_UNKNOWN",
+      "id": "FLEET.OPS_RUNTIME_ALERT",
       "type": "updated",
       "project": "eth-dual-ema",
-      "note": "正式機 2026-12-28 發生過一次，通知有送出",
+      "note": "安全暫停的告警已在 A1 觸發過一次",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.ROUND_FAILED",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "補上維運通知的送出紀錄",
+      "aspect": "behaviour"
+    },
+    {
+      "kind": "rule",
+      "id": "ETH.ROUND_FAILED",
+      "type": "updated",
+      "project": "eth-dual-ema",
+      "note": "補上維運通知的送出紀錄",
       "aspect": "emits_event"
-    },
-    {
-      "kind": "rule",
-      "id": "ETH.STOP_OUTCOME_UNCLEAR",
-      "type": "updated",
-      "project": "eth-dual-ema",
-      "note": "只差成交明細的改記 FILL_UNKNOWN",
-      "aspect": "behaviour"
     }
   ]
 }
