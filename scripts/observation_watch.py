@@ -372,7 +372,6 @@ class Context:
     remote: Remote
     now: datetime
     previous: Mapping[str, Any] = field(default_factory=dict)   # this check's stored state from the last run
-    confirmed: str = ""                                         # ``state:key`` the operator confirmed (``confirm``)
     logs_read: set[str] = field(default_factory=set)            # event logs this run found (see ``_event_rows``)
 
 
@@ -1344,37 +1343,7 @@ def check_registry_drift(ctx: Context) -> Result:
                   evidence, needs_human=True, key=",".join(f"{p}:{path}:{a1}" for p, path, a1, _, _ in drifted))
 
 
-# --- f-103: the yearly 50/50 rebalance between the competition strategy and 競賽策略・流星版 ---------------------------
-
-#: The reminder starts on 1/1 after both strategies' daily runs (00:10 UTC): 00:30 UTC = 08:30 Taipei.
-YEARLY_OPEN = timedelta(minutes=30)
-YEARLY_FIRST_YEAR = 2027
-#: only ``confirm`` of exactly such a result means "this year is done"; ``ack`` never does
-_YEARLY_CONFIRMABLE = re.compile(r"observed:(\d{4})-due-w\d+$")
-
-
-def check_yearly_rebalance(ctx: Context) -> Result:
-    """f-103: once a year (from 1/1 08:30 Taipei, first 2027) remind the operator that the two strategies go back to half
-    each, and repeat it every 7 days until ``confirm yearly-rebalance --key <that result>``.
-
-    It reads nothing and judges nothing: whether both are flat and how much to move is looked up live when the operator
-    answers, and they check the exchange app before moving money.  A reminder can therefore never authorise a transfer.
-
-    Never ``closable``: it comes back every year."""
-    year = ctx.now.year
-    opens = datetime(max(year, YEARLY_FIRST_YEAR), 1, 1, tzinfo=timezone.utc) + YEARLY_OPEN
-    if ctx.now < opens:
-        return Result(WAITING, f"年度各半調回：下一次從 {opens.astimezone(TAIPEI):%Y/%m/%d %H:%M}（台北）起提醒。")
-    confirmed = _YEARLY_CONFIRMABLE.match(ctx.confirmed)
-    if ctx.previous.get("done") == year or (confirmed and int(confirmed.group(1)) == year):
-        return Result(WAITING, f"{year} 年度各半調回已確認完成，下一次是 {year + 1}/01/01。", extra={"done": year})
-    week = (ctx.now - opens).days // 7
-    return Result(OBSERVED, f"{year} 年度各半調回到期：競賽策略與競賽策略・流星版要調回各半。這只是提醒，還沒有查現在能不能轉。",
-                  ["只在流星版熊市、兩支都沒有任何持倉時轉（持有 PAXG 也算持倉）；不是的話先不要轉",
-                   "在對話裡告訴我，我當場查正式機現況並算金額與方向；轉之前在幣安 App 再看一次",
-                   "轉完記到 Google 表的「資金劃轉紀錄表」分頁，並把金額與時間告訴我（競賽策略帳本由我登記）"],
-                  needs_human=True, key=f"{year}-due-w{week}", tail="確認今年做完之前，每 7 天提醒一次。")
-
+# --- f-111: ETH雙均線組合's yearly rebalance --------------------------------------------------------------------------
 
 ETH_REBALANCE_SCHEMA = "eth-dual-ema-rebalance/v1"
 #: the phases and outcomes of ``eth_dual_ema/rebalance.py`` -- anything else is a file this check does not understand
@@ -1460,7 +1429,7 @@ def _eth_rebalance_check(host: str) -> Callable[[Context], Result]:
 
         * 進行中（減倉、等轉帳、加倉、加回）或停住：每次換到一個階段告訴一次，同一階段持續不重複；回到先前的階段
           （例如減倉 → 停住 → 解除後又減倉）會再告訴一次（BLOCK-432-04A）。要人做的事以策略的 LINE 通知為準；
-        * 今年已結束：告訴結果，請你在幣安 App 核對兩個子帳戶；
+        * 今年已結束：告訴結果，請你在幣安 App 核對兩個子帳戶；差距沒超過門檻（什麼都沒動）不用核對，只列在報告裡；
         * 舊年度的再平衡跨年還沒結束、今年的判定期已過：另外告訴一次今年沒有判定（被舊年度擋住），不當成故障；
         * 失敗：狀態檔之前讀得到、現在不見了；或檔案在 1/7 之前就讀得到，到 1/9 還沒有今年的結果；
         * 沒有檔案、也從沒讀到過（還沒裝、還沒啟用）或不在判定期：等待。
@@ -1496,6 +1465,8 @@ def _eth_rebalance_check(host: str) -> Callable[[Context], Result]:
                 evidence.append(f"策略要等 {doc_year} 年結束後才會再判定，下一次是 {year + 1}/01/01；今年要不要人工處理由你決定")
                 key += f"+{year}-blocked"
             return Result(OBSERVED, summary, evidence, needs_human=phase == "halted" or not testnet, key=key, extra=extra)
+        if phase == "closed" and doc_year == year and doc["outcome"] == "below_threshold":     # 沒有轉帳、沒有動部位：沒有要核對的
+            return Result(WAITING, f"{label} {year} 年度再平衡已結束：{ETH_REBALANCE_OUTCOMES['below_threshold']}，不用你做任何事。", extra=extra)
         if phase == "closed" and doc_year == year:
             return Result(OBSERVED, f"{label} {year} 年度再平衡已結束：{ETH_REBALANCE_OUTCOMES[doc['outcome']]}",
                           ["請在幣安 App 核對兩個子帳戶的餘額與劃轉紀錄，跟我說一聲，我再到主機核對後標記處理完"],
@@ -1526,7 +1497,6 @@ CHECKS: tuple[Check, ...] = (
     Check("dev-v11-cycle", "開發機 V11（競賽策略・流星版）在測試網完整跑一個日循環", ("phase-v10-p3",), check_dev_v11_cycle),
     Check("health-publish", "維運讀數發布單元兩台連續正常", ("f-45",), check_health_publish),
     Check("dust-convert", "競賽策略第一次真實粉塵轉換", ("f-66",), check_dust_convert),
-    Check("yearly-rebalance", "競賽策略與競賽策略・流星版每年各半調回的提醒", ("f-103",), check_yearly_rebalance),
     Check("eth-rebalance-a1", "ETH雙均線組合年度再平衡：正式機真倉", ("f-111",), check_eth_rebalance_a1),
     Check("eth-rebalance-dev", "ETH雙均線組合年度再平衡：開發機測試網", ("f-111",), check_eth_rebalance_dev),
     Check("competition-paxg", "A1 競賽策略第一批 PAXG 成交：帳本、Google 表對帳，請人工看表與幣安 App", ("phase-r033-p5",), check_competition_paxg),
@@ -1554,7 +1524,7 @@ def run_checks(remote: Remote, now: datetime, previous: Mapping[str, Any], check
         if only and check.id != only:
             continue
         old = dict(items.get(check.id) or {})
-        context = Context(remote, now, old.get("extra") or {}, str(old.get("confirmed_key") or ""))
+        context = Context(remote, now, old.get("extra") or {})
         try:
             result = check.run(context)
             errors = 0
@@ -1570,7 +1540,6 @@ def run_checks(remote: Remote, now: datetime, previous: Mapping[str, Any], check
                  "consecutive_errors": errors, "extra": result.extra, "tail": result.tail,
                  "since": old.get("since") if old.get("state") == result.state and old.get("since") else now.isoformat(timespec="seconds"),
                  "notified_key": old.get("notified_key"), "acked_key": old.get("acked_key"),
-                 "confirmed_key": old.get("confirmed_key"),
                  "send_failures": old.get("send_failures")}
         if result.state == WAITING:
             entry["notified_key"] = None        # the next time it is observed, tell again
@@ -1711,9 +1680,8 @@ def report(state: Mapping[str, Any]) -> str:
 
 def main(argv: list[str] | None = None, remote: Remote | None = None, send: Callable[[str], bool] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("command", choices=("run", "report", "ack", "confirm"), nargs="?", default="run")
-    parser.add_argument("check_id", nargs="?", help="ack / confirm: the check whose current result has been dealt with")
-    parser.add_argument("--key", help="confirm: the exact state:key (report --json) the operator confirmed")
+    parser.add_argument("command", choices=("run", "report", "ack"), nargs="?", default="run")
+    parser.add_argument("check_id", nargs="?", help="ack: the check whose current result has been dealt with")
     parser.add_argument("--state", type=Path, default=Path(os.environ.get("OBSERVATION_WATCH_STATE", DEFAULT_STATE)))
     parser.add_argument("--dry-run", action="store_true", help="check, print, but do not send or save")
     parser.add_argument("--only", help="run only this check id")
@@ -1728,23 +1696,11 @@ def main(argv: list[str] | None = None, remote: Remote | None = None, send: Call
     # that run saved, not from what it read earlier (otherwise a message already sent could be sent again).
     with open(args.state.with_suffix(".lock"), "w") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | (0 if args.command in ("ack", "confirm") else fcntl.LOCK_NB))
+            fcntl.flock(lock, fcntl.LOCK_EX | (0 if args.command == "ack" else fcntl.LOCK_NB))
         except OSError:
             print("另一個偵測正在跑，這一輪略過。")
             return 0
         previous = load_state(args.state)
-        if args.command == "confirm":
-            # bound to one result: if a newer one has replaced what the operator saw, nothing is confirmed
-            entry = (previous.get("items") or {}).get(args.check_id or "")
-            current = f"{entry['state']}:{entry.get('key', '')}" if entry else ""
-            if args.check_id != "yearly-rebalance" or not _YEARLY_CONFIRMABLE.match(current) or args.key != current:
-                print(f"沒有確認任何事：要確認的是 {args.key}，目前的結果是 {current or '（沒有這個檢查）'}；"
-                      "只有 yearly-rebalance 目前的到期提醒可以確認。", file=sys.stderr)
-                return 3
-            entry["confirmed_key"] = entry["acked_key"] = current
-            save_state(args.state, previous)
-            print(f"已確認：{args.check_id}（{current}）")
-            return 0
         if args.command == "ack":
             entry = (previous.get("items") or {}).get(args.check_id or "")
             if not entry:

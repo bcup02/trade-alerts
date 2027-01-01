@@ -2196,85 +2196,6 @@ def test_v11_cycle_without_an_ack_is_not_repeated_while_the_trade_count_grows(tm
     assert len(_round_trip(tmp_path, [cycle(6), cycle(10), cycle(23)], ack_after=99)) == 1       # 沒 ack 也只通知一次：筆數增加不是新事件
 
 
-# --- f-103: the yearly 50/50 rebalance reminder ---------------------------------------------------------------------
-
-JAN = datetime(2027, 1, 1, 1, 0, tzinfo=timezone.utc)          # 09:00 Taipei
-
-
-class _Yearly:
-    """The real run -> notice -> command path, with a host that answers nothing: the reminder reads no file."""
-
-    def __init__(self, tmp_path):
-        self.path, self.sent = tmp_path / "state.json", []
-        self.check = next(c for c in ow.CHECKS if c.id == "yearly-rebalance")
-
-    def run(self, now, deliver=True):
-        items = ow.run_checks(FakeRemote(), now, ow.load_state(self.path), (self.check,))
-        before = len(self.sent)
-        ow.notify(items, lambda text: deliver and (self.sent.append(text) or True))
-        ow.save_state(self.path, {"items": items})
-        return self.sent[before:]
-
-    @property
-    def entry(self):
-        return ow.load_state(self.path)["items"]["yearly-rebalance"]
-
-    @property
-    def key(self):
-        return f"{self.entry['state']}:{self.entry['key']}"
-
-    def command(self, *args):
-        return ow.main([*args, "--state", str(self.path)])
-
-
-@pytest.mark.parametrize("now", [datetime(2026, 12, 3, 6, 0, tzinfo=timezone.utc), datetime(2027, 1, 1, 0, 29, tzinfo=timezone.utc)])
-def test_yearly_rebalance_waits_for_the_first_window(tmp_path, now):
-    rounds = _Yearly(tmp_path)
-    assert rounds.run(now) == [] and rounds.entry["state"] == ow.WAITING and "2027/01/01 08:30" in rounds.entry["summary"]
-
-
-def test_yearly_rebalance_reminds_without_judging(tmp_path):
-    notice = _Yearly(tmp_path).run(JAN)[0]
-    for needed in ("只是提醒", "還沒有查現在能不能轉", "兩支都沒有任何持倉", "幣安 App", "資金劃轉紀錄表", "每 7 天"):
-        assert needed in notice
-    assert "USDT" not in notice and "可以轉帳" not in notice and "結案" not in notice
-
-
-def test_yearly_rebalance_repeats_weekly_until_confirmed(tmp_path, capsys):
-    rounds = _Yearly(tmp_path)
-    assert len(rounds.run(JAN)) == 1 and rounds.run(JAN + timedelta(minutes=30)) == []
-    assert rounds.command("ack", "yearly-rebalance") == 0                       # an ack never closes the year
-    assert len(rounds.run(JAN + timedelta(days=7))) == 1
-    old = "observed:2027-due-w0"
-    assert rounds.command("confirm", "yearly-rebalance", "--key", old) == 3     # bound to the current reminder
-    assert rounds.command("confirm", "yearly-rebalance", "--key", rounds.key) == 0
-    for days in (14, 200, 364):
-        assert rounds.run(JAN + timedelta(days=days)) == [] and rounds.entry["state"] == ow.WAITING
-    assert len(rounds.run(datetime(2028, 1, 1, 1, 0, tzinfo=timezone.utc))) == 1
-    assert rounds.key == "observed:2028-due-w0"
-    capsys.readouterr()
-
-
-def test_yearly_rebalance_an_undelivered_reminder_is_sent_again(tmp_path):
-    rounds = _Yearly(tmp_path)
-    assert rounds.run(JAN, deliver=False) == []
-    assert len(rounds.run(JAN + timedelta(minutes=30))) == 1
-
-
-def test_yearly_rebalance_only_the_yearly_reminder_can_be_confirmed(tmp_path, capsys):
-    rounds = _Yearly(tmp_path)
-    rounds.run(datetime(2026, 12, 3, tzinfo=timezone.utc))
-    assert rounds.command("confirm", "yearly-rebalance", "--key", rounds.key) == 3
-    assert rounds.command("confirm", "dust-convert", "--key", "observed:2027-due-w0") == 3
-    assert rounds.command("confirm", "yearly-rebalance") == 3
-    capsys.readouterr()
-
-
-def test_yearly_rebalance_is_registered_for_f103():
-    assert {c.id: c.covers for c in ow.CHECKS}["yearly-rebalance"] == ("f-103",)
-
-
-
 # --- 3.6d-4: ETH雙均線組合's yearly rebalance (one check per host) -------------------------------------------------------
 
 ETH_A1, ETH_DEV = ow.ETH_REBALANCE["a1"][1], ow.ETH_REBALANCE["dev"][1]
@@ -2340,6 +2261,22 @@ def test_eth_rebalance_testnet_steps_never_ask_a_person_to_transfer(phase):
     assert real.needs_human
     halted = eth_run(eth_doc(phase="halted", year=2028, account="demo"), ETH_JAN, host="dev")
     assert halted.needs_human
+
+
+@pytest.mark.parametrize("host", ["a1", "dev"])
+def test_eth_rebalance_nothing_to_move_asks_nothing(tmp_path, host):
+    """差距沒超過門檻：沒有轉帳也沒有動部位，不通知、不用確認；報告裡看得到結果。"""
+    rounds = _EthRounds(tmp_path)
+    rounds.files[(host, {"a1": ETH_A1, "dev": ETH_DEV}[host])] = eth_doc(phase="closed", year=2028, outcome="below_threshold",
+                                                                         account={"a1": "live", "dev": "demo"}[host])
+    assert rounds.run(ETH_JAN) == [] and rounds.run(ETH_JAN + timedelta(days=20)) == []
+    item = rounds.item(host)
+    assert item["state"] == ow.WAITING and not item["needs_human"] and "不用你做任何事" in item["summary"]
+
+
+def test_the_yearly_reminder_of_f103_is_gone():
+    """正式機的 ops-notify-yearly-rebalance 直接發轉帳步驟（ops-notify #92）；這裡不再重複。"""
+    assert "f-103" not in {item for check in ow.CHECKS for item in check.covers}
 
 
 def test_eth_rebalance_closed_this_year_asks_for_the_app_check():
@@ -2582,13 +2519,13 @@ def test_eth_rebalance_an_ack_holds_while_the_step_stays(tmp_path):
 
 def test_eth_rebalance_leaving_to_waiting_and_back_is_a_new_visit(tmp_path):
     rounds = _EthRounds(tmp_path)
-    rounds.files[("a1", ETH_A1)] = eth_doc(phase="closed", year=2028, outcome="below_threshold")
+    rounds.files[("a1", ETH_A1)] = eth_doc(phase="closed", year=2028, outcome="completed")
     assert len(rounds.run(ETH_JAN)) == 1
     assert ow.main(["ack", "eth-rebalance-a1", "--state", str(rounds.path)]) == 0
     rounds.files[("a1", ETH_A1)] = eth_doc(year=2028)                           # set back to judging
     assert rounds.run(ETH_JAN + timedelta(hours=1)) == [] and rounds.item("a1")["state"] == ow.WAITING
-    rounds.files[("a1", ETH_A1)] = eth_doc(phase="closed", year=2028, outcome="below_threshold")
-    assert len(rounds.run(ETH_JAN + timedelta(hours=2))) == 1 and rounds.item("a1")["key"] == "2028-closed-below_threshold#2"
+    rounds.files[("a1", ETH_A1)] = eth_doc(phase="closed", year=2028, outcome="completed")
+    assert len(rounds.run(ETH_JAN + timedelta(hours=2))) == 1 and rounds.item("a1")["key"] == "2028-closed-completed#2"
 
 
 @pytest.mark.parametrize(("key", "name"), [("trend-meteor", "競賽策略・流星版"), ("eth-dual-ema", "ETH雙均線組合")])
