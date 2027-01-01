@@ -1713,10 +1713,9 @@ def main(argv: list[str] | None = None, remote: Remote | None = None, send: Call
         now = datetime.now(timezone.utc)
         state = {"checked_at": now.isoformat(timespec="seconds"),
                  "items": run_checks(remote or Remote(), now, previous, only=args.only)}
-        if args.only:   # keep the other checks' stored results
-            state["items"] = {**(previous.get("items") or {}), **state["items"]}
         if not args.dry_run:
-            notify(state["items"], send or send_line, None if send else send_telegram)
+            # ``--only``: run_checks kept the other checks' stored results; they were not looked at, so nothing is told about them
+            notify({id_: e for id_, e in state["items"].items() if args.only in (None, id_)}, send or send_line, None if send else send_telegram)
             try:
                 save_state(args.state, state)
             except OSError as exc:

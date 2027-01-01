@@ -2274,6 +2274,27 @@ def test_eth_rebalance_nothing_to_move_asks_nothing(tmp_path, host):
     assert item["state"] == ow.WAITING and not item["needs_human"] and "不用你做任何事" in item["summary"]
 
 
+def test_a_partial_run_after_the_upgrade_sends_no_old_result(tmp_path, capsys):
+    """審閱第 1 輪：舊版留下、還沒送到的 f-103 與 f-111，不能被別的檢查的 ``run --only`` 送出去。"""
+    def old(check_id, key):
+        return {"id": check_id, "title": "x", "covers": ["f-103"], "state": ow.OBSERVED, "summary": "old", "evidence": [], "needs_human": True,
+                "closable": False, "key": key, "extra": {"first_seen": "2027-01-01T00:30:00+00:00", "stage": "2027-closed-below_threshold", "visit": 1},
+                "notified_key": None, "acked_key": None, "confirmed_key": None, "send_failures": {"key": f"observed:{key}", "n": 1}}
+    path, sent = tmp_path / "state.json", []
+    ow.save_state(path, {"items": {"yearly-rebalance": old("yearly-rebalance", "2027-due-w0"),
+                                   "eth-rebalance-dev": old("eth-rebalance-dev", "2027-closed-below_threshold#1")}})
+    run = ["run", "--state", str(path), "--only"]
+    assert ow.main([*run, "dust-convert"], remote=FakeRemote(), send=lambda t: sent.append(t) or True) == 0
+    items = ow.load_state(path)["items"]
+    assert not [t for t in sent if "old" in t] and set(items) == {"dust-convert", "eth-rebalance-dev"}
+    sent.clear()
+    doc = eth_doc(phase="closed", year=datetime.now(timezone.utc).year, outcome="below_threshold", account="demo")
+    assert ow.main([*run, "eth-rebalance-dev"], remote=FakeRemote({("dev", ETH_DEV): doc}), send=lambda t: sent.append(t) or True) == 0
+    item = ow.load_state(path)["items"]["eth-rebalance-dev"]
+    assert sent == [] and item["state"] == ow.WAITING and item["send_failures"] is None and item["extra"]["visit"] == 1
+    capsys.readouterr()
+
+
 def test_the_yearly_reminder_of_f103_is_gone():
     """正式機的 ops-notify-yearly-rebalance 直接發轉帳步驟（ops-notify #92）；這裡不再重複。"""
     assert "f-103" not in {item for check in ow.CHECKS for item in check.covers}
